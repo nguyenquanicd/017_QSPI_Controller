@@ -159,6 +159,7 @@ module m_qspi_controller_engine #(
   logic        w_success_nxt;
   logic        w_data_complete_nxt;
   logic        w_rx_byte_boundary;
+  logic        w_cmd_invalid;
   logic [LPARA_CS_IDX_W-1:0] w_cs_idx;
   logic w_cs_valid;
   logic w_half_tick;
@@ -187,7 +188,7 @@ module m_qspi_controller_engine #(
     w_fsm_ctrl_nxt_state = reg_fsm_ctrl_current_state;
     case (reg_fsm_ctrl_current_state)
       ENUM_ST_IDLE: begin
-        if (i_cmd_valid && o_cmd_ready)
+        if (i_cmd_valid && o_cmd_ready && !w_cmd_invalid)
           w_fsm_ctrl_nxt_state = ENUM_ST_SETUP;
       end
       ENUM_ST_SETUP: begin
@@ -284,6 +285,14 @@ module m_qspi_controller_engine #(
       end
       default: w_lane_count = LPARA_LANES_1[2:0];
     endcase
+  end
+
+  // Command legality is decoded once so the FSM never leaves IDLE for a rejected command.
+  always_comb begin : p_com_cmd_check
+    w_cmd_invalid = (i_cmd_format > LPARA_FMT_QPI[2:0]) ||
+                    ((i_cmd_format != LPARA_FMT_STD[2:0]) && i_target_role) ||
+                    ({1'b0, i_cs_sel} >= PARA_NUM_CS[4:0]) || (i_cmd_addr_bytes == 2'b11) ||
+                    ({27'd0, i_cmd_mode_count} > LPARA_MODE_BITS_MAX);
   end
 
   // Resize phase-lane values once so comparisons, subtractors and CS indexing stay exact.
@@ -524,10 +533,7 @@ module m_qspi_controller_engine #(
         if (i_cmd_valid && !o_cmd_ready) begin
           reg_fl_err_pulse <= 1'b1;
         end else if (i_cmd_valid && o_cmd_ready) begin
-          if ((i_cmd_format > LPARA_FMT_QPI[2:0]) ||
-              ((i_cmd_format != LPARA_FMT_STD[2:0]) && i_target_role) ||
-              ({1'b0, i_cs_sel} >= PARA_NUM_CS[4:0]) || (i_cmd_addr_bytes == 2'b11) ||
-              ({27'd0, i_cmd_mode_count} > LPARA_MODE_BITS_MAX)) begin
+          if (w_cmd_invalid) begin
             reg_fl_err_pulse <= 1'b1;
           end else begin
             reg_format <= i_cmd_format;
@@ -616,6 +622,7 @@ module m_qspi_controller_engine #(
             end
             if (reg_fsm_ctrl_current_state == ENUM_ST_DATA && w_sample_edge &&
                 !reg_cmd_rd && (reg_bytes_left != 16'd0) && w_data_byte_done) begin
+              reg_rx_bits_in_byte <= 4'd0;
               reg_bytes_left <= reg_bytes_left - 16'd1;
               reg_data_complete <= w_data_complete_nxt;
             end
@@ -666,7 +673,8 @@ module m_qspi_controller_engine #(
             ENUM_ST_DATA: begin
               reg_bits_left <= {2'b00, reg_bytes_left, 3'b000};
               reg_phase_complete <= 1'b0;
-              reg_first_shift <= 1'b1;
+              // Suppress the first shift only when DATA starts on a leading edge.
+              reg_first_shift <= reg_cpha | (reg_fsm_ctrl_current_state == ENUM_ST_DUMMY);
               reg_rx_bits_in_byte <= 4'd0;
               reg_rx_byte <= 8'd0;
               reg_rx_word <= 32'd0;
@@ -692,6 +700,13 @@ module m_qspi_controller_engine #(
 
         if ((reg_fsm_ctrl_current_state == ENUM_ST_DATA) && w_phase_end &&
             (reg_data_complete || w_data_last_byte) && !reg_force_abort && !w_any_err) begin
+          reg_delay_left <= reg_cs_hold;
+          reg_success <= 1'b1;
+        end
+        // A command without a data phase completes with the programmed CS hold.
+        if ((w_fsm_ctrl_nxt_state == ENUM_ST_HOLD) &&
+            (reg_fsm_ctrl_current_state != ENUM_ST_DATA) &&
+            (reg_fsm_ctrl_current_state != ENUM_ST_HOLD)) begin
           reg_delay_left <= reg_cs_hold;
           reg_success <= 1'b1;
         end

@@ -802,7 +802,7 @@ and writes `Pending` in `Engineer Confirmation`; the engineer replaces it with o
 | F-021 | Medium | No ID/version register; busy undefined | section 11; section 3 line 158 | fix | Pending |  |  |  |
 | F-022 | Low | Review folder holds a report on other RTL | `review/rtl_ip_report.md` line 1 | fix | Pending |  |  |  |
 | F-023 | Low | ARLOCK answered with SLVERR | section 2.3 line 144; DEC-002 | fix | Pending |  |  |  |
-| F-024 | High | Shared AFIFO semantics changed without QSPI regression | `001_AsyncGrayFIFO/rtl/m_vlsit_afifo_rd.sv:201`; section 10.5 | fix | Pending |  |  |  |
+| F-024 | High | Shared AFIFO semantics changed without QSPI regression | `001_AsyncGrayFIFO/rtl/m_vlsit_afifo_rd.sv:201`; section 10.5 | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-037: FIFO pinned in rtl/filelist.f, TC_AFIFO_PIN and TC_AFIFO_CONTRACT, spec 10.5 (branch fix/bug-037) |
 | F-025 | Low | No area or power figure | section 13 PPA-002, PPA-003 | fix | Pending |  |  |  |
 | F-026 | Medium | Parameter ranges still "proposed" | section 8 lines 387-395 | fix | Pending |  |  |  |
 | F-027 | Low | Feature gap against commercial XIP controllers | section 1.4; section 13 | fix | Pending |  |  |  |

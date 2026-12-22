@@ -4,7 +4,7 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.6 |
+| Version | 0.7 |
 | Date | 2026-12-23 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
@@ -49,18 +49,19 @@
 | BUG-034 | CTRL cpol/en/role cross to the serial engine as independent bits | Low | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-035 | Block SDC clock periods are literal placeholders | Medium | SDC defect | Fix SDC | Fix SDC | Closed |
 | BUG-036 | Target frame configuration and TX-head state held by latches | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-037 | Shared FIFO dependency not pinned and not re-verified | High | RTL defect (integration) | Fix RTL | Fix RTL | Fixed - awaiting commit |
 
 ## 2. Summary
 
 | Item | Count |
 |---|---|
 | Critical | 5 |
-| High | 16 |
+| High | 17 |
 | Medium | 12 |
 | Low | 3 |
 | Pending | 0 |
-| Confirmed | 36 |
-| Fixed - awaiting commit | 0 |
+| Confirmed | 37 |
+| Fixed - awaiting commit | 1 |
 | Fixed - awaiting CDC evidence | 0 |
 | Closed | 36 |
 
@@ -71,7 +72,8 @@ with the design decisions PB-07 hardware veto, PB-09 word length 4-32, PB-14 mai
 in chat on 2026-12-23 ("Sửa lỗi CS glitch trong controller engine"; fix plan approved with "Duyệt, sửa đi").
 BUG-033..BUG-036 come from the CDC review review/cdc_2026-12-23 and were decided by the user in chat on
 2026-12-23: "F-01, F-02 và F-04 phải fix", "F-02 phải fix dùng lib cell", and for F-03 "Đề xuất cách tối ưu fix
-latch F-03, không bao giờ dùng latch"; the plan was approved with "Duyệt, bắt đầu sửa".
+latch F-03, không bao giờ dùng latch"; the plan was approved with "Duyệt, bắt đầu sửa". BUG-037 is review finding F-024, decided by
+the user in chat on 2026-12-23 ("Fix F-024 first"; plan approved with "Go ahead").
 
 ## 3. Bugs
 
@@ -794,6 +796,26 @@ latch F-03, không bao giờ dùng latch"; the plan was approved with "Duyệt, 
 | Evidence | TC_NO_LATCH: before FAIL (8 latch references), after PASS; TC_TOP_HEAD_RACE, TC_TOP_TGT_CLKSEL and TC_TOP_TGT_EVENTS PASS after; full bug regression 34/34 PASS; run IDs `BUG-036-TC_NO_LATCH-before`, `BUG-036-TC_NO_LATCH-after`, `BUG-036-TC_TOP_HEAD_RACE-after`, `BUG-036-TC_TOP_TGT_CLKSEL-after`, `BUG-036-TC_TOP_TGT_EVENTS-after`; lint LATCHDLY gone |
 | Resolution | `m_qspi.sv`: edge selector and CPHA in APB flops updated only while the target is disabled; enable, bit order and word length in APB flops updated only while the synchronised CS is inactive; `m_qspi_tgt_fifo_clock.sv`: TX-head valid/token in two `VLSIT_CELL_DFF_RN` clocked by the CS-active edge (`VLSIT_CELL_CKINV`), so BUG-028 behaviour is kept; spec v0.6 CDC-005; branch `fix/bug-033-036`; commit 12d006e |
 | Status | Closed |
+
+### BUG-037 Shared FIFO dependency not pinned and not re-verified
+
+| Field | Value |
+|---|---|
+| ID | BUG-037 |
+| Title | Shared FIFO dependency not pinned and not re-verified |
+| Review ID | review/vlsit_spec_2026-12-22.md F-024 (engineer decision: fix, user in chat 2026-12-23 "Fix F-024 first") |
+| Testcase | TC_AFIFO_PIN, TC_AFIFO_CONTRACT, TC_TGT_TX_ORDER, TC_TOP_FLUSH |
+| Seed | 1 (AFIFO simulation synchroniser model default) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_AFIFO_PIN` |
+| Symptom | QSPI compiles 001_AsyncGrayFIFO through relative paths without naming a version. The FIFO became show-ahead (DEC-022) and gained `o_rd_blk` after the QSPI RTL was written; nothing in QSPI detected it, which led to PB-05/BUG-005 and an unconnected-port lint warning |
+| Expected | The FIFO version QSPI is verified with is pinned, its read latency is specified, and a change is detected and re-verified |
+| Root-cause analysis | `rtl/filelist.f` and spec section 10.5 named no FIFO version; no testcase covered the FIFO semantics QSPI relies on; `m_qspi_async_fifo.sv` left `o_rd_blk` unconnected |
+| Classification | RTL defect (integration) |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_AFIFO_PIN: before FAIL (no pin), after PASS; TC_AFIFO_CONTRACT PASS on the pinned FIFO and FAIL (3 errors) on a mutant FIFO with one extra read-latency cycle; TC_TGT_TX_ORDER and TC_TOP_FLUSH PASS after; full bug regression 36/36 PASS; run IDs `BUG-037-TC_AFIFO_PIN-before`, `BUG-037-TC_AFIFO_PIN-after`, `BUG-037-TC_AFIFO_CONTRACT-after`, `BUG-037-TC_TGT_TX_ORDER-after`, `BUG-037-TC_TOP_FLUSH-after`; lint 56 -> 56 (PINMISSING replaced by PINCONNECTEMPTY for `o_rd_blk`) |
+| Resolution | `rtl/filelist.f`: `# DEPENDENCY 001_AsyncGrayFIFO 68f6a485c0f8...`; `m_qspi_async_fifo.sv`: `o_rd_blk` connected open with its reason; new `tb_qspi_afifo_contract.sv`; run script TC_AFIFO_PIN and TC_AFIFO_CONTRACT; spec v0.7 section 10.5; branch `fix/bug-037` |
+| Status | Fixed - awaiting commit |
 
 ## 4. Closing rules
 

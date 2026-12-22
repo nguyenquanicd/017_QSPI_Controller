@@ -82,7 +82,9 @@ module m_qspi_async_fifo #(
     .o_rd_data      (o_rd_data),
     .o_empty        (o_empty),
     .o_empty_thr    (w_rd_not_full),
-    .o_underflow    (o_underflow)
+    .o_underflow    (o_underflow),
+    // The software FIFO reset is tied off, so the read block term carries nothing here (BUG-037).
+    .o_rd_blk       ()
   );
 
 endmodule

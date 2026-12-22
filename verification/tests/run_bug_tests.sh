@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the BUG-001..BUG-036 testcases with Icarus Verilog (iverilog/vvp in PATH).
+# Run the BUG-001..BUG-037 testcases with Icarus Verilog (iverilog/vvp in PATH).
 # usage: sh run_bug_tests.sh [TC ...] [-o <output dir>] [-r <rtl dir> -old]
 #   default: all testcases on ../../rtl, output ./out
 #   -r <dir>  take the m_qspi*.sv files from <dir> (for example an unmodified copy)
@@ -12,7 +12,9 @@
 #   TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM (expects an elaboration error)
 #   TC_TOP_XIP_CDC TC_TOP_CTRL_CDC (built with cdc_jitter_cells.sv in place of VLSIT_CELL_SYNC_2FF_RN)
 # Structural checks: TC_CDC_SYNC_CELLS (no plain-flop synchroniser), TC_NO_LATCH (no latch),
-#   TC_SDC_PERIODS (constraints/m_qspi.sdc loaded by sdc_check.tcl with tclsh)
+#   TC_SDC_PERIODS (constraints/m_qspi.sdc loaded by sdc_check.tcl with tclsh),
+#   TC_AFIFO_PIN (checked-out 001_AsyncGrayFIFO commit equals the pin in rtl/filelist.f)
+# FIFO contract bench: TC_AFIFO_CONTRACT (m_qspi_async_fifo semantics QSPI relies on)
 HERE=$(cd "$(dirname "$0")" && pwd)
 RTL=$HERE/../../rtl
 WS=$HERE/../../..
@@ -34,9 +36,10 @@ TGT_TCS="TC_TGT_TX_ORDER TC_TGT_FALSE_TXERR TC_TGT_PARTIAL TC_TGT_EVENTS"
 TOP_TCS="TC_TOP_FLUSH TC_TOP_ERR_CLASS TC_TOP_ROLE_VETO TC_TOP_XIP_EVENTS TC_TOP_XIP_STALL \
  TC_TOP_XIP_CFG TC_TOP_XIP_TGTCS TC_TOP_STATUS TC_TOP_TGT_ERR TC_TOP_TGT_EVENTS \
  TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM TC_TOP_XIP_CDC TC_TOP_CTRL_CDC"
-STRUCT_TCS="TC_CDC_SYNC_CELLS TC_NO_LATCH TC_SDC_PERIODS"
+STRUCT_TCS="TC_CDC_SYNC_CELLS TC_NO_LATCH TC_SDC_PERIODS TC_AFIFO_PIN"
+FIFO_TCS="TC_AFIFO_CONTRACT"
 SDC=$HERE/../../constraints/m_qspi.sdc
-[ -z "$TCS" ] && TCS="$ENG_TCS $TGT_TCS $TOP_TCS $STRUCT_TCS"
+[ -z "$TCS" ] && TCS="$ENG_TCS $TGT_TCS $TOP_TCS $FIFO_TCS $STRUCT_TCS"
 [ -n "$SDC_ARG" ] && SDC=$SDC_ARG
 mkdir -p "$OUT"
 AFIFO="$WS/000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv $WS/000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_RN.sv \
@@ -55,7 +58,8 @@ STATUS=0
 for TC in $TCS; do
   LOG="$OUT/$TC.log"
   case " $TGT_TCS " in *" $TC "*) BENCH=tgt ;; *)
-    case " $TOP_TCS " in *" $TC "*) BENCH=top ;; *) BENCH=eng ;; esac ;; esac
+    case " $TOP_TCS " in *" $TC "*) BENCH=top ;; *)
+      case " $FIFO_TCS " in *" $TC "*) BENCH=fifo ;; *) BENCH=eng ;; esac ;; esac ;; esac
   if [ "$TC" = "TC_CDC_SYNC_CELLS" ]; then
     # BUG-033: every clock-domain synchroniser is a VLSIT_CELL_SYNC_* library cell; a flop chain
     # written as "<name>_sync_1 <= <signal>" in RTL is reported.
@@ -68,6 +72,17 @@ for TC in $TCS; do
     grep -nE "VLSIT_CELL_LAT_|always_latch" "$RTL"/m_qspi*.sv > "$LOG" 2>&1
     if [ -s "$LOG" ]; then R="TEST $TC FAIL ($(wc -l < "$LOG") latch reference(s))"
     else R="TEST $TC PASS"; fi
+    echo "$R" >> "$LOG"
+  elif [ "$TC" = "TC_AFIFO_PIN" ]; then
+    # BUG-037: the shared AFIFO in use must be the commit QSPI was verified with.
+    PIN=$(sed -n 's/^# DEPENDENCY 001_AsyncGrayFIFO \([0-9a-f]*\).*/\1/p' "$RTL/filelist.f" | tr -d '\r')
+    CUR=$(git -C "$WS/001_AsyncGrayFIFO" rev-parse HEAD 2>/dev/null)
+    { echo "pin: ${PIN:-none}"; echo "checked out: ${CUR:-unknown}"; } > "$LOG"
+    if [ -z "$PIN" ]; then R="TEST $TC FAIL (no 001_AsyncGrayFIFO pin in rtl/filelist.f)"
+    elif [ -z "$CUR" ]; then R="TEST $TC FAIL (001_AsyncGrayFIFO commit unknown)"
+    else case "$CUR" in "$PIN"*) R="TEST $TC PASS" ;;
+      *) R="TEST $TC FAIL (AFIFO $CUR differs from pin $PIN: run TC_AFIFO_CONTRACT and the full regression, then update the pin)" ;;
+    esac; fi
     echo "$R" >> "$LOG"
   elif [ "$TC" = "TC_SDC_PERIODS" ]; then
     tclsh "$HERE/sdc_check.tcl" "$SDC" > "$LOG" 2>&1
@@ -85,6 +100,8 @@ for TC in $TCS; do
     echo "$R" >> "$LOG"
   else
     case $BENCH in
+      fifo) iverilog -g2012 -s tb_qspi_afifo_contract -o "$OUT/$TC.vvp" "$HERE/tb_qspi_afifo_contract.sv" \
+             $AFIFO "$RTL/m_qspi_async_fifo.sv" > "$LOG" 2>&1 ;;
       tgt) iverilog -g2012 $DEF -s tb_qspi_tgt_engine_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_tgt_engine_bugs.sv" \
              $AFIFO $WS/000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_SN.sv "$RTL/m_qspi_async_fifo.sv" "$RTL/m_qspi_target_engine.sv" > "$LOG" 2>&1 ;;
       top) F="$TOP_FILES"; case "$TC" in TC_TOP_XIP_CDC|TC_TOP_CTRL_CDC) F="$JIT_FILES" ;; esac

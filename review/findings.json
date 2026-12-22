@@ -1,0 +1,529 @@
+{
+  "report": "REVIEW_QSPI_SPEC_RTL.md",
+  "findings": [
+    {
+      "id": "F-029",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "section 20 DEC-005..DEC-007",
+      "cells": [
+        "F-029",
+        "Observation",
+        "section 20 DEC-005..DEC-007",
+        "FACT: status Draft with three unresolved decisions that block performance, DFT and SDC work",
+        "FACT: spec ở trạng thái Draft với ba quyết định chưa chốt, chặn việc performance, DFT và SDC",
+        "Close or defer each decision with its impact"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-006",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 3 line 157; section 9 lines 408-410",
+      "cells": [
+        "F-006",
+        "Major",
+        "section 3 line 157; section 9 lines 408-410",
+        "FACT: REQ-MODE-007 requires 4-32-bit controller words while section 9 and OP-004 say transfers are byte-counted; FIFO packing undefined",
+        "FACT: REQ-MODE-007 yêu cầu word 4-32 bit cho controller trong khi mục 9 và OP-004 nói đếm theo byte; cách đóng gói FIFO chưa định nghĩa",
+        "Restrict to 8 bits or define word count and packing"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-012",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 6.5 line 347; ERR-003",
+      "cells": [
+        "F-012",
+        "Minor",
+        "section 6.5 line 347; ERR-003",
+        "FACT: which events set done, tx_err, rx_err and fl_err (indirect, XIP, target) is never listed",
+        "FACT: spec không liệt kê event nào set done, tx_err, rx_err, fl_err (indirect, XIP, target)",
+        "Add an event-source table"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-017",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 10.1 line 420",
+      "cells": [
+        "F-017",
+        "Minor",
+        "section 10.1 line 420",
+        "FACT: STD_CTRL says FIFO error behaviour \"remains to be confirmed\" although 6.3, OP-004 and ERR-004 define it",
+        "FACT: STD_CTRL ghi hành vi lỗi FIFO \"còn chờ xác nhận\" dù 6.3, OP-004 và ERR-004 đã định nghĩa",
+        "Delete the open remark"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-007",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 5.3 line 210; section 3 line 167",
+      "cells": [
+        "F-007",
+        "Major",
+        "section 5.3 line 210; section 3 line 167",
+        "FACT: \"SLVERR for each rejected beat\" versus whole-read rejection in REQ-IF-002/DEC-002; RTL rejects whole bursts",
+        "FACT: \"SLVERR cho từng beat bị từ chối\" mâu thuẫn với từ chối cả burst ở REQ-IF-002/DEC-002; RTL từ chối cả burst",
+        "State per-burst rejection"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-015",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 6.5 line 347",
+      "cells": [
+        "F-015",
+        "Minor",
+        "section 6.5 line 347",
+        "FACT: interrupt formula omits `qspi_irq_inj` used by the RTL",
+        "FACT: công thức ngắt thiếu `qspi_irq_inj` mà RTL dùng",
+        "Update formula"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-023",
+      "severity": "Observation",
+      "label": "INFERENCE",
+      "locator": "section 2.3 line 144",
+      "cells": [
+        "F-023",
+        "Observation",
+        "section 2.3 line 144",
+        "INFERENCE: ARLOCK=1 returns SLVERR; AXI chapter A7 lets a non-exclusive subordinate answer OKAY",
+        "INFERENCE: ARLOCK=1 trả SLVERR; AXI chương A7 cho phép trả OKAY",
+        "Record rationale or return OKAY"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-008",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 7.3 lines 376-377",
+      "cells": [
+        "F-008",
+        "Major",
+        "section 7.3 lines 376-377",
+        "FACT: the \"in-flight reset policy\" is referenced but never defined; independent reset assertion not addressed",
+        "FACT: \"in-flight reset policy\" được nhắc nhưng không định nghĩa; chưa nói reset có được assert riêng lẻ không",
+        "Define the reset contract"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-013",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 6.2 line 300; section 5.2 line 204",
+      "cells": [
+        "F-013",
+        "Minor",
+        "section 6.2 line 300; section 5.2 line 204",
+        "FACT: CS setup/hold/high units, OE turnaround and minimum CS-high time against APB undefined",
+        "FACT: đơn vị CS setup/hold/high, điểm turnaround OE và CS-high tối thiểu so với APB chưa định nghĩa",
+        "Define unit, edge and minimum"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-026",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 8 lines 387-395",
+      "cells": [
+        "F-026",
+        "Minor",
+        "section 8 lines 387-395",
+        "FACT: AXI width and CS-count ranges are proposals; `PARA_APB_ADDR_W` is not an RTL parameter",
+        "FACT: phạm vi độ rộng AXI và số CS còn là đề xuất; `PARA_APB_ADDR_W` không phải tham số RTL",
+        "Decide ranges and add checks"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-028",
+      "severity": "Minor",
+      "label": "INFERENCE",
+      "locator": "section 14.3",
+      "cells": [
+        "F-028",
+        "Minor",
+        "section 14.3",
+        "INFERENCE: Yosys-slang stops at the simulation timing model in `m_vlsit_afifo_cell_sync.sv:186`; QSPI synthesizability not proven",
+        "INFERENCE: Yosys-slang dừng ở model timing mô phỏng tại `m_vlsit_afifo_cell_sync.sv:186`; chưa chứng minh QSPI tổng hợp được",
+        "Guard the model and run synthesis"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-011",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 17.1.3",
+      "cells": [
+        "F-011",
+        "Major",
+        "section 17.1.3",
+        "FACT: no SDC for primary clocks, generated sample/shift clocks, clock groups, CDC delays or latches",
+        "FACT: chưa có SDC cho clock chính, generated clock sample/shift, clock group, CDC hay latch",
+        "Write and review the IP SDC"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-025",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "section 13 PPA-002",
+      "cells": [
+        "F-025",
+        "Observation",
+        "section 13 PPA-002",
+        "FACT: area and power targets TBD; no synthesis with a named library",
+        "FACT: mục tiêu diện tích và công suất TBD; chưa synthesis với thư viện cụ thể",
+        "Synthesise per configuration"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-009",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 13 PERF-001; DEC-005",
+      "cells": [
+        "F-009",
+        "Major",
+        "section 13 PERF-001; DEC-005",
+        "FACT: all performance targets TBD; INFERENCE: architecture has no prefetch or continuous read",
+        "FACT: mọi mục tiêu hiệu năng TBD; INFERENCE: kiến trúc không có prefetch hay continuous read",
+        "Set targets, then size the XIP path"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-005",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 3 line 164; section 11.2 line 510",
+      "cells": [
+        "F-005",
+        "Major",
+        "section 3 line 164; section 11.2 line 510",
+        "FACT: role-change rule is a hardware \"shall\" in one place and a software duty in another; \"idle\" and the rejected-write response undefined",
+        "FACT: quy tắc đổi role là \"shall\" của phần cứng ở chỗ này, nghĩa vụ phần mềm ở chỗ khác; \"idle\" và phản hồi khi từ chối chưa định nghĩa",
+        "Define idle, enforcement and response"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-021",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 11; section 3 line 158",
+      "cells": [
+        "F-021",
+        "Minor",
+        "section 11; section 3 line 158",
+        "FACT: no ID/version register; \"busy\" for start rejection undefined",
+        "FACT: không có thanh ghi ID/version; \"busy\" dùng để từ chối start chưa định nghĩa",
+        "Add ID register, define busy"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-010",
+      "severity": "Major",
+      "label": "INFERENCE",
+      "locator": "section 16",
+      "cells": [
+        "F-010",
+        "Major",
+        "section 16",
+        "INFERENCE: target flops likely not scan-controllable; no DFT decision recorded",
+        "INFERENCE: flop target có thể không điều khiển được bằng scan; chưa ghi quyết định DFT",
+        "Add test-mode clock/reset control"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-020",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 18; DEC-007, DEC-009",
+      "cells": [
+        "F-020",
+        "Minor",
+        "section 18; DEC-007, DEC-009",
+        "FACT: no access-control or integrity policy for a block that reaches boot flash",
+        "FACT: chưa có chính sách kiểm soát truy cập hay toàn vẹn cho khối nối flash boot",
+        "Decide with the SoC security owner"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-001",
+      "severity": "Blocker",
+      "label": "FACT",
+      "locator": "section 15; section 19",
+      "cells": [
+        "F-001",
+        "Blocker",
+        "section 15; section 19",
+        "FACT: no testbench, BFM, flash model, test or log exists; no requirement is proven",
+        "FACT: không có testbench, BFM, flash model, test hay log; không requirement nào được chứng minh",
+        "Build the planned environment"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-003",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 14.3 line 595",
+      "cells": [
+        "F-003",
+        "Major",
+        "section 14.3 line 595",
+        "FACT: quoted lint logs and baseline are absent; README claims 16 verification files that do not exist",
+        "FACT: log lint và baseline được trích dẫn không tồn tại; README nói có 16 file verification nhưng không có",
+        "Store dated evidence; fix README"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-004",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 2.1 lines 110-116",
+      "cells": [
+        "F-004",
+        "Major",
+        "section 2.1 lines 110-116",
+        "FACT: REF-001, REF-008, REF-009, REF-010 paths do not exist",
+        "FACT: đường dẫn REF-001, REF-008, REF-009, REF-010 không tồn tại",
+        "Cite by ID and reachable location"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-014",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 19 lines 744-745; section 14.2",
+      "cells": [
+        "F-014",
+        "Minor",
+        "section 19 lines 744-745; section 14.2",
+        "FACT: two traceability rows hold requirement text; 14.2 lists four non-existent modules and omits seven real ones",
+        "FACT: hai dòng truy vết chứa nhầm nội dung requirement; 14.2 liệt kê bốn module không có và thiếu bảy module thật",
+        "Regenerate from RTL"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-016",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 10.3 line 452",
+      "cells": [
+        "F-016",
+        "Minor",
+        "section 10.3 line 452",
+        "FACT: WF-007 shows a complete word, target OE on MOSI and OE after CS rise, unlike its caption",
+        "FACT: WF-007 vẽ word đầy đủ, OE target trên MOSI và OE sau khi CS lên, trái với chú thích",
+        "Redraw from RTL ports"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-018",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "section 6.2 line 294",
+      "cells": [
+        "F-018",
+        "Observation",
+        "section 6.2 line 294",
+        "FACT: a CSR reset value appears in the port table against rule 2.2 item 5",
+        "FACT: giá trị reset CSR nằm trong bảng port, trái quy tắc 2.2 mục 5",
+        "Refer to the workbook"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-019",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 14.1 line 570",
+      "cells": [
+        "F-019",
+        "Minor",
+        "section 14.1 line 570",
+        "FACT: latch allowance covers only CPOL/CPHA and states the hold phase inverted; RTL latches five settings",
+        "FACT: cho phép latch chỉ cho CPOL/CPHA và ghi ngược pha giữ; RTL latch năm thiết lập",
+        "Extend and correct the allowance"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-022",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "`review/rtl_ip_report.md` line 1",
+      "cells": [
+        "F-022",
+        "Observation",
+        "`review/rtl_ip_report.md` line 1",
+        "FACT: the review folder holds a report on another RTL (FTEL `m_ftel_qspi_wrap`)",
+        "FACT: thư mục review chứa báo cáo của RTL khác (FTEL `m_ftel_qspi_wrap`)",
+        "Archive or delete"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-002",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 14.3; `rtl/filelist.f` line 1",
+      "cells": [
+        "F-002",
+        "Major",
+        "section 14.3; `rtl/filelist.f` line 1",
+        "FACT: filelist omits ten `000_Common` dependencies and does not elaborate alone",
+        "FACT: filelist thiếu mười file phụ thuộc trong `000_Common` nên không tự elaborate được",
+        "Complete the filelist"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-024",
+      "severity": "Major",
+      "label": "INFERENCE",
+      "locator": "section 10.5",
+      "cells": [
+        "F-024",
+        "Major",
+        "section 10.5",
+        "INFERENCE: AFIFO became show-ahead (AFIFO DEC-022) and gained `o_rd_blk`; QSPI was not re-verified, producing PB-05",
+        "INFERENCE: AFIFO chuyển sang show-ahead (DEC-022) và thêm `o_rd_blk`; QSPI không được kiểm lại, gây PB-05",
+        "Pin dependency versions and rerun regression"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    },
+    {
+      "id": "F-027",
+      "severity": "Observation",
+      "label": "INFERENCE",
+      "locator": "section 1.4; section 13",
+      "cells": [
+        "F-027",
+        "Observation",
+        "section 1.4; section 13",
+        "INFERENCE: no DDR, Octal, prefetch or DMA compared with three commercial controllers",
+        "INFERENCE: không có DDR, Octal, prefetch hay DMA so với ba controller thương mại",
+        "State the target segment"
+      ],
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": "",
+      "resolution": ""
+    }
+  ],
+  "matrix_rows": 0,
+  "matrix_non_match": 0
+}

@@ -1,0 +1,494 @@
+{
+  "ip": "m_qspi",
+  "reviewed_spec": "017_QSPI_Controller/spec/VLSIT_QSPI_CONTROLLER_HDS.md",
+  "date": "2026-12-22",
+  "areas": [
+    {
+      "id": "application_fit",
+      "weight": 1.0,
+      "score": 3,
+      "justification": "QSPI XIP and indirect flash path fit a post-ROM SoC; DEC-005..007 open and status Draft (F-029)."
+    },
+    {
+      "id": "features",
+      "weight": 1.0,
+      "score": 3,
+      "justification": "Feature set coherent, but controller 4-32-bit words specified yet not implemented and contradictory (F-006, PB-09)."
+    },
+    {
+      "id": "functions",
+      "weight": 1.5,
+      "score": 1,
+      "justification": "Five Critical RTL defects: invalid command replay, command-only deadlock, CPHA=0 write corruption, undetected underflow, target TX off-by-one."
+    },
+    {
+      "id": "interfaces",
+      "weight": 1.5,
+      "score": 2,
+      "justification": "AXI write and R stability pass; per-beat/burst contradiction (F-007), XIP sets done (PB-12), queued requests hang (PB-06)."
+    },
+    {
+      "id": "clock_reset_cdc",
+      "weight": 1.5,
+      "score": 2,
+      "justification": "Incoherent XIP config CDC (PB-14), partial reset breaks CDC (PB-15), target events need SCLK (PB-16), reset policy undefined (F-008)."
+    },
+    {
+      "id": "parameters",
+      "weight": 1.0,
+      "score": 3,
+      "justification": "Defaults match; ranges proposed and unchecked at elaboration (F-026, PB-28)."
+    },
+    {
+      "id": "data_representation",
+      "weight": 0.5,
+      "score": 3,
+      "justification": "Lane mapping and little-endian packing correct; word packing and target byte order undefined (F-006, PB-30)."
+    },
+    {
+      "id": "asic_feasibility",
+      "weight": 1.5,
+      "score": 2,
+      "justification": "Lint clean of errors, slang elaborates; clock muxes and latches on external SCLK; synthesis not demonstrated (F-028)."
+    },
+    {
+      "id": "sdc_timing",
+      "weight": 1.5,
+      "score": 1,
+      "justification": "No SDC delivered for generated clocks, latches and CDC (F-011)."
+    },
+    {
+      "id": "area_power",
+      "weight": 1.0,
+      "score": 1,
+      "justification": "No area or power number; only a structural proxy (F-025)."
+    },
+    {
+      "id": "performance",
+      "weight": 1.5,
+      "score": 1,
+      "justification": "No numeric target (DEC-005); one command per burst without prefetch (F-009)."
+    },
+    {
+      "id": "software_ease",
+      "weight": 1.0,
+      "score": 2,
+      "justification": "Workable CSR model, but role rule unenforced (F-005), wrong error classes (PB-13), no ID register (F-021)."
+    },
+    {
+      "id": "dft",
+      "weight": 1.0,
+      "score": 1,
+      "justification": "DFT entirely TBD; generated target clocks lack test-mode control (F-010)."
+    },
+    {
+      "id": "security_ras",
+      "weight": 1.0,
+      "score": 2,
+      "justification": "No access policy; PPROT/ARPROT ignored; no parity (F-020)."
+    },
+    {
+      "id": "verification_quality",
+      "weight": 1.5,
+      "score": 1,
+      "justification": "Verification set absent; no executed test for any requirement (F-001, F-003)."
+    },
+    {
+      "id": "documentation",
+      "weight": 0.5,
+      "score": 2,
+      "justification": "Broken references, wrong traceability rows, contradictory waveform and text (F-004, F-014, F-016, F-017)."
+    },
+    {
+      "id": "integration_effort",
+      "weight": 1.0,
+      "score": 2,
+      "justification": "Incomplete filelist and drifted shared AFIFO dependency (F-002, F-024)."
+    },
+    {
+      "id": "market_position",
+      "weight": 1.0,
+      "score": 2,
+      "justification": "SDR Quad without prefetch, DDR or DMA trails DWC_ssi, Cadence xSPI and Arasan QSPI (F-027)."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "area": "verification_quality",
+      "severity": "Blocker",
+      "label": "FACT",
+      "locator": "section 15.2 (TEST-001..016), section 19; `verification/env`, `verification/tests`, `verification/sim` contain only `.gitkeep`.",
+      "title": "No verification source set or test evidence",
+      "detail": "See vlsit_spec_2026-12-22.md F-001",
+      "action": "See verdict and fix in F-001",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-002",
+      "area": "integration_effort",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "`rtl/filelist.f:1` lists 26 files; `m_vlsit_event_sync`, `m_vlsit_rst_sync`, `m_vlsit_tie`, `m_vlsit_afifo_cell_sync` and six `VLSIT_CELL_*` cells from `000_Com",
+      "title": "`filelist.f` misses 10 dependencies",
+      "detail": "See vlsit_spec_2026-12-22.md F-002",
+      "action": "See verdict and fix in F-002",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-003",
+      "area": "verification_quality",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 14.3 line 595 cites `rtl/lint_verilator_event_sync_2.log` and a v2.4 baseline; README.md claims 16 verification files.",
+      "title": "Quoted lint and verification evidence absent",
+      "detail": "See vlsit_spec_2026-12-22.md F-003",
+      "action": "See verdict and fix in F-003",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-004",
+      "area": "documentation",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 2.1 lines 110-116: REF-001, REF-008 (`archive/legacy_qspi_dual_quad_ip_spec/...`), REF-009 and REF-010 (`../../012_HyperRAM_Controller/reference/md_doc/",
+      "title": "Normative references point to missing files",
+      "detail": "See vlsit_spec_2026-12-22.md F-004",
+      "action": "See verdict and fix in F-004",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-005",
+      "area": "software_ease",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 3 line 164 (hardware \"shall be accepted only when\"), section 11.2 line 510 (software duty), section 5.4 line 219.",
+      "title": "REQ-ARCH-002 enforcement and \"idle\" undefined",
+      "detail": "See vlsit_spec_2026-12-22.md F-005",
+      "action": "See verdict and fix in F-005",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-006",
+      "area": "features",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 3 line 157 (REQ-MODE-007), section 9 lines 408-410, OP-004 line 436.",
+      "title": "Word length 4-32 versus byte-counted transfers",
+      "detail": "See vlsit_spec_2026-12-22.md F-006",
+      "action": "See verdict and fix in F-006",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-007",
+      "area": "interfaces",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 5.3 line 210, section 6.3 line 307, ERR-003 line 544 (\"each rejected beat\", \"each in-window beat\") versus section 3 line 167 and DEC-002 line 768 (whole",
+      "title": "XIP rejection per beat versus per burst",
+      "detail": "See vlsit_spec_2026-12-22.md F-007",
+      "action": "See verdict and fix in F-007",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-008",
+      "area": "clock_reset_cdc",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 7.3 lines 376-377 (\"pending state follows the in-flight reset policy\"), section 10.1 line 419.",
+      "title": "In-flight and partial reset policy undefined",
+      "detail": "See vlsit_spec_2026-12-22.md F-008",
+      "action": "See verdict and fix in F-008",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-009",
+      "area": "performance",
+      "severity": "Major",
+      "label": "INFERENCE",
+      "locator": "section 13 PERF-001/PPA-001 all TBD; DEC-005 open; section 1.4 line 89.",
+      "title": "No performance target; one command per burst",
+      "detail": "See vlsit_spec_2026-12-22.md F-009",
+      "action": "See verdict and fix in F-009",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-010",
+      "area": "dft",
+      "severity": "Major",
+      "label": "INFERENCE",
+      "locator": "section 16 (all TBD); RTL `m_qspi_tgt_fifo_clock.sv:84-145`, `m_qspi_target_engine.sv:127-128`.",
+      "title": "No DFT plan for generated target clocks",
+      "detail": "See vlsit_spec_2026-12-22.md F-010",
+      "action": "See verdict and fix in F-010",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-011",
+      "area": "sdc_timing",
+      "severity": "Major",
+      "label": "FACT",
+      "locator": "section 17.1.3 (\"no exception approved\"), section 17.1 \"no executable SDC is issued\"; no `sdc/` folder.",
+      "title": "No SDC for generated clocks, latches and CDC",
+      "detail": "See vlsit_spec_2026-12-22.md F-011",
+      "action": "See verdict and fix in F-011",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-012",
+      "area": "functions",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 6.5 line 347, ERR-003 line 544, section 11.3 line 520.",
+      "title": "Event sources of done and errors undefined",
+      "detail": "See vlsit_spec_2026-12-22.md F-012",
+      "action": "See verdict and fix in F-012",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-013",
+      "area": "clock_reset_cdc",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 6.2 line 300 (CS setup/hold/high), section 6.2 line 299 (OE turnaround), section 5.2 line 204 and WF-018 (CS-high time against APB).",
+      "title": "Timing parameters without unit or reference",
+      "detail": "See vlsit_spec_2026-12-22.md F-013",
+      "action": "See verdict and fix in F-013",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-014",
+      "area": "documentation",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 19 lines 744-745 (requirement text in the RTL column), section 14.2 lines 584-585 (non-existent `m_qspi_tx_fifo_ctrl` etc.), REQ-MODE-009 row mapped to ",
+      "title": "Traceability and hierarchy tables wrong",
+      "detail": "See vlsit_spec_2026-12-22.md F-014",
+      "action": "See verdict and fix in F-014",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-015",
+      "area": "interfaces",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 6.5 line 347; RTL `m_qspi.sv:452-455` uses `qspi_irq_inj`.",
+      "title": "Interrupt formula omits injection",
+      "detail": "See vlsit_spec_2026-12-22.md F-015",
+      "action": "See verdict and fix in F-015",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-016",
+      "area": "documentation",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 10.3 line 452; `figures/waveforms/qspi_wf_007.json`.",
+      "title": "WF-007 contradicts its caption and the RTL",
+      "detail": "See vlsit_spec_2026-12-22.md F-016",
+      "action": "See verdict and fix in F-016",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-017",
+      "area": "functions",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 10.1 line 420 versus section 6.3 line 309, OP-004 line 436, ERR-004 line 545.",
+      "title": "STD_CTRL \"to be confirmed\" contradicts 6.3",
+      "detail": "See vlsit_spec_2026-12-22.md F-017",
+      "action": "See verdict and fix in F-017",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-018",
+      "area": "documentation",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "section 6.2 line 294 (\"divisor reset is 0xFFFF\") versus section 2.2 line 128.",
+      "title": "CSR reset value stated in the port table",
+      "detail": "See vlsit_spec_2026-12-22.md F-018",
+      "action": "See verdict and fix in F-018",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-019",
+      "area": "documentation",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 14.1 line 570; RTL `m_qspi_tgt_fifo_clock.sv:57-145` (six `VLSIT_CELL_LAT_L` instances covering CPHA, LSB, word length, enable and selects).",
+      "title": "Latch allowance narrower than the RTL use",
+      "detail": "See vlsit_spec_2026-12-22.md F-019",
+      "action": "See verdict and fix in F-019",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-020",
+      "area": "security_ras",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 18 (all TBD), DEC-007, DEC-009; `PPROT` and AXI `ARPROT` ignored.",
+      "title": "Security and access policy open",
+      "detail": "See vlsit_spec_2026-12-22.md F-020",
+      "action": "See verdict and fix in F-020",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-021",
+      "area": "software_ease",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 11 and the 14 registers at `csr/m_vlsit_csr_qspi.sv:24-37`; section 3 line 158 (\"start while busy\").",
+      "title": "No ID/version register; busy undefined",
+      "detail": "See vlsit_spec_2026-12-22.md F-021",
+      "action": "See verdict and fix in F-021",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-022",
+      "area": "documentation",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "`review/rtl_ip_report.md` line 1 (FTEL QSPI, top `m_ftel_qspi_wrap`, `ftel_rtl_v21`).",
+      "title": "Review folder holds a report on other RTL",
+      "detail": "See vlsit_spec_2026-12-22.md F-022",
+      "action": "See verdict and fix in F-022",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-023",
+      "area": "interfaces",
+      "severity": "Observation",
+      "label": "INFERENCE",
+      "locator": "section 2.3 line 144, DEC-002 line 768; RTL `m_qspi_axi_xip.sv:198`.",
+      "title": "ARLOCK answered with SLVERR",
+      "detail": "See vlsit_spec_2026-12-22.md F-023",
+      "action": "See verdict and fix in F-023",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-024",
+      "area": "integration_effort",
+      "severity": "Major",
+      "label": "INFERENCE",
+      "locator": "`001_AsyncGrayFIFO/rtl/m_vlsit_afifo_rd.sv:201` (show-ahead, AFIFO DEC-022), new `o_rd_blk` port (`rtl/m_qspi_async_fifo.sv:51`, lint PINMISSING); section 10.5 ",
+      "title": "Shared AFIFO semantics changed without QSPI regression",
+      "detail": "See vlsit_spec_2026-12-22.md F-024",
+      "action": "See verdict and fix in F-024",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-025",
+      "area": "area_power",
+      "severity": "Observation",
+      "label": "INFERENCE",
+      "locator": "section 13 PPA-002, PPA-003.",
+      "title": "No area or power figure",
+      "detail": "See vlsit_spec_2026-12-22.md F-025",
+      "action": "See verdict and fix in F-025",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-026",
+      "area": "parameters",
+      "severity": "Minor",
+      "label": "FACT",
+      "locator": "section 8 lines 387-395 (`PARA_AXI_ADDR_W` \"32-64 proposed\", `PARA_AXI_DATA_W` \"32, 64 or 128 proposed\", `PARA_NUM_CS` \"1-16 proposed\"); `PARA_APB_ADDR_W` is no",
+      "title": "Parameter ranges still \"proposed\"",
+      "detail": "See vlsit_spec_2026-12-22.md F-026",
+      "action": "See verdict and fix in F-026",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-027",
+      "area": "market_position",
+      "severity": "Observation",
+      "label": "INFERENCE",
+      "locator": "section 1.1 excluded list, section 1.4, section 13.",
+      "title": "Feature gap against commercial XIP controllers",
+      "detail": "See vlsit_spec_2026-12-22.md F-027",
+      "action": "See verdict and fix in F-027",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-028",
+      "area": "asic_feasibility",
+      "severity": "Minor",
+      "label": "INFERENCE",
+      "locator": "section 14.3; `000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv:186` (real-time metastability model) stops the Yosys-slang frontend.",
+      "title": "Open-tool synthesis blocked by a simulation model",
+      "detail": "See vlsit_spec_2026-12-22.md F-028",
+      "action": "See verdict and fix in F-028",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    },
+    {
+      "id": "F-029",
+      "area": "application_fit",
+      "severity": "Observation",
+      "label": "FACT",
+      "locator": "front matter `status: \"Draft\"`, section 20 DEC-005, DEC-006, DEC-007.",
+      "title": "Draft with three unresolved decisions",
+      "detail": "See vlsit_spec_2026-12-22.md F-029",
+      "action": "See verdict and fix in F-029",
+      "engineer_confirmation": "Pending",
+      "engineer": "",
+      "date": ""
+    }
+  ]
+}

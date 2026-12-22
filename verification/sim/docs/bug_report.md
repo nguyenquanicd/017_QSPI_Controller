@@ -4,8 +4,8 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.4 |
-| Date | 2026-12-22 |
+| Version | 0.5 |
+| Date | 2026-12-23 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
 
@@ -44,25 +44,27 @@
 | BUG-029 | Parameter ranges unchecked | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-030 | Undefined encodings | Low | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-031 | Target byte order undefined | Low | Specification gap | Update specification | Update specification | Closed |
+| BUG-032 | Controller CS decoded combinationally from the FSM state | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
 
 ## 2. Summary
 
 | Item | Count |
 |---|---|
 | Critical | 5 |
-| High | 14 |
+| High | 15 |
 | Medium | 10 |
 | Low | 2 |
 | Pending | 0 |
-| Confirmed | 31 |
-| Fixed - awaiting commit | 0 |
+| Confirmed | 32 |
+| Fixed - awaiting commit | 1 |
 | Fixed - awaiting CDC evidence | 1 |
 | Closed | 30 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
 confirmed by the user in chat on 2026-12-22 ("fix all bugs"; fix plan approved with "Duyệt, bắt đầu sửa"),
-with the design decisions PB-07 hardware veto, PB-09 word length 4-32, PB-14 mailbox and PB-15 specification only.
+with the design decisions PB-07 hardware veto, PB-09 word length 4-32, PB-14 mailbox and PB-15 specification only. BUG-032 was found during that work and confirmed by the user
+in chat on 2026-12-23 ("Sửa lỗi CS glitch trong controller engine"; fix plan approved with "Duyệt, sửa đi").
 
 ## 3. Bugs
 
@@ -685,6 +687,26 @@ with the design decisions PB-07 hardware veto, PB-09 word length 4-32, PB-14 mai
 | Evidence | Specification change only, no RTL testcase |
 | Resolution | Specification only: section 6.3; spec v0.4; branch `fix/bug-006-031`; commit b995fdc |
 | Status | Closed |
+
+### BUG-032 Controller CS decoded combinationally from the FSM state
+
+| Field | Value |
+|---|---|
+| ID | BUG-032 |
+| Title | Controller CS decoded combinationally from the FSM state |
+| Review ID | Found during the BUG-006..BUG-031 fix work (not in review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_CS_GLITCH, TC_IDLE_CPOL, TC_PHASE_EDGE |
+| Seed | 0 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_CS_GLITCH` |
+| Symptom | `o_spi_cs_ctrl_n` is a combinational decode of the 4-bit state register and drives the pad directly. Transitions that flip several state bits (SETUP->OPCODE, OPCODE->MODE/DUMMY, ADDR->MODE) can pass the IDLE code and pulse CS high inside a command; HIGH->IDLE and LOAD->SETUP can pass an active code and pulse CS low between commands. Icarus shows 25 to 168 CS value changes per command instead of 2 |
+| Expected | CS falls once and rises once per command, glitch-free at the pad |
+| Root-cause analysis | `m_qspi_controller_engine.sv` `p_com_serial_pads` decoded CS from `reg_fsm_ctrl_current_state` without a flop; `m_qspi.sv` connects it straight to the output port |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_CS_GLITCH: before FAIL, after PASS; neighbours TC_IDLE_CPOL and TC_PHASE_EDGE PASS after; full bug regression 29/29 PASS; run IDs `BUG-032-TC_CS_GLITCH-before`, `BUG-032-TC_CS_GLITCH-after`, `BUG-032-TC_IDLE_CPOL-after`, `BUG-032-TC_PHASE_EDGE-after` in the session ledger; lint 56 -> 56, no new warning. The simulator shows only the zero-delay re-evaluation pulses; the multi-bit decode hazard itself is a structural finding |
+| Resolution | `m_qspi_controller_engine.sv`: CS decoded from `w_fsm_ctrl_nxt_state` and registered in `reg_cs_n` (same edge as the state, CS timing unchanged); spec v0.5; branch `fix/bug-032`; (commit pending) |
+| Status | Fixed - awaiting commit |
 
 ## 4. Closing rules
 

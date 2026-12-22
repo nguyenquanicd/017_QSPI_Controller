@@ -10,6 +10,7 @@
 //   TC_RX_OVERFLOW    BUG-011  overflow only on a due push; transfer stops after the unit
 //   TC_UNDERFLOW_EDGE BUG-012  no partial byte on underflow; nothing clocked when DATA starts empty
 //   TC_RX_STALL       BUG-020  XIP backpressure stalls SCLK instead of aborting
+//   TC_CS_GLITCH      BUG-032  CS toggles exactly once per edge of a command; no pulse between phases
 //   TC_IDLE_CPOL      BUG-023  SCLK at the command CPOL before CS falls; idle level from the CSR
 //   TC_ILLEGAL_ENC    BUG-030  mode bits not filling a lane group and illegal word length rejected
 // Define OLD_RTL to compile against the engine before BUG-006..BUG-031 (no new ports).
@@ -102,13 +103,17 @@ module tb_qspi_ctrl_engine_bugs;
     p_sclk = sclk; p_cs = cs_n[0]; p_io = io_o; p_oe = io_oe;
   end
 
+  // Every value change of CS: a clean command has one fall and one rise (BUG-032).
+  integer n_cs_chg;
+  always @(cs_n[0]) n_cs_chg = n_cs_chg + 1;
+
   integer errors;
   string  tc;
 
   task automatic clear_mon();
     bits.delete(); pushed.delete(); n_done = 0; n_fl = 0; n_tx = 0; n_rx = 0; n_pop = 0;
     n_cs_fall = 0; cs_rise_gap = -1; last_edge_cyc = 0; n_hold_viol = 0; n_rise_viol = 0;
-    n_fall_viol = 0; n_edges = 0; rx_k = 0; n_dsamp = 0;
+    n_fall_viol = 0; n_edges = 0; rx_k = 0; n_dsamp = 0; n_cs_chg = 0;
   endtask
 
   task automatic dflt();
@@ -396,6 +401,24 @@ module tb_qspi_ctrl_engine_bugs;
           for (int k = 0; k < 3 && k < pushed.size(); k++)
             check(pushed[k] === wl[k], $sformatf("mode%0d word %0d = %h", m, k, pushed[k]));
         end
+      end
+      "TC_CS_GLITCH": begin
+        // Phase sequences that change several state bits at once, every mode, zero delays.
+        for (int m = 0; m < 4; m++) begin
+          dflt(); cpol = m[1]; cpha = m[0]; opc = 8'h06; run($sformatf("mode%0d command only", m));
+          check(n_cs_chg == 2, $sformatf("mode%0d command only: %0d CS changes", m, n_cs_chg));
+          dflt(); cpol = m[1]; cpha = m[0]; opc = 8'h0B; abytes = 2'd1; dummy = 8'd8; rd = 1'b1;
+          bcnt = 16'd2; rx_stream = '{1,0,1,0,1,0,1,0, 0,1,0,1,0,1,0,1};
+          run($sformatf("mode%0d fast read", m));
+          check(n_cs_chg == 2, $sformatf("mode%0d fast read: %0d CS changes", m, n_cs_chg));
+        end
+        dflt(); fmt = 3'd4; opc = 8'hEB; abytes = 2'd1; mcnt = 5'd8; mval = 8'hA5;
+        dummy = 8'd4; rd = 1'b1; bcnt = 16'd1; run("1-4-4 opcode/addr/mode/dummy/data");
+        check(n_cs_chg == 2, $sformatf("1-4-4 read: %0d CS changes", n_cs_chg));
+        dflt(); cs_setup = 8'd0; cs_hold = 8'd0; cs_high = 8'd0; opc = 8'h02; abytes = 2'd1;
+        bcnt = 16'd4; push_word(32'h44332211); run("write with zero CS delays");
+        check(n_cs_chg == 2, $sformatf("zero delays: %0d CS changes", n_cs_chg));
+        check(n_done == 1, "zero delays: done");
       end
       "TC_IDLE_CPOL": begin
         dflt(); cpol = 1'b0; opc = 8'h06; run("mode0 command");

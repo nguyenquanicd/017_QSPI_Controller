@@ -145,6 +145,8 @@ module m_qspi_controller_engine #(
   logic        reg_phase_complete;
   logic        reg_first_shift;
   logic        reg_sclk;
+  logic [PARA_NUM_CS-1:0] reg_cs_n;
+  logic [PARA_NUM_CS-1:0] w_cs_n_nxt;
   logic        reg_busy;
   logic        reg_done_pulse;
   logic        reg_fl_err_pulse;
@@ -192,6 +194,24 @@ module m_qspi_controller_engine #(
       reg_fsm_ctrl_current_state <= ENUM_ST_IDLE;
     else
       reg_fsm_ctrl_current_state <= w_fsm_ctrl_nxt_state;
+  end
+
+  // CS is decoded from the next state and registered, so it changes on the same edge as the
+  // state and never passes through an intermediate state code at the pad (BUG-032).
+  always_comb begin : p_com_cs_nxt
+    w_cs_n_nxt = '1;
+    if ((w_fsm_ctrl_nxt_state != ENUM_ST_IDLE) &&
+        (w_fsm_ctrl_nxt_state != ENUM_ST_LOAD) &&
+        (w_fsm_ctrl_nxt_state != ENUM_ST_DONE) &&
+        (w_fsm_ctrl_nxt_state != ENUM_ST_HIGH) && w_cs_valid)
+      w_cs_n_nxt[w_cs_idx] = 1'b0;
+  end
+
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_cs
+    if (!i_rst_n_serial)
+      reg_cs_n <= '1;
+    else
+      reg_cs_n <= w_cs_n_nxt;
   end
 
   // Select lane width for the active command phase from the programmed flash format.
@@ -384,12 +404,7 @@ module m_qspi_controller_engine #(
   // Drive the current phase's active lanes. The receiver owns IO1 for standard reads.
   always_comb begin : p_com_serial_pads
     o_clk_spi_ctrl = reg_sclk;
-    o_spi_cs_ctrl_n = '1;
-    if ((reg_fsm_ctrl_current_state != ENUM_ST_IDLE) &&
-        (reg_fsm_ctrl_current_state != ENUM_ST_LOAD) &&
-        (reg_fsm_ctrl_current_state != ENUM_ST_DONE) &&
-        (reg_fsm_ctrl_current_state != ENUM_ST_HIGH) && w_cs_valid)
-      o_spi_cs_ctrl_n[w_cs_idx] = 1'b0;
+    o_spi_cs_ctrl_n = reg_cs_n;
     case (w_lane_count)
       LPARA_LANES_2[2:0]: w_lane_oe = 4'b0011;
       LPARA_LANES_4[2:0]: w_lane_oe = 4'b1111;

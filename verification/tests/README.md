@@ -1,6 +1,6 @@
 # Bug testcases
 
-Self-checking benches added with the BUG-001..BUG-030 fixes (see `../sim/docs/bug_report.md`).
+Self-checking benches added with the BUG-001..BUG-032 fixes (see `../sim/docs/bug_report.md`).
 The two unit benches exercise one engine each; the top bench drives `m_qspi` through APB, AXI and
 the target pins. Together they are a bug regression, not a full IP verification environment.
 
@@ -16,6 +16,7 @@ the target pins. Together they are a bug regression, not a full IP verification 
 | TC_UNDERFLOW_EDGE | `tb_qspi_ctrl_engine_bugs.sv` | BUG-012 | underflow at the word boundary, no extra bit; empty FIFO at DATA entry |
 | TC_RX_STALL | `tb_qspi_ctrl_engine_bugs.sv` | BUG-020 | `i_rx_stall` holds SCLK at a word boundary; data intact, no `rx_err` |
 | TC_IDLE_CPOL | `tb_qspi_ctrl_engine_bugs.sv` | BUG-023 | SCLK idles at CTRL.cpol and reaches the command CPOL before CS falls |
+| TC_CS_GLITCH | `tb_qspi_ctrl_engine_bugs.sv` | BUG-032 | exactly one CS fall and one rise per command, all modes, 1-4-4 with mode and dummy, zero CS delays |
 | TC_ILLEGAL_ENC | `tb_qspi_ctrl_engine_bugs.sv` | BUG-030 | mode-count and word-length encodings rejected without pin activity |
 | TC_TGT_TX_ORDER | `tb_qspi_tgt_engine_bugs.sv` | BUG-005, BUG-006 | head plus tail words in order; the next frame continues the queue in modes 0..3 |
 | TC_TGT_FALSE_TXERR | `tb_qspi_tgt_engine_bugs.sv` | BUG-018 | no `tx_err` for a frame ending on a word boundary; real underflow still reported |
@@ -43,6 +44,6 @@ sh verification/tests/run_bug_tests.sh TC_CMD_ONLY -o /path/to/out
 sh verification/tests/run_bug_tests.sh -r /path/to/old/rtl -old   # fail-before run on an older RTL copy
 ```
 
-`-old` builds the unit benches with the pre-BUG-007 port lists (`OLD_RTL`). The controller engine
-decodes CS combinationally from its state register; Icarus shows that as zero-width pulses, so
-the top bench samples CS between serial-clock edges.
+`-old` builds the unit benches with the pre-BUG-007 port lists (`OLD_RTL`). Before BUG-032 the
+controller engine decoded CS combinationally from its state register, which Icarus shows as
+zero-width pulses; the top bench therefore samples CS between serial-clock edges.

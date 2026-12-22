@@ -1,6 +1,9 @@
 # Master filelist: union of active synthesizable RTL profiles for this IP.
 # Select the required top module and profile-specific defines at the tool invocation.
 # Paths are relative to this file; invoke the simulator from this directory.
+# Shared FIFO version QSPI is verified with (BUG-037): show-ahead read, o_rd_blk output.
+# Changing it needs TC_AFIFO_CONTRACT and the full bug regression to pass before the pin moves.
+# DEPENDENCY 001_AsyncGrayFIFO 68f6a485c0f8bce8aaf8951777a3af653c685568
 m_qspi_apb_decode.sv
 m_qspi_arbiter.sv
 ../../001_AsyncGrayFIFO/rtl/m_vlsit_afifo_mem.sv

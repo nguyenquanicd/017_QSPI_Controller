@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.6"
+version: "0.7"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.7 | 2026-12-23 | Bug fix BUG-037 (review F-024): the shared FIFO dependency is pinned to 001_AsyncGrayFIFO commit 68f6a48 with its read latency and the re-verification rule (section 10.5). |
 | 0.6 | 2026-12-23 | CDC review fixes BUG-033..BUG-036 (review/cdc_2026-12-23 F-01..F-04): every synchroniser is a library cell, CTRL `{cpol, en, role}` crosses to the serial engine through a mailbox, the target frame latches are replaced by flops (no latch in the IP), and the block SDC `constraints/m_qspi.sdc` takes the clock periods from integrator variables (sections 7.2 and 17.1.3). |
 | 0.5 | 2026-12-23 | Bug fix BUG-032: controller CS is driven from a flop decoded from the next FSM state, so it is glitch-free at the pad (section 6.3). |
 | 0.4 | 2026-12-22 | Bug fixes BUG-006..BUG-031 (review PB-06..PB-30): controller word mode, CPHA=1 phase timing, LOAD state with SCLK at CPOL before CS falls, RX overflow/TX underflow at word boundaries, XIP backpressure by SCLK stall, request flush and role-change veto with `fl_err`, error classes, XIP profile mailbox and target-CS blocking, APB-side status, target frame/error event rules, target CPOL/CPHA change only while disabled, head written after CS fall used in the next frame, parameter range checks, reset-together rule and byte-order rule (sections 6.3, 6.5, 7.3, 8, 9, 10, 11.3, 12). |
@@ -488,7 +489,7 @@ The controller engine performs one controller transfer at a time; the target eng
 | MEM-004 | Target RX FIFO | `PARA_FIFO_DEPTH` × 32 bits; default depth 16, power-of-two and minimum 2 | Target engine write / APB read; selected shift-edge and APB clocks | Asynchronous FIFO latency per `m_vlsit_afifo_top` | None | Reset pointers only; payload contents invalid after reset | No ECC/parity requirement selected | Reuse `m_vlsit_afifo_top` |
 | MEM-005 | AXI XIP request/response queues | Parameterized width/depth; one outstanding burst, up to `PARA_AXI_MAX_BURST` beats | AXI XIP adapter to/from controller engine across `i_clk_axi` and `i_clk_serial` | Async FIFO/mailbox latency; AXI backpressure holds response | No write mask; read-only response data | Reset clears queue pointers and discards in-flight work; requester reset coordination required | No ECC/parity requirement selected | Reuse `m_vlsit_afifo_top` for queue crossings |
 
-The FIFO wrappers use `m_vlsit_afifo_top`; full/empty, overflow/underflow, pointer reset and CDC behavior follow that implementation. The FIFO is show-ahead (001_AsyncGrayFIFO DEC-022): while it is not empty the read data already shows the oldest entry, so every consumer takes the word on the same read-clock edge that asserts the pop. FIFO payload is not reset; reset clears validity/pointers and discards in-flight transfers. AXI XIP response ordering follows the single outstanding burst and AXI R-channel backpressure rules in DEC-002.
+The FIFO wrappers use `m_vlsit_afifo_top`; full/empty, overflow/underflow, pointer reset and CDC behavior follow that implementation. The FIFO is show-ahead (001_AsyncGrayFIFO DEC-022): while it is not empty the read data already shows the oldest entry, so every consumer takes the word on the same read-clock edge that asserts the pop; the read latency is 0 read-clock cycles. The IP is verified with 001_AsyncGrayFIFO commit `68f6a485c0f8`, pinned by the `# DEPENDENCY` line of `rtl/filelist.f` (BUG-037). The FIFO's `o_rd_blk` output is left open because the FIFO software reset is tied off. A different FIFO commit is not supported until `TC_AFIFO_CONTRACT` and the full bug regression pass on it; `TC_AFIFO_PIN` fails while the checked-out commit differs from the pin. FIFO payload is not reset; reset clears validity/pointers and discards in-flight transfers. AXI XIP response ordering follows the single outstanding burst and AXI R-channel backpressure rules in DEC-002.
 
 ## 11. Register and programming model
 

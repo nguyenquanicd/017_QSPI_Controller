@@ -1,6 +1,6 @@
 # Bug testcases
 
-Self-checking benches added with the BUG-001..BUG-036 fixes (see `../sim/docs/bug_report.md`).
+Self-checking benches added with the BUG-001..BUG-037 fixes (see `../sim/docs/bug_report.md`).
 The two unit benches exercise one engine each; the top bench drives `m_qspi` through APB, AXI and
 the target pins. Together they are a bug regression, not a full IP verification environment.
 
@@ -40,6 +40,8 @@ the target pins. Together they are a bug regression, not a full IP verification 
 | TC_CDC_SYNC_CELLS | run script (grep) | BUG-033 | no synchroniser written as an RTL flop chain in `rtl/m_qspi*.sv` |
 | TC_NO_LATCH | run script (grep) | BUG-036 | no `VLSIT_CELL_LAT_*` and no `always_latch` in `rtl/m_qspi*.sv` |
 | TC_SDC_PERIODS | `sdc_check.tcl` (tclsh) | BUG-035 | `constraints/m_qspi.sdc` takes the four periods from `QSPI_*_PERIOD`, bounds every domain pair, loads with defaults |
+| TC_AFIFO_CONTRACT | `tb_qspi_afifo_contract.sv` | BUG-037 | `m_qspi_async_fifo` on two unrelated clocks: reset state, underflow, show-ahead read, full/overflow, `o_rd_full`, order of 64 random entries |
+| TC_AFIFO_PIN | run script (git) | BUG-037 | the checked-out 001_AsyncGrayFIFO commit equals the `# DEPENDENCY` pin in `rtl/filelist.f` |
 
 Run from any folder with Icarus Verilog in `PATH`:
 

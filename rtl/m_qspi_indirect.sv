@@ -10,7 +10,7 @@
 `timescale 1ns/1ps
 
 module m_qspi_indirect #(
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd130,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
   localparam logic [31:0] LPARA_RSP_DATA_W = 32'd2
 ) (
   // APB command clock and reset
@@ -30,6 +30,7 @@ module m_qspi_indirect #(
   input  wire  [7:0]                  i_cs_hold,
   input  wire  [7:0]                  i_cs_high,
   input  wire  [3:0]                  i_cs_sel,
+  input  wire  [5:0]                  i_frame_word_len_m1,
   input  wire  [2:0]                  i_cmd_format,
   input  wire  [7:0]                  i_cmd_opcode,
   input  wire  [31:0]                 i_cmd_addr,
@@ -55,6 +56,7 @@ module m_qspi_indirect #(
   input  wire                         i_rst_n_serial,
   input  wire                         i_serial_cmd_done,
   input  wire                         i_serial_cmd_err,
+  input  wire                         i_serial_cmd_flush,
   output logic                        o_rsp_src_valid,
   input  wire                         i_rsp_src_ready,
   output logic [LPARA_RSP_DATA_W-1:0] o_rsp_src_data,
@@ -69,7 +71,8 @@ module m_qspi_indirect #(
   logic reg_cmd_pending;
   logic reg_busy_apb;
   logic reg_rsp_pending;
-  logic reg_rsp_data;
+  logic reg_rsp_err;
+  logic reg_rsp_flush;
   logic w_start_event;
   logic [LPARA_CMD_DATA_W-1:0] reg_cmd_data_apb;
 
@@ -97,6 +100,7 @@ module m_qspi_indirect #(
         if (!reg_busy_apb && !reg_cmd_pending && i_ctrl_en && !i_ctrl_role &&
             !i_tgt_cs_active) begin
           reg_cmd_data_apb <= {
+            i_frame_word_len_m1,
             i_cmd_format,
             i_ctrl_cpol,
             i_ctrl_cpha,
@@ -128,28 +132,32 @@ module m_qspi_indirect #(
   always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_indirect_rsp_src
     if (!i_rst_n_serial) begin
       reg_rsp_pending <= 1'b0;
-      reg_rsp_data <= 1'b0;
+      reg_rsp_err <= 1'b0;
+      reg_rsp_flush <= 1'b0;
     end else begin
       if (reg_rsp_pending && i_rsp_src_ready)
         reg_rsp_pending <= 1'b0;
       if (!reg_rsp_pending && (i_serial_cmd_done || i_serial_cmd_err)) begin
         reg_rsp_pending <= 1'b1;
-        reg_rsp_data <= i_serial_cmd_err;
+        reg_rsp_err <= i_serial_cmd_err;
+        reg_rsp_flush <= i_serial_cmd_flush;
       end
     end
   end
 
-  // APB reports completion or error only after the response mailbox crosses back.
+  // APB reports completion only after the response mailbox crosses back; it is the single
+  // source of indirect done (BUG-026). TX/RX data errors keep their own sticky class, and fl_err
+  // is raised only for a rejected start or a command flushed by a role/enable change (BUG-014).
   always_comb begin : p_com_indirect_sts
     o_busy = reg_busy_apb;
     o_done_event = i_rsp_dst_valid & ~i_rsp_dst_data[1];
     o_err_event = (w_start_event & (reg_busy_apb | reg_cmd_pending | ~i_ctrl_en |
                   i_ctrl_role | i_tgt_cs_active)) |
-                  (i_rsp_dst_valid & i_rsp_dst_data[1]);
+                  (i_rsp_dst_valid & i_rsp_dst_data[0]);
     o_cmd_src_valid = reg_cmd_pending;
     o_cmd_src_data = reg_cmd_data_apb;
     o_rsp_src_valid = reg_rsp_pending;
-    o_rsp_src_data = {reg_rsp_data, 1'b0};
+    o_rsp_src_data = {reg_rsp_err, reg_rsp_flush};
     o_rsp_dst_ready = 1'b1;
   end
 

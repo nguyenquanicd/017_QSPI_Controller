@@ -18,7 +18,12 @@ module m_qspi_async_fifo #(
   // Parameter values: 1 or greater; default is 32.
   // Parameter unit: bit
   parameter logic [31:0] PARA_FIFO_DATA_W = 32'd32,
+  // Parameter Description: write-side occupancy threshold reported on o_wr_thr.
+  // Parameter values: 1 through PARA_FIFO_DEPTH; default is 1 (write-side not-empty).
+  // Parameter unit: count
+  parameter logic [31:0] PARA_WR_THR = 32'd1,
   localparam logic [31:0] LPARA_AFIFO_SYNC_CELL = 32'd2,
+  localparam logic [31:0] LPARA_PTR_W = $clog2(PARA_FIFO_DEPTH) + 32'd1,
   localparam logic [31:0] LPARA_AFIFO_MEM_ARRAY = 32'd0
 ) (
   // Write clock and reset
@@ -30,6 +35,7 @@ module m_qspi_async_fifo #(
   input  wire  [PARA_FIFO_DATA_W-1:0] i_wr_data,
   output logic                        o_full,
   output logic                        o_overflow,
+  output logic                        o_wr_thr,
 
   // Read clock and reset
   input  wire                         i_clk_rd,
@@ -39,8 +45,18 @@ module m_qspi_async_fifo #(
   input  wire                         i_rd_en,
   output logic [PARA_FIFO_DATA_W-1:0] o_rd_data,
   output logic                        o_empty,
-  output logic                        o_underflow
+  output logic                        o_underflow,
+  output logic                        o_rd_full
 );
+
+  logic w_rd_not_full;
+  logic [LPARA_PTR_W-1:0] w_wr_thr;
+  logic [LPARA_PTR_W-1:0] w_rd_thr;
+
+  // Status thresholds give each side its own registered-pointer view of the occupancy (BUG-022).
+  assign w_wr_thr = PARA_WR_THR[LPARA_PTR_W-1:0];
+  assign w_rd_thr = PARA_FIFO_DEPTH[LPARA_PTR_W-1:0] - 1'b1;
+  assign o_rd_full = ~w_rd_not_full;
 
   // The FIFO reset is tied inactive because top-level reset clears both pointer domains.
   m_vlsit_afifo_top #(
@@ -53,19 +69,19 @@ module m_qspi_async_fifo #(
     .i_rst_n_wr     (i_rst_n_wr),
     .i_wr_en        (i_wr_en),
     .i_wr_data      (i_wr_data),
-    .i_full_thr     ('0),
+    .i_full_thr     (w_wr_thr),
     .o_full         (o_full),
-    .o_full_thr     (),
+    .o_full_thr     (o_wr_thr),
     .o_overflow     (o_overflow),
     .i_rst_n_sw     (1'b1),
     .o_sw_rst_busy  (),
     .i_clk_rd       (i_clk_rd),
     .i_rst_n_rd     (i_rst_n_rd),
     .i_rd_en        (i_rd_en),
-    .i_empty_thr    ('0),
+    .i_empty_thr    (w_rd_thr),
     .o_rd_data      (o_rd_data),
     .o_empty        (o_empty),
-    .o_empty_thr    (),
+    .o_empty_thr    (w_rd_not_full),
     .o_underflow    (o_underflow)
   );
 

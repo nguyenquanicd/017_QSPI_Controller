@@ -18,7 +18,7 @@ module m_qspi_xip_serial #(
   // Parameter values: 1 through 16; default is 1.
   // Parameter unit: bit
   parameter logic [31:0] PARA_AXI_ID_W = 32'd1,
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd130,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
   localparam logic [31:0] LPARA_REQ_LEN_W = 32'd8,
   localparam logic [31:0] LPARA_REQ_SIZE_W = 32'd3,
   localparam logic [31:0] LPARA_REQ_ADDR_LSB = LPARA_CMD_DATA_W,
@@ -49,7 +49,8 @@ module m_qspi_xip_serial #(
   input  wire                         i_engine_rx_push,
   input  wire  [31:0]                 i_engine_rx_data,
   input  wire                         i_rsp_fifo_full,
-  output logic                        o_engine_rx_full,
+  input  wire                         i_rsp_fifo_afull,
+  output logic                        o_engine_rx_stall,
   output logic                        o_rsp_fifo_push,
   output logic [LPARA_RSP_DATA_W-1:0] o_rsp_fifo_data
 );
@@ -80,7 +81,8 @@ module m_qspi_xip_serial #(
     o_rsp_fifo_data = {1'b0, w_rsp_word_bytes, i_engine_rx_data};
     if (w_err_marker_accept)
       o_rsp_fifo_data = {1'b1, 3'd0, 32'd0};
-    o_engine_rx_full = reg_xip_active & i_rsp_fifo_full;
+    // The response FIFO applies backpressure by stalling SCLK, never by aborting (BUG-020).
+    o_engine_rx_stall = reg_xip_active & i_rsp_fifo_afull;
   end
 
   // Hold burst byte count and emit one error marker if serial execution aborts early.

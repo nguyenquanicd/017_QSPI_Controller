@@ -13,7 +13,9 @@ module m_qspi_apb_decode #(
   localparam logic [31:0] LPARA_TX_FIFO_ADDR = 32'h0000_1000,
   localparam logic [31:0] LPARA_RX_FIFO_ADDR = 32'h0000_1004,
   localparam logic [31:0] LPARA_TGT_TX_HEAD_ADDR = 32'h0000_1008,
-  localparam logic [31:0] LPARA_FULL_STROBE = 32'd15
+  localparam logic [31:0] LPARA_FULL_STROBE = 32'd15,
+  localparam logic [31:0] LPARA_CTRL_ADDR = 32'h0000_0000,
+  localparam logic [31:0] LPARA_CTRL_ROLE_BIT = 32'd1
 ) (
   // APB4 input interface
   input  wire         i_apb_psel,
@@ -43,6 +45,7 @@ module m_qspi_apb_decode #(
   input  wire         i_role_target,
   input  wire         i_tgt_cs_active,
   input  wire         i_tgt_tx_head_full,
+  input  wire         i_role_lock,
 
   // FIFO side effects
   output logic        o_tx_push,
@@ -50,6 +53,7 @@ module m_qspi_apb_decode #(
   output logic        o_rx_pop,
   output logic        o_tgt_tx_head_push,
   output logic [31:0] o_tgt_tx_head_data,
+  output logic        o_role_veto,
 
   // APB4 response interface
   output logic        o_apb_pready,
@@ -71,6 +75,7 @@ module m_qspi_apb_decode #(
     o_rx_pop      = 1'b0;
     o_tgt_tx_head_push = 1'b0;
     o_tgt_tx_head_data = i_apb_pwdata;
+    o_role_veto   = 1'b0;
     o_apb_pready  = 1'b0;
     o_apb_prdata  = 32'd0;
     o_apb_pslverr = 1'b0;
@@ -79,6 +84,13 @@ module m_qspi_apb_decode #(
       casez (i_apb_paddr)
         16'h0???: begin
           o_csr_psel    = 1'b1;
+          // A role change while the IP is busy or target CS is active keeps the current role
+          // and reports fl_err once at the end of the transfer (BUG-008, REQ-ARCH-002).
+          if (i_apb_pwrite && (i_apb_paddr == LPARA_CTRL_ADDR[15:0]) && i_apb_pstrb[0] &&
+              i_role_lock && (i_apb_pwdata[LPARA_CTRL_ROLE_BIT] != i_role_target)) begin
+            o_csr_pwdata[LPARA_CTRL_ROLE_BIT] = i_role_target;
+            o_role_veto = i_apb_penable & i_csr_pready;
+          end
           o_apb_pready  = i_csr_pready;
           o_apb_prdata  = i_csr_prdata;
           o_apb_pslverr = i_csr_pslverr;

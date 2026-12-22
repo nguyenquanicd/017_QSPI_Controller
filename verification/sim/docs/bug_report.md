@@ -4,7 +4,7 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.3 |
+| Version | 0.4 |
 | Date | 2026-12-22 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
@@ -18,21 +18,51 @@
 | BUG-003 | CPHA=0 write without dummy sends the first bit twice | Critical | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-004 | Write byte counter never resets, TX underflow hidden | Critical | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-005 | Target TX tail FIFO data shifted by one word | Critical | RTL defect | Fix RTL | Fix RTL | Closed |
-| BUG-006 | CPHA=0 target loses the next tail word at frame end | High | RTL defect | Fix RTL | Pending | Open |
+| BUG-006 | CPHA=0 target loses the next tail word at frame end | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-007 | Queued request hangs after role/en change | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-008 | Role bit not gated | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-009 | CPHA=1 data/OE change on sample edge | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-010 | Controller word length not implemented | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-011 | RX overflow handling in CPHA=0 | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-012 | Late TX underflow clocks a garbage bit | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-013 | XIP sets sticky done and errors | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-014 | Indirect data errors also set fl_err | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-015 | Incoherent XIP configuration crossing | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting CDC evidence |
+| BUG-016 | Partial reset desynchronises CDC | High | Specification gap | Update specification | Update specification | Fixed - awaiting commit |
+| BUG-017 | Target errors wait for SCLK edges | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-018 | False tx_err in CPHA=0 target frames | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-019 | Partial-word flag not frozen | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-020 | XIP FIFO full aborts instead of stalling | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-021 | SCLK edge coincides with CS rise | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-022 | Combinational sources into status sync | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-023 | SCLK idle follows last command | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-024 | Parity change makes a clock edge | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-025 | XIP not blocked by target CS | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-026 | Indirect done set twice | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-027 | frame_done not gated by role | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-028 | Head write race at CS fall | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-029 | Parameter ranges unchecked | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-030 | Undefined encodings | Low | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-031 | Target byte order undefined | Low | Specification gap | Update specification | Update specification | Fixed - awaiting commit |
 
 ## 2. Summary
 
 | Item | Count |
 |---|---|
 | Critical | 5 |
-| High | 1 |
-| Pending | 1 |
-| Confirmed | 5 |
-| Fixed - awaiting regression | 0 |
+| High | 14 |
+| Medium | 10 |
+| Low | 2 |
+| Pending | 0 |
+| Confirmed | 31 |
+| Fixed - awaiting commit | 24 |
+| Fixed - awaiting CDC evidence | 1 |
 | Closed | 5 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
-("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006 was found by the BUG-005 analysis and waits for a decision.
+("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
+confirmed by the user in chat on 2026-12-22 ("fix all bugs"; fix plan approved with "Duyệt, bắt đầu sửa"),
+with the design decisions PB-07 hardware veto, PB-09 word length 4-32, PB-14 mailbox and PB-15 specification only.
 
 ## 3. Bugs
 
@@ -142,19 +172,519 @@ The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in ch
 |---|---|
 | ID | BUG-006 |
 | Title | CPHA=0 target loses the next tail word at frame end |
-| Review ID | related to PB-17 |
-| Testcase | TC_TGT_TX_ORDER frame B, modes 0 and 2 |
-| Seed | 1 |
-| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TGT_TX_ORDER` with the frame B check enabled for CPHA=0 (the bench skips it while BUG-006 is open) |
+| Review ID | related to PB-17 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TGT_TX_ORDER |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TGT_TX_ORDER` |
 | Symptom | After an exactly filled CPHA=0 frame, the trailing shift edge loads and retires the prefetched word; CS rises before it is sampled, so the word is lost |
 | Expected | A tail word is retired only when at least one of its bits has been sampled |
-| Root-cause analysis | m_qspi_target_engine.sv:246-254 and :209 retire the prefetch on `w_tx_word_wrap`, which in CPHA=0 also fires on the last trailing edge of the frame |
+| Root-cause analysis | m_qspi_target_engine.sv retired the prefetch on `w_tx_word_wrap`, which in CPHA=0 also fires on the last trailing edge of the frame |
 | Classification | RTL defect |
 | Proposed action | Fix RTL |
-| Engineer Confirmation | Pending |
-| Evidence | found during BUG-005 analysis: with the BUG-005 fix, frame B in modes 0 and 2 starts with FF and the queued word is lost |
-| Resolution | |
-| Status | Open |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TGT_TX_ORDER: before FAIL, after PASS; run IDs `BUG-006-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_target_engine.sv`: in CPHA=0 the word loaded at a word wrap is committed (`reg_tx_commit_pending`) only at the next shift edge inside the frame; frame B is now checked in all four modes; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-007 Queued request hangs after role/en change
+
+| Field | Value |
+|---|---|
+| ID | BUG-007 |
+| Title | Queued request hangs after role/en change |
+| Review ID | PB-06 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_FLUSH |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_FLUSH` |
+| Symptom | An indirect command that reaches the arbiter after CTRL.en was cleared is never accepted; STS.busy stays 1 |
+| Expected | A request that can no longer be served completes with an error (REQ-ARCH-002) |
+| Root-cause analysis | m_qspi_arbiter.sv granted only while the engine could accept; the engine `ready` needs `en`, so the held request waited forever |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_FLUSH: before FAIL, after PASS; run IDs `BUG-007-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_arbiter.sv`: new `i_ctrl_en`/`i_target_role`; a held request is flushed with an error and `o_flush_indirect`; the controller engine no longer raises `fl_err` for valid while not ready; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-008 Role bit not gated
+
+| Field | Value |
+|---|---|
+| ID | BUG-008 |
+| Title | Role bit not gated |
+| Review ID | PB-07 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_ROLE_VETO |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_ROLE_VETO` |
+| Symptom | CTRL.role can be changed while an indirect command is in flight |
+| Expected | A role change while busy or while target CS is active keeps the role and raises `fl_err` |
+| Root-cause analysis | The generated CSR writes `role` unconditionally; no lock existed in m_qspi_apb_decode.sv |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_ROLE_VETO: before FAIL, after PASS; run IDs `BUG-008-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_apb_decode.sv`: a CTRL write that changes `role` while `i_role_lock` (STS.busy or target CS active) keeps the current role in `pwdata[1]` and pulses `o_role_veto` into sticky `fl_err`; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-009 CPHA=1 data/OE change on sample edge
+
+| Field | Value |
+|---|---|
+| ID | BUG-009 |
+| Title | CPHA=1 data/OE change on sample edge |
+| Review ID | PB-08 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_PHASE_EDGE, TC_WRITE_MODES, TC_CMD_ONLY |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_PHASE_EDGE TC_WRITE_MODES TC_CMD_ONLY` |
+| Symptom | In CPHA=1 the FSM leaves a phase on the sample edge, so IO and OE change on the edge the flash samples |
+| Expected | IO/OE change only on shift edges; phases end on a shift edge |
+| Root-cause analysis | m_qspi_controller_engine.sv ended phases on the half tick that samples in CPHA=1 |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_PHASE_EDGE: before FAIL, after PASS; neighbours TC_WRITE_MODES, TC_CMD_ONLY PASS before and after; run IDs `BUG-009-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_controller_engine.sv`: phase end and DATA exit use `w_phase_shift` (half tick on the shift edge) for both CPHA values; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-010 Controller word length not implemented
+
+| Field | Value |
+|---|---|
+| ID | BUG-010 |
+| Title | Controller word length not implemented |
+| Review ID | PB-09 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_WORD_LEN, TC_WRITE_MODES |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_WORD_LEN TC_WRITE_MODES` |
+| Symptom | FRAME.word_len_m1 is ignored by the controller; transfers are always 8-bit units |
+| Expected | Controller word mode with 4..32-bit words, one FIFO entry per word (decision 2026-12-22) |
+| Root-cause analysis | The command bundle had no word-length field |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_WORD_LEN: before FAIL, after PASS; neighbour TC_WRITE_MODES PASS before and after; run IDs `BUG-010-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | Command bundle 130 -> 136 bits with `word_len_m1` (indirect snapshot from FRAME, XIP fixed 7); engine unit counter, RX/TX word packing and the illegal-length check; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-011 RX overflow handling in CPHA=0
+
+| Field | Value |
+|---|---|
+| ID | BUG-011 |
+| Title | RX overflow handling in CPHA=0 |
+| Review ID | PB-10 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_RX_OVERFLOW |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_RX_OVERFLOW` |
+| Symptom | RX full is checked at every byte and the transfer aborts only in CPHA=1 |
+| Expected | An overflow is raised only when a word is due for push, and the transfer stops at the next shift edge in both modes |
+| Root-cause analysis | m_qspi_controller_engine.sv checked `i_rx_full` per byte and the abort path depended on CPHA |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_RX_OVERFLOW: before FAIL, after PASS; run IDs `BUG-011-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_controller_engine.sv`: overflow evaluated at a due push only, raises `rx_err` and `reg_abort`, DATA exits at the next shift edge; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-012 Late TX underflow clocks a garbage bit
+
+| Field | Value |
+|---|---|
+| ID | BUG-012 |
+| Title | Late TX underflow clocks a garbage bit |
+| Review ID | PB-11 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_UNDERFLOW_EDGE, TC_TX_UNDERFLOW |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_UNDERFLOW_EDGE TC_TX_UNDERFLOW` |
+| Symptom | The need for a new TX word is seen half a period late; one bit of stale data is clocked out |
+| Expected | Underflow is detected at the word boundary; no extra bit is driven |
+| Root-cause analysis | m_qspi_controller_engine.sv popped the next word one half tick after the boundary |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_UNDERFLOW_EDGE: before FAIL, after PASS; neighbour TC_TX_UNDERFLOW PASS before and after; run IDs `BUG-012-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_controller_engine.sv`: pop at DATA entry and at `w_tx_word_end`; empty FIFO at DATA entry or at a word end raises `tx_err` and stops; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-013 XIP sets sticky done and errors
+
+| Field | Value |
+|---|---|
+| ID | BUG-013 |
+| Title | XIP sets sticky done and errors |
+| Review ID | PB-12 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_XIP_EVENTS |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_XIP_EVENTS` |
+| Symptom | Every XIP burst sets IRQ_RAW.done (and engine errors) although XIP reports through AXI only |
+| Expected | XIP has no sticky interrupt cause |
+| Root-cause analysis | m_qspi.sv forwarded engine events regardless of the owner |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_XIP_EVENTS: before FAIL, after PASS; run IDs `BUG-013-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi.sv`: controller events masked with `~owner_xip` before the event synchroniser; engine `done` removed from sticky done; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-014 Indirect data errors also set fl_err
+
+| Field | Value |
+|---|---|
+| ID | BUG-014 |
+| Title | Indirect data errors also set fl_err |
+| Review ID | PB-13 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_ERR_CLASS, TC_TOP_FLUSH |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_ERR_CLASS TC_TOP_FLUSH` |
+| Symptom | An RX overflow of an indirect read sets both rx_err and fl_err |
+| Expected | `fl_err` only for a rejected start or a flushed command; data errors keep their own class |
+| Root-cause analysis | m_qspi_indirect.sv mapped every error response to `o_err_event` |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_ERR_CLASS: before FAIL, after PASS; TC_TOP_FLUSH: before FAIL, after PASS; run IDs `BUG-014-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_indirect.sv`: response is {err, flush}; `o_err_event` = start reject or flush; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-015 Incoherent XIP configuration crossing
+
+| Field | Value |
+|---|---|
+| ID | BUG-015 |
+| Title | Incoherent XIP configuration crossing |
+| Review ID | PB-14 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_XIP_CFG |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_XIP_CFG` |
+| Symptom | The 84-bit XIP profile reaches AXI through independent 2-flop synchronisers; a burst may use a mix of old and new fields |
+| Expected | The profile crosses as one bundle |
+| Root-cause analysis | m_qspi.sv used m_qspi_sync_bus for a multi-bit configuration |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_XIP_CFG PASS before and after: a multi-bit synchroniser tear cannot occur in zero-delay RTL simulation; fix verified structurally (mailbox) and functionally (profile applied per read). Needs CDC-tool evidence to close; run IDs `BUG-015-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi.sv`: profile sent through an APB->AXI `m_qspi_mailbox`, re-sent whenever it changes; spec: a change takes effect after the crossing; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting CDC evidence |
+
+### BUG-016 Partial reset desynchronises CDC
+
+| Field | Value |
+|---|---|
+| ID | BUG-016 |
+| Title | Partial reset desynchronises CDC |
+| Review ID | PB-15 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | n/a |
+| Seed | 1 (deterministic) |
+| Reproduction | n/a (specification) |
+| Symptom | Resetting one clock domain alone leaves the other side of mailboxes/FIFOs in mid-transfer state |
+| Expected | All resets of the IP assert together (integration rule) |
+| Root-cause analysis | Specification did not define the reset relationship |
+| Classification | Specification gap |
+| Proposed action | Update specification |
+| Engineer Confirmation | Update specification |
+| Evidence | Specification change only, no RTL testcase |
+| Resolution | Specification only (decision 2026-12-22): section 7.3/10.1 require that all IP resets assert together; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-017 Target errors wait for SCLK edges
+
+| Field | Value |
+|---|---|
+| ID | BUG-017 |
+| Title | Target errors wait for SCLK edges |
+| Review ID | PB-16 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_TGT_ERR |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_TGT_ERR` |
+| Symptom | An RX drop on the last word of a frame is not reported after SCLK stops |
+| Expected | Sticky rx_err/tx_err set without further target clock edges |
+| Root-cause analysis | m_qspi_toggle_sync.sv needed another source-side edge to present the toggle |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_TGT_ERR: before FAIL, after PASS; run IDs `BUG-017-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi.sv`: target error toggles sampled by 2-flop synchronisers in APB plus edge detect; `m_qspi_toggle_sync.sv` removed from rtl/ and filelist.f; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-018 False tx_err in CPHA=0 target frames
+
+| Field | Value |
+|---|---|
+| ID | BUG-018 |
+| Title | False tx_err in CPHA=0 target frames |
+| Review ID | PB-17 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TGT_FALSE_TXERR, TC_TGT_TX_ORDER |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TGT_FALSE_TXERR TC_TGT_TX_ORDER` |
+| Symptom | A CPHA=0 frame that ends exactly on a word boundary with an empty queue reports tx_err |
+| Expected | Underflow only when a word is really needed inside the frame |
+| Root-cause analysis | The underflow was counted at the trailing edge of the last bit |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TGT_FALSE_TXERR: before FAIL, after PASS; TC_TGT_TX_ORDER: before FAIL, after PASS; run IDs `BUG-018-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_target_engine.sv`: underflow for a CPHA=0 word wrap is counted only at the next shift edge inside the frame (same mechanism as BUG-006); spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-019 Partial-word flag not frozen
+
+| Field | Value |
+|---|---|
+| ID | BUG-019 |
+| Title | Partial-word flag not frozen |
+| Review ID | PB-18 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TGT_PARTIAL |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TGT_PARTIAL` |
+| Symptom | An SCLK edge after CS rises sets the partial flag; a complete frame reports rx_err |
+| Expected | Flag updated only while CS is active and read after it is stable |
+| Root-cause analysis | m_qspi_target_engine.sv updated the flag on every sample edge |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TGT_PARTIAL: before FAIL, after PASS; run IDs `BUG-019-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_target_engine.sv`: flag updated only with CS low; APB evaluates it one cycle after the synchronised CS rise; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-020 XIP FIFO full aborts instead of stalling
+
+| Field | Value |
+|---|---|
+| ID | BUG-020 |
+| Title | XIP FIFO full aborts instead of stalling |
+| Review ID | PB-19 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_RX_STALL, TC_TOP_XIP_STALL |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_RX_STALL TC_TOP_XIP_STALL` |
+| Symptom | With a small PARA_FIFO_DEPTH and RREADY low, the XIP burst aborts and returns corrupted data/SLVERR |
+| Expected | Backpressure stalls SCLK at a word boundary |
+| Root-cause analysis | m_qspi_xip_serial.sv reported response FIFO full as RX full |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_RX_STALL: before FAIL, after PASS; TC_TOP_XIP_STALL: before FAIL, after PASS; run IDs `BUG-020-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | New engine input `i_rx_stall` (SCLK held at the idle level before a new word); `m_qspi_cdc.sv` response FIFO almost-full (`PARA_WR_THR = depth-1`); `m_qspi_async_fifo.sv` threshold ports; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-021 SCLK edge coincides with CS rise
+
+| Field | Value |
+|---|---|
+| ID | BUG-021 |
+| Title | SCLK edge coincides with CS rise |
+| Review ID | PB-20 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_PHASE_EDGE |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_PHASE_EDGE` |
+| Symptom | SCLK returns to idle in the same cycle as CS rises |
+| Expected | SCLK idle before CS rises |
+| Root-cause analysis | m_qspi_controller_engine.sv toggled SCLK at HOLD->DONE |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_PHASE_EDGE: before FAIL, after PASS; run IDs `BUG-021-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_controller_engine.sv`: `w_sclk_toggle` suppressed on the HOLD entry edge in CPHA=1; HOLD always starts with SCLK idle; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-022 Combinational sources into status sync
+
+| Field | Value |
+|---|---|
+| ID | BUG-022 |
+| Title | Combinational sources into status sync |
+| Review ID | PB-21 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_STATUS |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_STATUS` |
+| Symptom | STS.tx_empty/rx_full/busy came from serial/target-side combinational values; a push was not visible until the far side updated |
+| Expected | Status taken from the APB-side FIFO ports and from registered sources |
+| Root-cause analysis | m_qspi.sv synchronised combinational status buses |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_STATUS: before FAIL, after PASS; run IDs `BUG-022-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_async_fifo.sv` `o_wr_thr`/`o_rd_full`; `m_qspi.sv` status from APB ports, controller busy registered before sync, target busy = role & en & synced CS; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-023 SCLK idle follows last command
+
+| Field | Value |
+|---|---|
+| ID | BUG-023 |
+| Title | SCLK idle follows last command |
+| Review ID | PB-22 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_IDLE_CPOL |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_IDLE_CPOL` |
+| Symptom | SCLK idle level is loaded at CS fall, so SCLK changes while CS is low |
+| Expected | SCLK idles at CTRL.cpol between commands and is set before CS falls |
+| Root-cause analysis | m_qspi_controller_engine.sv loaded the command CPOL at CS fall |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_IDLE_CPOL: before FAIL, after PASS; run IDs `BUG-023-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_controller_engine.sv`: new input `i_idle_cpol`, new state LOAD (CS high) before SETUP; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-024 Parity change makes a clock edge
+
+| Field | Value |
+|---|---|
+| ID | BUG-024 |
+| Title | Parity change makes a clock edge |
+| Review ID | PB-23 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_TGT_CLKSEL |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_TGT_CLKSEL` |
+| Symptom | Writing CPOL/CPHA while the target is enabled switches the live clock selection |
+| Expected | Target CPOL/CPHA take effect only while the target is disabled |
+| Root-cause analysis | m_qspi_tgt_fifo_clock.sv latches followed the CSR whenever CS was inactive |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_TGT_CLKSEL: before FAIL, after PASS; run IDs `BUG-024-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi.sv`: `reg_tgt_cpol_apb`/`reg_tgt_cpha_apb` follow the CSR only while the target is disabled; spec rule added; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-025 XIP not blocked by target CS
+
+| Field | Value |
+|---|---|
+| ID | BUG-025 |
+| Title | XIP not blocked by target CS |
+| Review ID | PB-24 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_XIP_TGTCS |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_XIP_TGTCS` |
+| Symptom | An XIP read while target CS is active drives the flash pins |
+| Expected | XIP returns SLVERR with no pin activity |
+| Root-cause analysis | m_qspi_axi_xip.sv did not see target CS |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_XIP_TGTCS: before FAIL, after PASS; run IDs `BUG-025-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi.sv` synchronises target CS into AXI; `m_qspi_axi_xip.sv` rejects AR while it is active; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-026 Indirect done set twice
+
+| Field | Value |
+|---|---|
+| ID | BUG-026 |
+| Title | Indirect done set twice |
+| Review ID | PB-25 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_XIP_EVENTS |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_XIP_EVENTS` |
+| Symptom | IRQ_RAW.done visible while STS.busy is still 1 |
+| Expected | Done from one source, together with busy clear |
+| Root-cause analysis | m_qspi.sv set done from both the engine event and the response mailbox |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_XIP_EVENTS: before FAIL, after PASS; run IDs `BUG-026-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi.sv`: indirect done only from the response mailbox; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-027 frame_done not gated by role
+
+| Field | Value |
+|---|---|
+| ID | BUG-027 |
+| Title | frame_done not gated by role |
+| Review ID | PB-26 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TGT_EVENTS, TC_TOP_TGT_EVENTS |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TGT_EVENTS TC_TOP_TGT_EVENTS` |
+| Symptom | CS activity on the target pins sets done/rx_err in controller role |
+| Expected | Frame events only in target role with en=1 |
+| Root-cause analysis | m_qspi_target_engine.sv raised frame events on any CS rise |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TGT_EVENTS: before FAIL, after PASS; TC_TOP_TGT_EVENTS: before FAIL, after PASS; run IDs `BUG-027-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_target_engine.sv`: frame events qualified with `i_target_apb`; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-028 Head write race at CS fall
+
+| Field | Value |
+|---|---|
+| ID | BUG-028 |
+| Title | Head write race at CS fall |
+| Review ID | PB-27 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_HEAD_RACE |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_HEAD_RACE` |
+| Symptom | A head written in the CS synchroniser window is sent partly or acknowledged in the current frame |
+| Expected | Such a head is sent in the next frame |
+| Root-cause analysis | Head valid/token were read live by the target engine |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_HEAD_RACE: before FAIL, after PASS; run IDs `BUG-028-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_tgt_fifo_clock.sv`: head valid and token held by CS-active latches (VLSIT_CELL_LAT_L); spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-029 Parameter ranges unchecked
+
+| Field | Value |
+|---|---|
+| ID | BUG-029 |
+| Title | Parameter ranges unchecked |
+| Review ID | PB-28 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_PARAM |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_PARAM` |
+| Symptom | Illegal parameters (e.g. PARA_FIFO_DEPTH=3) elaborate silently |
+| Expected | Elaboration error for every section 8 range |
+| Root-cause analysis | No checks existed; the base address was part-selected beyond 32 bits |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_PARAM: before FAIL, after PASS; run IDs `BUG-029-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi.sv` generate `$error` checks; `m_qspi_axi_xip.sv` base zero-extended to 64 bits; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-030 Undefined encodings
+
+| Field | Value |
+|---|---|
+| ID | BUG-030 |
+| Title | Undefined encodings |
+| Review ID | PB-29 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_ILLEGAL_ENC, TC_TGT_EVENTS, TC_TOP_TGT_EVENTS, TC_INVALID_CMD |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_ILLEGAL_ENC TC_TGT_EVENTS TC_TOP_TGT_EVENTS TC_INVALID_CMD` |
+| Symptom | Mode counts not matching the lanes, illegal word lengths and word mode with non-STD formats run undefined transfers |
+| Expected | Rejected with fl_err; illegal target word length gives fl_err, no done and no tx_err |
+| Root-cause analysis | Engine validity check and target frame end did not cover these encodings |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_ILLEGAL_ENC, TC_TGT_EVENTS, TC_TOP_TGT_EVENTS: before FAIL, after PASS; neighbour TC_INVALID_CMD PASS before and after; run IDs `BUG-030-<TC>-before/after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
+| Resolution | `m_qspi_controller_engine.sv` `w_cmd_invalid` extended; `m_qspi_target_engine.sv` `o_frame_cfg_err`; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
+
+### BUG-031 Target byte order undefined
+
+| Field | Value |
+|---|---|
+| ID | BUG-031 |
+| Title | Target byte order undefined |
+| Review ID | PB-30 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | n/a |
+| Seed | 1 (deterministic) |
+| Reproduction | n/a (specification) |
+| Symptom | The byte rule for target words and controller word mode was not stated |
+| Expected | Little-endian rule for byte-counted controller transfers; target and word-mode words are serial vectors |
+| Root-cause analysis | Specification gap |
+| Classification | Specification gap |
+| Proposed action | Update specification |
+| Engineer Confirmation | Update specification |
+| Evidence | Specification change only, no RTL testcase |
+| Resolution | Specification only: section 6.3; spec v0.4; branch `fix/bug-006-031`; (commit pending) |
+| Status | Fixed - awaiting commit |
 
 ## 4. Closing rules
 

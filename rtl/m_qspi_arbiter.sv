@@ -6,21 +6,26 @@
  * Date         : 2026-11-02
  * Description  : Serializes XIP and indirect requests onto the controller timing engine.
  *                A granted XIP request remains the owner until its full burst completes.
+ *                A request that can no longer be served (target role or disabled) is flushed
+ *                with an error to its owner instead of waiting forever (BUG-007).
  */
 `timescale 1ns/1ps
 
 module m_qspi_arbiter #(
   // Parameter Description: controller command payload width.
-  // Parameter values: 1 or greater; default is 130.
+  // Parameter values: 1 or greater; default is 136.
   // Parameter unit: bit
-  parameter logic [31:0] PARA_CMD_DATA_W = 32'd130
+  parameter logic [31:0] PARA_CMD_DATA_W = 32'd136
 ) (
   // Controller clock and reset
   input  wire                        i_clk_serial,
   input  wire                        i_rst_n_serial,
 
+  // Controller availability (synchronized CSR enable and role)
+  input  wire                        i_ctrl_en,
+  input  wire                        i_target_role,
+
   // Request sources
-  input  wire                        i_target_active,
   input  wire                        i_xip_valid,
   output logic                       o_xip_ready,
   input  wire  [PARA_CMD_DATA_W-1:0] i_xip_data,
@@ -39,7 +44,8 @@ module m_qspi_arbiter #(
   output logic                       o_done_xip,
   output logic                       o_done_indirect,
   output logic                       o_err_xip,
-  output logic                       o_err_indirect
+  output logic                       o_err_indirect,
+  output logic                       o_flush_indirect
 );
 
   logic [PARA_CMD_DATA_W-1:0] reg_cmd_data;
@@ -47,16 +53,22 @@ module m_qspi_arbiter #(
   logic reg_owner_xip;
   logic reg_active;
   logic reg_rr_xip_first;
+  logic reg_flush_pulse;
   logic w_accept_xip;
   logic w_accept_indirect;
+  logic w_unservable;
+  logic w_flush;
 
   // Grant one source according to the round-robin preference while the engine is free.
+  // Requests are granted even when the controller cannot serve them, so they can be flushed.
   always_comb begin : p_com_arb_gnt
     w_accept_xip = 1'b0;
     w_accept_indirect = 1'b0;
     o_xip_ready = 1'b0;
     o_indirect_ready = 1'b0;
-    if (!i_target_active && !reg_cmd_valid && !reg_active) begin
+    w_unservable = ~i_ctrl_en | i_target_role;
+    w_flush = reg_cmd_valid & w_unservable;
+    if (!reg_cmd_valid && !reg_active && !reg_flush_pulse) begin
       if (reg_rr_xip_first) begin
         if (i_xip_valid) begin
           w_accept_xip = 1'b1;
@@ -85,7 +97,9 @@ module m_qspi_arbiter #(
       reg_owner_xip <= 1'b0;
       reg_active <= 1'b0;
       reg_rr_xip_first <= 1'b1;
+      reg_flush_pulse <= 1'b0;
     end else begin
+      reg_flush_pulse <= 1'b0;
       if (w_accept_xip) begin
         reg_cmd_data <= i_xip_data;
         reg_cmd_valid <= 1'b1;
@@ -95,7 +109,12 @@ module m_qspi_arbiter #(
         reg_cmd_valid <= 1'b1;
         reg_owner_xip <= 1'b0;
       end
-      if (reg_cmd_valid && i_cmd_ready) begin
+      if (w_flush) begin
+        // The engine never accepts while unservable, so the request completes here once.
+        reg_cmd_valid <= 1'b0;
+        reg_flush_pulse <= 1'b1;
+        reg_rr_xip_first <= ~reg_owner_xip;
+      end else if (reg_cmd_valid && i_cmd_ready) begin
         reg_cmd_valid <= 1'b0;
         reg_active <= 1'b1;
       end
@@ -108,14 +127,15 @@ module m_qspi_arbiter #(
 
   // Expose a stable command bundle and completion pulses for the selected owner.
   always_comb begin : p_com_arb_out
-    o_cmd_valid = reg_cmd_valid;
+    o_cmd_valid = reg_cmd_valid & ~w_unservable;
     o_cmd_owner_xip = reg_owner_xip;
     o_cmd_data = reg_cmd_data;
     o_busy = reg_cmd_valid | reg_active;
     o_done_xip = reg_active & i_cmd_done & reg_owner_xip;
     o_done_indirect = reg_active & i_cmd_done & ~reg_owner_xip;
-    o_err_xip = reg_active & i_cmd_err & reg_owner_xip;
-    o_err_indirect = reg_active & i_cmd_err & ~reg_owner_xip;
+    o_err_xip = ((reg_active & i_cmd_err) | reg_flush_pulse) & reg_owner_xip;
+    o_err_indirect = ((reg_active & i_cmd_err) | reg_flush_pulse) & ~reg_owner_xip;
+    o_flush_indirect = reg_flush_pulse & ~reg_owner_xip;
   end
 
 endmodule

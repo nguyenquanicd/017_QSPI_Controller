@@ -4,7 +4,7 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.2 |
+| Version | 0.3 |
 | Date | 2026-12-22 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
@@ -13,11 +13,11 @@
 
 | Bug ID | Title | Severity | Classification | Proposed action | Engineer Confirmation | Status |
 |---|---|---|---|---|---|---|
-| BUG-001 | Invalid command executed with the previous snapshot | Critical | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting regression |
-| BUG-002 | Command without data phase never completes | Critical | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting regression |
-| BUG-003 | CPHA=0 write without dummy sends the first bit twice | Critical | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting regression |
-| BUG-004 | Write byte counter never resets, TX underflow hidden | Critical | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting regression |
-| BUG-005 | Target TX tail FIFO data shifted by one word | Critical | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting regression |
+| BUG-001 | Invalid command executed with the previous snapshot | Critical | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-002 | Command without data phase never completes | Critical | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-003 | CPHA=0 write without dummy sends the first bit twice | Critical | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-004 | Write byte counter never resets, TX underflow hidden | Critical | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-005 | Target TX tail FIFO data shifted by one word | Critical | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-006 | CPHA=0 target loses the next tail word at frame end | High | RTL defect | Fix RTL | Pending | Open |
 
 ## 2. Summary
@@ -28,8 +28,8 @@
 | High | 1 |
 | Pending | 1 |
 | Confirmed | 5 |
-| Fixed - awaiting regression | 5 |
-| Closed | 0 |
+| Fixed - awaiting regression | 0 |
+| Closed | 5 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006 was found by the BUG-005 analysis and waits for a decision.
@@ -53,8 +53,8 @@ The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in ch
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | C1-B FAIL, C1-A1 PASS; neighbors C1-A2..C1-A4 PASS (TC_CMD_ONLY, TC_WRITE_MODES, TC_TX_UNDERFLOW); lint 53 warnings before and after, 0 new |
-| Resolution | `rtl/m_qspi_controller_engine.sv`: `w_cmd_invalid` blocks IDLE to SETUP and drives the `fl_err` pulse; spec v0.3 (ERR-006, OP-003, section 10.5); testcases in `verification/tests/`; branch `fix/bug-001-005`; commit pending |
-| Status | Fixed - awaiting regression |
+| Resolution | `rtl/m_qspi_controller_engine.sv`: `w_cmd_invalid` blocks IDLE to SETUP and drives the `fl_err` pulse; spec v0.3 (ERR-006, OP-003, section 10.5); testcases in `verification/tests/`; branch `fix/bug-001-005`; commit 935b58d |
+| Status | Closed |
 
 ### BUG-002 Command without data phase never completes
 
@@ -73,8 +73,8 @@ The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in ch
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | C2-B FAIL, C2-A2 PASS; neighbors C2-A1, C2-A3, C2-A4 PASS; lint 0 new warnings |
-| Resolution | `rtl/m_qspi_controller_engine.sv`: HOLD entry from OPCODE/ADDR/MODE/DUMMY loads the CS hold and sets success; spec v0.3 (ERR-006, OP-003, section 10.5); testcases in `verification/tests/`; branch `fix/bug-001-005`; commit pending |
-| Status | Fixed - awaiting regression |
+| Resolution | `rtl/m_qspi_controller_engine.sv`: HOLD entry from OPCODE/ADDR/MODE/DUMMY loads the CS hold and sets success; spec v0.3 (ERR-006, OP-003, section 10.5); testcases in `verification/tests/`; branch `fix/bug-001-005`; commit 935b58d |
+| Status | Closed |
 
 ### BUG-003 CPHA=0 write without dummy sends the first bit twice
 
@@ -93,8 +93,8 @@ The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in ch
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | C3-B FAIL, C3-A3 PASS; neighbors C3-A1, C3-A2, C3-A4 PASS; lint 0 new warnings |
-| Resolution | `rtl/m_qspi_controller_engine.sv`: DATA entry sets `reg_first_shift` only for CPHA=1 or after DUMMY; spec v0.3 (ERR-006, OP-003, section 10.5); testcases in `verification/tests/`; branch `fix/bug-001-005`; commit pending |
-| Status | Fixed - awaiting regression |
+| Resolution | `rtl/m_qspi_controller_engine.sv`: DATA entry sets `reg_first_shift` only for CPHA=1 or after DUMMY; spec v0.3 (ERR-006, OP-003, section 10.5); testcases in `verification/tests/`; branch `fix/bug-001-005`; commit 935b58d |
+| Status | Closed |
 
 ### BUG-004 Write byte counter never resets, TX underflow hidden
 
@@ -113,8 +113,8 @@ The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in ch
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | C4-B FAIL, C4-A4 PASS; neighbors C4-A1..C4-A3 PASS; lint 0 new warnings |
-| Resolution | `rtl/m_qspi_controller_engine.sv`: write byte boundary clears `reg_rx_bits_in_byte`; spec v0.3 (ERR-006, OP-003, section 10.5); testcases in `verification/tests/`; branch `fix/bug-001-005`; commit pending |
-| Status | Fixed - awaiting regression |
+| Resolution | `rtl/m_qspi_controller_engine.sv`: write byte boundary clears `reg_rx_bits_in_byte`; spec v0.3 (ERR-006, OP-003, section 10.5); testcases in `verification/tests/`; branch `fix/bug-001-005`; commit 935b58d |
+| Status | Closed |
 
 ### BUG-005 Target TX tail FIFO data shifted by one word
 
@@ -133,8 +133,8 @@ The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in ch
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | T5-B FAIL, T5-B2 FAIL (final bench, frame B checked for CPHA=1 only), T5-A PASS; lint 0 new warnings |
-| Resolution | `rtl/m_qspi_target_engine.sv`: prefetch captures `i_tx_data` on the pop edge; `reg_tx_prefetch_pending` removed; spec v0.3 (ERR-006, OP-003, section 10.5); testcases in `verification/tests/`; branch `fix/bug-001-005`; commit pending |
-| Status | Fixed - awaiting regression |
+| Resolution | `rtl/m_qspi_target_engine.sv`: prefetch captures `i_tx_data` on the pop edge; `reg_tx_prefetch_pending` removed; spec v0.3 (ERR-006, OP-003, section 10.5); testcases in `verification/tests/`; branch `fix/bug-001-005`; commit 935b58d |
+| Status | Closed |
 
 ### BUG-006 CPHA=0 target loses the next tail word at frame end
 

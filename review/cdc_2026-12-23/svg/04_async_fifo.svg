@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1245" height="607" viewBox="15 -1 1245 607" font-family="Arial, Helvetica, sans-serif" font-size="18">
+<rect x="15" y="-1" width="1245" height="607" fill="#FFFFFF"/>
+<rect x="150" y="180" width="240" height="120" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+<text x="270" y="247" text-anchor="middle">write side A</text>
+<rect x="570" y="180" width="240" height="120" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+<text x="690" y="247" text-anchor="middle">dual-port memory</text>
+<rect x="990" y="180" width="240" height="120" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+<text x="1110" y="247" text-anchor="middle">read side B</text>
+<text x="49" y="50" text-anchor="start">CDC mechanism: async_fifo</text>
+<text x="49" y="83" text-anchor="start">crossings: X-14, X-15, X-16, X-17, X-18</text>
+<text x="49" y="449" text-anchor="start">pointers cross through gray-code synchronisers, so a full or empty flag is safe</text>
+<text x="49" y="569" text-anchor="start">evidence: m_qspi_async_fifo.sv:62</text>
+<path d="M 390 240 L 570 240" fill="none" stroke="#000000" stroke-width="2.0"/>
+<polygon points="570,240 558,246 558,234" fill="#000000" stroke="#000000" stroke-width="1"/>
+<path d="M 810 240 L 990 240" fill="none" stroke="#000000" stroke-width="2.0"/>
+<polygon points="990,240 978,246 978,234" fill="#000000" stroke="#000000" stroke-width="1"/>
+</svg>

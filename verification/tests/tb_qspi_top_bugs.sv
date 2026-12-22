@@ -9,6 +9,8 @@
 //   TC_TOP_XIP_STALL   XIP burst larger than the response FIFO with RREADY held low returns
 //                      OKAY data in order (BUG-020)
 //   TC_TOP_XIP_CFG     XIP opcode follows the programmed profile read after read (BUG-015)
+//   TC_TOP_XIP_CDC     with the CDC jitter model, every XIP command uses one whole profile while
+//                      XIP_CFG changes during back-to-back reads (BUG-015)
 //   TC_TOP_XIP_TGTCS   XIP read while target CS is active returns SLVERR, no flash access (BUG-025)
 //   TC_TOP_STATUS      STS.tx_empty reflects an APB push at once (BUG-022)
 //   TC_TOP_TGT_ERR     target RX drop on the last word reaches IRQ_RAW without later SCLK (BUG-017)
@@ -98,6 +100,16 @@ module tb_qspi_top_bugs;
   always @* begin
     if (flash_drive) io_i = {2'b00, (cs0_n ? 1'b1 : flash_bit(flash_k)), 1'b0};
   end
+
+  // ---------------------------------------------------------------- XIP command snapshots
+  // Opcode, dummy cycles and address size of every command the controller engine accepts.
+  logic xip_cdc_mon = 1'b0;
+  logic [17:0] xip_cdc_snap [$];
+  always @(posedge clk_ser)
+    if (xip_cdc_mon && dut.u_controller_engine.i_cmd_valid && dut.u_controller_engine.o_cmd_ready)
+      xip_cdc_snap.push_back({dut.u_controller_engine.i_cmd_opcode,
+                              dut.u_controller_engine.i_cmd_dummy_cycles,
+                              dut.u_controller_engine.i_cmd_addr_bytes});
 
   // ---------------------------------------------------------------- APB and AXI drivers
   integer errors;
@@ -276,6 +288,46 @@ module tb_qspi_top_bugs;
                  rresps.size() ? rresps[0] : 0, seen_bad);
         expect_eq(rbeats.size(), 16, "beats of the stalled burst");
         expect_eq(seen_bad, 0, "stalled burst data and response");
+      end
+      "TC_TOP_XIP_CDC": begin
+        // Two profiles that differ in every opcode, dummy and address-size bit. Run with
+        // cdc_jitter_cells.sv so each synchronised bit lands after two or three AXI edges.
+        logic [31:0] pa, pb; integer n_rd, n_a, n_b, n_bad;
+        pa = (32'd8 << 21) | (32'd1 << 16) | (32'h0B << 8) | 32'd1;
+        pb = (32'd23 << 21) | (32'd2 << 16) | (32'h74 << 8) | 32'd1;
+        apb_wr(A_CTRL, 32'h1); apb_wr(A_XIP_MODE, 32'h0); apb_wr(A_XIP_CFG, pa); #300;
+        xip_cdc_mon = 1'b1; xip_cdc_snap.delete();
+        fork
+          begin : writer
+            forever begin
+              apb_wr(A_XIP_CFG, pb); #($urandom_range(0, 60));
+              apb_wr(A_XIP_CFG, pa); #($urandom_range(0, 60));
+            end
+          end
+          begin
+            for (n_rd = 0; n_rd < 150; n_rd++) axi_rd(XIP_BASE + 4 * n_rd, 8'd0, 0, 20000);
+            disable writer;
+          end
+        join
+        xip_cdc_mon = 1'b0;
+        n_a = 0; n_b = 0; n_bad = 0;
+        foreach (xip_cdc_snap[i]) begin
+          if (xip_cdc_snap[i] == {8'h0B, 8'd8, 2'd1}) n_a++;
+          else if (xip_cdc_snap[i] == {8'h74, 8'd23, 2'd2}) n_b++;
+          else begin
+            n_bad++;
+            if (n_bad <= 5)
+              begin
+                logic [17:0] t; t = xip_cdc_snap[i];
+                $display("  torn profile: opcode %h dummy %0d abytes %0d", t[17:10], t[9:2], t[1:0]);
+              end
+          end
+        end
+        $display("  XIP commands %0d: profile A %0d, profile B %0d, torn %0d",
+                 xip_cdc_snap.size(), n_a, n_b, n_bad);
+        expect_eq(xip_cdc_snap.size(), 150, "one flash command per read");
+        expect_eq(n_bad, 0, "no XIP command mixes two profiles");
+        if (n_a == 0 || n_b == 0) begin errors++; $display("  CHECK FAIL: both profiles not exercised"); end
       end
       "TC_TOP_XIP_CFG": begin
         apb_wr(A_CTRL, 32'h1);

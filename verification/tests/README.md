@@ -28,6 +28,7 @@ the target pins. Together they are a bug regression, not a full IP verification 
 | TC_TOP_XIP_EVENTS | `tb_qspi_top_bugs.sv` | BUG-013, BUG-026 | XIP raises no sticky cause; indirect `done` never seen while busy |
 | TC_TOP_XIP_STALL | `tb_qspi_top_bugs.sv` | BUG-020 | 16-beat burst into a 4-entry response FIFO with RREADY held low: OKAY, data in order |
 | TC_TOP_XIP_CFG | `tb_qspi_top_bugs.sv` | BUG-015 | XIP opcode follows the programmed profile (tearing itself needs CDC analysis) |
+| TC_TOP_XIP_CDC | `tb_qspi_top_bugs.sv` + `cdc_jitter_cells.sv` | BUG-015 | XIP_CFG changes during 150 reads with synchroniser jitter: every command uses one whole profile |
 | TC_TOP_XIP_TGTCS | `tb_qspi_top_bugs.sv` | BUG-025 | XIP read while target CS is active: SLVERR, no flash access |
 | TC_TOP_STATUS | `tb_qspi_top_bugs.sv` | BUG-022 | STS.tx_empty follows an APB push with the serial clock stopped; target busy follows CS |
 | TC_TOP_TGT_ERR | `tb_qspi_top_bugs.sv` | BUG-017 | RX drop on the last word of a frame reaches IRQ_RAW without later SCLK |
@@ -43,6 +44,10 @@ sh verification/tests/run_bug_tests.sh                     # all testcases, outp
 sh verification/tests/run_bug_tests.sh TC_CMD_ONLY -o /path/to/out
 sh verification/tests/run_bug_tests.sh -r /path/to/old/rtl -old   # fail-before run on an older RTL copy
 ```
+
+`TC_TOP_XIP_CDC` is built with `cdc_jitter_cells.sv` in place of `VLSIT_CELL_SYNC_2FF_RN`: a changing
+input reaches the output after two or three destination edges, chosen per bit, as a real synchroniser
+can; the run script selects it for this testcase only. The model is for simulation only.
 
 `-old` builds the unit benches with the pre-BUG-007 port lists (`OLD_RTL`). Before BUG-032 the
 controller engine decoded CS combinationally from its state register, which Icarus shows as

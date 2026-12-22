@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the BUG-001..BUG-030 testcases with Icarus Verilog (iverilog/vvp in PATH).
+# Run the BUG-001..BUG-032 testcases with Icarus Verilog (iverilog/vvp in PATH).
 # usage: sh run_bug_tests.sh [TC ...] [-o <output dir>] [-r <rtl dir> -old]
 #   default: all testcases on ../../rtl, output ./out
 #   -r <dir>  take the m_qspi*.sv files from <dir> (for example an unmodified copy)
@@ -10,6 +10,7 @@
 # Top bench: TC_TOP_FLUSH TC_TOP_ERR_CLASS TC_TOP_ROLE_VETO TC_TOP_XIP_EVENTS TC_TOP_XIP_STALL
 #   TC_TOP_XIP_CFG TC_TOP_XIP_TGTCS TC_TOP_STATUS TC_TOP_TGT_ERR TC_TOP_TGT_EVENTS
 #   TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM (expects an elaboration error)
+#   TC_TOP_XIP_CDC (built with cdc_jitter_cells.sv in place of VLSIT_CELL_SYNC_2FF_RN)
 HERE=$(cd "$(dirname "$0")" && pwd)
 RTL=$HERE/../../rtl
 WS=$HERE/../../..
@@ -29,7 +30,7 @@ ENG_TCS="TC_INVALID_CMD TC_CMD_ONLY TC_WRITE_MODES TC_TX_UNDERFLOW TC_PHASE_EDGE
 TGT_TCS="TC_TGT_TX_ORDER TC_TGT_FALSE_TXERR TC_TGT_PARTIAL TC_TGT_EVENTS"
 TOP_TCS="TC_TOP_FLUSH TC_TOP_ERR_CLASS TC_TOP_ROLE_VETO TC_TOP_XIP_EVENTS TC_TOP_XIP_STALL \
  TC_TOP_XIP_CFG TC_TOP_XIP_TGTCS TC_TOP_STATUS TC_TOP_TGT_ERR TC_TOP_TGT_EVENTS \
- TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM"
+ TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM TC_TOP_XIP_CDC"
 [ -z "$TCS" ] && TCS="$ENG_TCS $TGT_TCS $TOP_TCS"
 mkdir -p "$OUT"
 AFIFO="$WS/000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv $WS/000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_RN.sv \
@@ -42,6 +43,8 @@ TOP_FILES="$(ls "$WS"/000_Common/rtl_cells/*.sv "$WS"/000_Common/rtl_lib/*.sv) \
  $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_rd.sv $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_wr.sv \
  $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_top.sv $(ls "$RTL"/m_qspi*.sv) \
  $HERE/../../rtl/csr/m_vlsit_csr_sync.sv $HERE/../../rtl/csr/m_vlsit_csr_qspi.sv"
+# TC_TOP_XIP_CDC replaces the synchroniser cell with the CDC jitter model (BUG-015).
+JIT_FILES="$(echo $TOP_FILES | tr ' ' '\n' | grep -v '/VLSIT_CELL_SYNC_2FF_RN.sv$' | tr '\n' ' ') $HERE/cdc_jitter_cells.sv"
 STATUS=0
 for TC in $TCS; do
   LOG="$OUT/$TC.log"
@@ -62,8 +65,9 @@ for TC in $TCS; do
     case $BENCH in
       tgt) iverilog -g2012 $DEF -s tb_qspi_tgt_engine_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_tgt_engine_bugs.sv" \
              $AFIFO "$RTL/m_qspi_async_fifo.sv" "$RTL/m_qspi_target_engine.sv" > "$LOG" 2>&1 ;;
-      top) iverilog -g2012 -s tb_qspi_top_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_top_bugs.sv" \
-             $TOP_FILES > "$LOG" 2>&1 ;;
+      top) F="$TOP_FILES"; [ "$TC" = "TC_TOP_XIP_CDC" ] && F="$JIT_FILES"
+           iverilog -g2012 -s tb_qspi_top_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_top_bugs.sv" \
+             $F > "$LOG" 2>&1 ;;
       *)   iverilog -g2012 $DEF -s tb_qspi_ctrl_engine_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_ctrl_engine_bugs.sv" \
              "$RTL/m_qspi_controller_engine.sv" > "$LOG" 2>&1 ;;
     esac

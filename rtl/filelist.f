@@ -21,7 +21,6 @@ m_qspi_sync_bus.sv
 m_qspi_target_engine.sv
 m_qspi_target_tx_head.sv
 m_qspi_tgt_fifo_clock.sv
-m_qspi_toggle_sync.sv
 m_qspi_xip_rsp_pack.sv
 m_qspi_xip_serial.sv
 csr/m_vlsit_csr_sync.sv

@@ -41,7 +41,12 @@ module m_qspi_axi_xip #(
   localparam logic [31:0] LPARA_AXI_SIZE_WORD = 32'd2,
   localparam logic [31:0] LPARA_PAGE_LSB = 32'd12,
   localparam logic [31:0] LPARA_TRANSFER_EXT_W = 32'd16,
-  localparam logic [31:0] LPARA_AXI_ADDR_W_MINUS_ONE = 32'd31
+  localparam logic [31:0] LPARA_AXI_ADDR_W_MINUS_ONE = 32'd31,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
+  // XIP reads always use 8-bit controller words.
+  localparam logic [31:0] LPARA_XIP_WORD_LEN_M1 = 32'd7,
+  // Base address zero-extended to the widest legal AXI address (BUG-029).
+  localparam logic [63:0] LPARA_XIP_BASE_64 = {32'd0, PARA_XIP_BASE_ADDR}
 ) (
   // AXI clock and reset
   input  wire                          i_clk_axi,
@@ -100,6 +105,7 @@ module m_qspi_axi_xip #(
   input  wire                          i_xip_en,
   input  wire                          i_ctrl_en,
   input  wire                          i_controller_role,
+  input  wire                          i_tgt_cs_active,
   input  wire                          i_ctrl_cpol,
   input  wire                          i_ctrl_cpha,
   input  wire                          i_ctrl_lsb_first,
@@ -122,7 +128,7 @@ module m_qspi_axi_xip #(
   output logic [7:0]                   o_xip_req_len,
   output logic [2:0]                   o_xip_req_size,
   output logic [PARA_AXI_ID_W-1:0]     o_xip_req_id,
-  output logic [129:0]                 o_xip_req_cmd_data,
+  output logic [LPARA_CMD_DATA_W-1:0]  o_xip_req_cmd_data,
 
   // Accepted burst metadata for the AXI-side response packer
   output logic [PARA_AXI_ADDR_W-1:0]   o_xip_rsp_addr,
@@ -148,7 +154,7 @@ module m_qspi_axi_xip #(
   logic [PARA_AXI_ADDR_W-1:0] reg_rsp_addr;
   logic [7:0] reg_req_len;
   logic [2:0] reg_req_size;
-  logic [129:0] reg_req_cmd_data;
+  logic [LPARA_CMD_DATA_W-1:0] reg_req_cmd_data;
   logic reg_wr_active;
   logic [8:0] reg_wr_beats_left;
   logic [PARA_AXI_ID_W-1:0] reg_wr_id;
@@ -197,7 +203,7 @@ module m_qspi_axi_xip #(
                        (i_axi_arsize <= LPARA_AXI_SIZE_WORD[2:0]) &
                        ~i_axi_arlock &
                        w_ar_aligned & w_ar_page_ok & w_ar_range_ok &
-                       i_xip_en & i_ctrl_en & i_controller_role;
+                       i_xip_en & i_ctrl_en & i_controller_role & ~i_tgt_cs_active;
     w_ar_bad = ~w_ar_profile_ok;
   end
 
@@ -271,11 +277,12 @@ module m_qspi_axi_xip #(
         end else begin
           reg_rd_active <= 1'b1;
           reg_req_pending <= 1'b1;
-          reg_req_addr <= i_axi_araddr - PARA_XIP_BASE_ADDR[PARA_AXI_ADDR_W-1:0];
+          reg_req_addr <= i_axi_araddr - LPARA_XIP_BASE_64[PARA_AXI_ADDR_W-1:0];
           reg_req_len <= i_axi_arlen;
           reg_req_size <= i_axi_arsize;
           reg_rsp_addr <= i_axi_araddr;
           reg_req_cmd_data <= {
+            LPARA_XIP_WORD_LEN_M1[5:0],
             i_xip_cfg_format,
             i_ctrl_cpol,
             i_ctrl_cpha,

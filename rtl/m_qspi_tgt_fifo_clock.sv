@@ -20,12 +20,16 @@ module m_qspi_tgt_fifo_clock (
   input  wire  [5:0] i_word_bits,
   input  wire        i_fifo_rd_en,
   input  wire        i_fifo_wr_en,
+  input  wire        i_head_valid,
+  input  wire        i_head_token,
 
   // Target configuration held for one CS-active frame
   output logic       o_cpha_cfg,
   output logic       o_target_en_cfg,
   output logic       o_lsb_first_cfg,
   output logic [5:0] o_word_bits_cfg,
+  output logic       o_head_valid_cfg,
+  output logic       o_head_token_cfg,
 
   // Selected positive-edge target clocks
   output logic       o_clk_tgt_shift,
@@ -111,6 +115,20 @@ module m_qspi_tgt_fifo_clock (
     .G (w_cs_active),
     .D (i_lsb_first),
     .Q (o_lsb_first_cfg)
+  );
+
+  // The APB head slot state is frozen at CS fall: a head written in the synchronizer window
+  // after CS fell is neither sent nor acknowledged in this frame (BUG-028).
+  VLSIT_CELL_LAT_L u_dont_touch_tgt_head_valid_latch (
+    .G (w_cs_active),
+    .D (i_head_valid),
+    .Q (o_head_valid_cfg)
+  );
+
+  VLSIT_CELL_LAT_L u_dont_touch_tgt_head_token_latch (
+    .G (w_cs_active),
+    .D (i_head_token),
+    .Q (o_head_token_cfg)
   );
 
   // The latch cell is one bit wide; replicate it for the six-bit word-length field.

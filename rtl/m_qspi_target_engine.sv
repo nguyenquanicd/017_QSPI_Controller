@@ -30,6 +30,10 @@ module m_qspi_target_engine #(
   input  wire         i_lsb_first_cfg,
   input  wire  [5:0]  i_word_bits_cfg,
 
+  // APB-domain role/enable and word-length legality for frame events
+  input  wire         i_target_apb,
+  input  wire         i_word_bits_ok_apb,
+
   // First-word APB holding slot
   input  wire         i_head_valid,
   input  wire  [31:0] i_head_data,
@@ -50,8 +54,8 @@ module m_qspi_target_engine #(
   input  wire  [3:0]  i_spi_io_i,
   output logic [3:0]  o_spi_io_o,
   output logic [3:0]  o_spi_io_oe,
-  output logic        o_busy,
   output logic        o_frame_done,
+  output logic        o_frame_cfg_err,
   output logic        o_tx_err_tgl,
   output logic        o_rx_full_err_tgl,
   output logic        o_rx_partial_err
@@ -66,6 +70,8 @@ module m_qspi_target_engine #(
   logic reg_tx_lsb_first;
   logic reg_tx_prefetch_valid;
   logic reg_tx_underflow_seen;
+  logic reg_tx_commit_pending;
+  logic reg_tx_commit_prefetch;
   logic reg_tx_err_tgl;
   logic [31:0] reg_rx_word;
   logic [5:0] reg_rx_word_bits;
@@ -79,6 +85,8 @@ module m_qspi_target_engine #(
   logic reg_cs_sync_1;
   logic reg_cs_sync_2;
   logic reg_cs_sync_prev;
+  logic reg_cs_rise_d;
+  logic reg_frame_cfg_err_pulse;
   logic reg_partial_sync_1_apb;
   logic reg_partial_sync_2_apb;
   logic reg_frame_done_pulse;
@@ -96,6 +104,7 @@ module m_qspi_target_engine #(
   logic w_tx_underflow_event;
   logic w_rx_full_event;
   logic w_tx_prefetch_consume;
+  logic w_tx_prefetch_retire;
   logic w_rst_n_rx_frame;
   logic w_rst_n_tx_frame;
   logic w_tx_first_bit;
@@ -171,7 +180,8 @@ module m_qspi_target_engine #(
   always_ff @(posedge i_clk_tgt_sample, negedge i_rst_n_tgt) begin : p_ff_tgt_partial
     if (!i_rst_n_tgt) begin
       reg_partial_frame <= 1'b0;
-    end else if (i_target_en && w_rx_config_valid) begin
+    end else if (i_target_en && w_rx_config_valid && !i_spi_cs_tgt_n) begin
+      // Only edges inside the frame update the flag, so it is stable after CS rises (BUG-019).
       if (w_rx_word_complete)
         reg_partial_frame <= 1'b0;
       else
@@ -205,7 +215,7 @@ module m_qspi_target_engine #(
       if (o_tx_pop) begin
         reg_tx_prefetch_data <= i_tx_data;
         reg_tx_prefetch_valid <= 1'b1;
-      end else if ((w_tx_word_wrap || w_tx_prefetch_consume) && reg_tx_prefetch_valid) begin
+      end else if (w_tx_prefetch_retire) begin
         reg_tx_prefetch_valid <= 1'b0;
       end
     end
@@ -220,7 +230,11 @@ module m_qspi_target_engine #(
       reg_tx_frame_active <= 1'b0;
       reg_tx_word_valid <= 1'b0;
       reg_tx_lsb_first <= 1'b0;
+      reg_tx_commit_pending <= 1'b0;
+      reg_tx_commit_prefetch <= 1'b0;
     end else if (i_target_en && w_tx_config_valid) begin
+      if (reg_tx_commit_pending)
+        reg_tx_commit_pending <= 1'b0;
       casez ({reg_tx_frame_active, w_tx_word_wrap})
         2'b0?: begin
         reg_tx_frame_active <= 1'b1;
@@ -240,6 +254,10 @@ module m_qspi_target_engine #(
         end
         2'b11: begin
         reg_tx_bit_idx <= 6'd0;
+        // CPHA=0: this trailing edge can be the last edge of the frame, so the new word is
+        // committed only at the next shift edge inside the frame (BUG-006, BUG-018).
+        reg_tx_commit_pending <= ~i_cpha_cfg;
+        reg_tx_commit_prefetch <= reg_tx_prefetch_valid;
         if (reg_tx_prefetch_valid) begin
           reg_tx_word <= reg_tx_prefetch_data;
           reg_tx_word_valid <= 1'b1;
@@ -281,6 +299,8 @@ module m_qspi_target_engine #(
       reg_cs_sync_1 <= 1'b1;
       reg_cs_sync_2 <= 1'b1;
       reg_cs_sync_prev <= 1'b1;
+      reg_cs_rise_d <= 1'b0;
+      reg_frame_cfg_err_pulse <= 1'b0;
       reg_partial_sync_1_apb <= 1'b0;
       reg_partial_sync_2_apb <= 1'b0;
       reg_frame_done_pulse <= 1'b0;
@@ -293,10 +313,18 @@ module m_qspi_target_engine #(
       reg_partial_sync_2_apb <= reg_partial_sync_1_apb;
       reg_frame_done_pulse <= 1'b0;
       reg_rx_partial_pulse <= 1'b0;
-      if (reg_cs_sync_2 && !reg_cs_sync_prev) begin
-        reg_frame_done_pulse <= 1'b1;
-        if (reg_partial_sync_2_apb)
-          reg_rx_partial_pulse <= 1'b1;
+      reg_frame_cfg_err_pulse <= 1'b0;
+      // Frame events exist only for target operation (BUG-027); the partial flag is read one
+      // cycle after the CS rise so its synchronizer has caught up with the frame (BUG-019).
+      reg_cs_rise_d <= reg_cs_sync_2 & ~reg_cs_sync_prev & i_target_apb;
+      if (reg_cs_rise_d) begin
+        if (!i_word_bits_ok_apb) begin
+          reg_frame_cfg_err_pulse <= 1'b1;
+        end else begin
+          reg_frame_done_pulse <= 1'b1;
+          if (reg_partial_sync_2_apb)
+            reg_rx_partial_pulse <= 1'b1;
+        end
       end
     end
   end
@@ -317,12 +345,17 @@ module m_qspi_target_engine #(
                      (reg_tx_bit_idx == (reg_tx_word_bits - 6'd1));
     w_tx_prefetch_consume = ~reg_tx_frame_active & ~w_head_available &
                             reg_tx_prefetch_valid & ~i_spi_cs_tgt_n & i_target_en;
-    w_tx_underflow_event = ~i_spi_cs_tgt_n & i_target_en &
+    w_tx_prefetch_retire = reg_tx_prefetch_valid &
+                           (w_tx_prefetch_consume |
+                            (w_tx_word_wrap & i_cpha_cfg) |
+                            (reg_tx_commit_pending & reg_tx_commit_prefetch));
+    w_tx_underflow_event = ~i_spi_cs_tgt_n & i_target_en & w_tx_config_valid &
                            ((~reg_tx_frame_active & ~w_head_available & ~reg_tx_prefetch_valid) |
-                            (w_tx_word_wrap & ~reg_tx_prefetch_valid));
+                            (w_tx_word_wrap & i_cpha_cfg & ~reg_tx_prefetch_valid) |
+                            (reg_tx_commit_pending & ~reg_tx_commit_prefetch));
     o_head_pop = w_rx_word_complete & w_head_available;
     o_tx_pop = ~i_spi_cs_tgt_n & i_target_en & reg_tx_frame_active &
-               ~reg_tx_prefetch_valid & ~i_tx_empty;
+               ~reg_tx_prefetch_valid & ~reg_tx_commit_pending & ~i_tx_empty;
     o_spi_io_o = 4'b0000;
     o_spi_io_oe = 4'b0000;
     if (i_rst_n_tgt && !i_spi_cs_tgt_n && i_target_en) begin
@@ -334,8 +367,8 @@ module m_qspi_target_engine #(
       endcase
       o_spi_io_oe[1] = 1'b1;
     end
-    o_busy = i_rst_n_tgt & i_target_en & ~i_spi_cs_tgt_n;
     o_frame_done = reg_frame_done_pulse;
+    o_frame_cfg_err = reg_frame_cfg_err_pulse;
     o_tx_err_tgl = reg_tx_err_tgl;
     o_rx_full_err_tgl = reg_rx_full_err_tgl;
     o_rx_partial_err = reg_rx_partial_pulse;

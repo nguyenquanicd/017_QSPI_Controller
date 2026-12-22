@@ -1,7 +1,8 @@
-# Unit testcases
+# Bug testcases
 
-Self-checking unit benches added with the BUG-001..BUG-005 fixes (see `../sim/docs/bug_report.md`).
-They exercise one engine each and are not a full IP verification environment.
+Self-checking benches added with the BUG-001..BUG-030 fixes (see `../sim/docs/bug_report.md`).
+The two unit benches exercise one engine each; the top bench drives `m_qspi` through APB, AXI and
+the target pins. Together they are a bug regression, not a full IP verification environment.
 
 | Testcase | Bench | Bug | Checks |
 |---|---|---|---|
@@ -9,11 +10,39 @@ They exercise one engine each and are not a full IP verification environment.
 | TC_CMD_ONLY | `tb_qspi_ctrl_engine_bugs.sv` | BUG-002 | WREN and erase: one `done`, programmed CS hold, opcode/address bits |
 | TC_WRITE_MODES | `tb_qspi_ctrl_engine_bugs.sv` | BUG-003 | write stream in modes 0..3 and 1-1-4 with and without dummy |
 | TC_TX_UNDERFLOW | `tb_qspi_ctrl_engine_bugs.sv` | BUG-004 | 8-byte write stream; 5-byte write with one word ends with `tx_err`, no `done` |
-| TC_TGT_TX_ORDER | `tb_qspi_tgt_engine_bugs.sv` | BUG-005 | head plus tail words in order in modes 0..3; next frame continues the queue (CPHA=1, see BUG-006) |
+| TC_PHASE_EDGE | `tb_qspi_ctrl_engine_bugs.sv` | BUG-009, BUG-021 | IO/OE stable at every sample edge, SCLK idle at CS rise and fall, all formats and modes |
+| TC_WORD_LEN | `tb_qspi_ctrl_engine_bugs.sv` | BUG-010 | 4/12/32-bit controller words, write and read, MSB and LSB first |
+| TC_RX_OVERFLOW | `tb_qspi_ctrl_engine_bugs.sv` | BUG-011 | overflow only for a lost word; stop at the next shift edge in both CPHA |
+| TC_UNDERFLOW_EDGE | `tb_qspi_ctrl_engine_bugs.sv` | BUG-012 | underflow at the word boundary, no extra bit; empty FIFO at DATA entry |
+| TC_RX_STALL | `tb_qspi_ctrl_engine_bugs.sv` | BUG-020 | `i_rx_stall` holds SCLK at a word boundary; data intact, no `rx_err` |
+| TC_IDLE_CPOL | `tb_qspi_ctrl_engine_bugs.sv` | BUG-023 | SCLK idles at CTRL.cpol and reaches the command CPOL before CS falls |
+| TC_ILLEGAL_ENC | `tb_qspi_ctrl_engine_bugs.sv` | BUG-030 | mode-count and word-length encodings rejected without pin activity |
+| TC_TGT_TX_ORDER | `tb_qspi_tgt_engine_bugs.sv` | BUG-005, BUG-006 | head plus tail words in order; the next frame continues the queue in modes 0..3 |
+| TC_TGT_FALSE_TXERR | `tb_qspi_tgt_engine_bugs.sv` | BUG-018 | no `tx_err` for a frame ending on a word boundary; real underflow still reported |
+| TC_TGT_PARTIAL | `tb_qspi_tgt_engine_bugs.sv` | BUG-019 | partial-word event only for a partial frame, not for an SCLK glitch after CS rise |
+| TC_TGT_EVENTS | `tb_qspi_tgt_engine_bugs.sv` | BUG-027, BUG-030 | no frame events outside target role; illegal word length gives `frame_cfg_err` only |
+| TC_TOP_FLUSH | `tb_qspi_top_bugs.sv` | BUG-007, BUG-014 | command that arrives after `en=0` is flushed with `fl_err`, busy clears |
+| TC_TOP_ERR_CLASS | `tb_qspi_top_bugs.sv` | BUG-014 | indirect RX overflow sets `rx_err` only |
+| TC_TOP_ROLE_VETO | `tb_qspi_top_bugs.sv` | BUG-008 | role write while busy is vetoed with `fl_err`; accepted when idle |
+| TC_TOP_XIP_EVENTS | `tb_qspi_top_bugs.sv` | BUG-013, BUG-026 | XIP raises no sticky cause; indirect `done` never seen while busy |
+| TC_TOP_XIP_STALL | `tb_qspi_top_bugs.sv` | BUG-020 | 16-beat burst into a 4-entry response FIFO with RREADY held low: OKAY, data in order |
+| TC_TOP_XIP_CFG | `tb_qspi_top_bugs.sv` | BUG-015 | XIP opcode follows the programmed profile (tearing itself needs CDC analysis) |
+| TC_TOP_XIP_TGTCS | `tb_qspi_top_bugs.sv` | BUG-025 | XIP read while target CS is active: SLVERR, no flash access |
+| TC_TOP_STATUS | `tb_qspi_top_bugs.sv` | BUG-022 | STS.tx_empty follows an APB push with the serial clock stopped; target busy follows CS |
+| TC_TOP_TGT_ERR | `tb_qspi_top_bugs.sv` | BUG-017 | RX drop on the last word of a frame reaches IRQ_RAW without later SCLK |
+| TC_TOP_TGT_EVENTS | `tb_qspi_top_bugs.sv` | BUG-027, BUG-030 | no target events in controller role; illegal target word length gives `fl_err` |
+| TC_TOP_TGT_CLKSEL | `tb_qspi_top_bugs.sv` | BUG-024 | CPHA written while enabled does not change the live target mode |
+| TC_TOP_HEAD_RACE | `tb_qspi_top_bugs.sv` | BUG-028 | head written in the CS synchroniser window is sent in the next frame |
+| TC_TOP_PARAM | `tb_qspi_top_bugs.sv` | BUG-029 | `PARA_FIFO_DEPTH=3` stops elaboration with `$error` |
 
 Run from any folder with Icarus Verilog in `PATH`:
 
 ```sh
-sh verification/tests/run_bug_tests.sh            # all testcases, output in verification/tests/out
+sh verification/tests/run_bug_tests.sh                     # all testcases, output in verification/tests/out
 sh verification/tests/run_bug_tests.sh TC_CMD_ONLY -o /path/to/out
+sh verification/tests/run_bug_tests.sh -r /path/to/old/rtl -old   # fail-before run on an older RTL copy
 ```
+
+`-old` builds the unit benches with the pre-BUG-007 port lists (`OLD_RTL`). The controller engine
+decodes CS combinationally from its state register; Icarus shows that as zero-width pulses, so
+the top bench samples CS between serial-clock edges.

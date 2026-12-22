@@ -49,7 +49,7 @@
 | BUG-034 | CTRL cpol/en/role cross to the serial engine as independent bits | Low | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-035 | Block SDC clock periods are literal placeholders | Medium | SDC defect | Fix SDC | Fix SDC | Closed |
 | BUG-036 | Target frame configuration and TX-head state held by latches | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
-| BUG-037 | Shared FIFO dependency not pinned and not re-verified | High | RTL defect (integration) | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-037 | Shared FIFO dependency not pinned and not re-verified | High | RTL defect (integration) | Fix RTL | Fix RTL | Closed |
 
 ## 2. Summary
 
@@ -61,9 +61,9 @@
 | Low | 3 |
 | Pending | 0 |
 | Confirmed | 37 |
-| Fixed - awaiting commit | 1 |
+| Fixed - awaiting commit | 0 |
 | Fixed - awaiting CDC evidence | 0 |
-| Closed | 36 |
+| Closed | 37 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
@@ -814,8 +814,8 @@ the user in chat on 2026-12-23 ("Fix F-024 first"; plan approved with "Go ahead"
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_AFIFO_PIN: before FAIL (no pin), after PASS; TC_AFIFO_CONTRACT PASS on the pinned FIFO and FAIL (3 errors) on a mutant FIFO with one extra read-latency cycle; TC_TGT_TX_ORDER and TC_TOP_FLUSH PASS after; full bug regression 36/36 PASS; run IDs `BUG-037-TC_AFIFO_PIN-before`, `BUG-037-TC_AFIFO_PIN-after`, `BUG-037-TC_AFIFO_CONTRACT-after`, `BUG-037-TC_TGT_TX_ORDER-after`, `BUG-037-TC_TOP_FLUSH-after`; lint 56 -> 56 (PINMISSING replaced by PINCONNECTEMPTY for `o_rd_blk`) |
-| Resolution | `rtl/filelist.f`: `# DEPENDENCY 001_AsyncGrayFIFO 68f6a485c0f8...`; `m_qspi_async_fifo.sv`: `o_rd_blk` connected open with its reason; new `tb_qspi_afifo_contract.sv`; run script TC_AFIFO_PIN and TC_AFIFO_CONTRACT; spec v0.7 section 10.5; branch `fix/bug-037` |
-| Status | Fixed - awaiting commit |
+| Resolution | `rtl/filelist.f`: `# DEPENDENCY 001_AsyncGrayFIFO 68f6a485c0f8...`; `m_qspi_async_fifo.sv`: `o_rd_blk` connected open with its reason; new `tb_qspi_afifo_contract.sv`; run script TC_AFIFO_PIN and TC_AFIFO_CONTRACT; spec v0.7 section 10.5; branch `fix/bug-037`; commit adcd082 |
+| Status | Closed |
 
 ## 4. Closing rules
 

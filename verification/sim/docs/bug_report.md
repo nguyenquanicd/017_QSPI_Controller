@@ -27,7 +27,7 @@
 | BUG-012 | Late TX underflow clocks a garbage bit | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-013 | XIP sets sticky done and errors | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-014 | Indirect data errors also set fl_err | High | RTL defect | Fix RTL | Fix RTL | Closed |
-| BUG-015 | Incoherent XIP configuration crossing | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-015 | Incoherent XIP configuration crossing | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-016 | Partial reset desynchronises CDC | High | Specification gap | Update specification | Update specification | Closed |
 | BUG-017 | Target errors wait for SCLK edges | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-018 | False tx_err in CPHA=0 target frames | High | RTL defect | Fix RTL | Fix RTL | Closed |
@@ -56,9 +56,9 @@
 | Low | 2 |
 | Pending | 0 |
 | Confirmed | 32 |
-| Fixed - awaiting commit | 1 |
+| Fixed - awaiting commit | 0 |
 | Fixed - awaiting CDC evidence | 0 |
-| Closed | 31 |
+| Closed | 32 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
@@ -365,8 +365,8 @@ in chat on 2026-12-23 ("Sửa lỗi CS glitch trong controller engine"; fix plan
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | CDC evidence 2026-12-23: TC_TOP_XIP_CDC with the jitter model (each synchronised bit lands after two or three AXI edges) and XIP_CFG alternating during 150 back-to-back reads: before FAIL, 72 of 150 XIP commands torn (opcode, dummy and address size mixed, including address size 3); after PASS, 0 of 150; run IDs `BUG-015-TC_TOP_XIP_CDC-before`, `BUG-015-TC_TOP_XIP_CDC-after`. Structural CDC review `review/cdc_2026-12-23/vlsit_cdc_2026-12-23.md` finding F-01 (handshake mechanism, `vlsit_cdc_check.py` PASS) with candidate SDC `constraints/m_qspi.sdc`. Earlier zero-delay runs: TC_TOP_XIP_CFG PASS before and after, run IDs `BUG-015-TC_TOP_XIP_CFG-before`, `BUG-015-TC_TOP_XIP_CFG-after` in the session ledger; lint 53 -> 56 warnings, 6 new PINCONNECTEMPTY on unused status outputs, 3 fixed |
-| Resolution | `m_qspi.sv`: profile sent through an APB->AXI `m_qspi_mailbox`, re-sent whenever it changes; spec: a change takes effect after the crossing; spec v0.4; branch `fix/bug-006-031`; commit b995fdc; CDC evidence (commit pending) |
-| Status | Fixed - awaiting commit |
+| Resolution | `m_qspi.sv`: profile sent through an APB->AXI `m_qspi_mailbox`, re-sent whenever it changes; spec: a change takes effect after the crossing; spec v0.4; branch `fix/bug-006-031`; commit b995fdc; CDC evidence commit f07b4ba |
+| Status | Closed |
 
 ### BUG-016 Partial reset desynchronises CDC
 

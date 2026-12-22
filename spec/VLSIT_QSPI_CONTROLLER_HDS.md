@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.5"
+version: "0.6"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.6 | 2026-12-23 | CDC review fixes BUG-033..BUG-036 (review/cdc_2026-12-23 F-01..F-04): every synchroniser is a library cell, CTRL `{cpol, en, role}` crosses to the serial engine through a mailbox, the target frame latches are replaced by flops (no latch in the IP), and the block SDC `constraints/m_qspi.sdc` takes the clock periods from integrator variables (sections 7.2 and 17.1.3). |
 | 0.5 | 2026-12-23 | Bug fix BUG-032: controller CS is driven from a flop decoded from the next FSM state, so it is glitch-free at the pad (section 6.3). |
 | 0.4 | 2026-12-22 | Bug fixes BUG-006..BUG-031 (review PB-06..PB-30): controller word mode, CPHA=1 phase timing, LOAD state with SCLK at CPOL before CS falls, RX overflow/TX underflow at word boundaries, XIP backpressure by SCLK stall, request flush and role-change veto with `fl_err`, error classes, XIP profile mailbox and target-CS blocking, APB-side status, target frame/error event rules, target CPOL/CPHA change only while disabled, head written after CS fall used in the next frame, parameter range checks, reset-together rule and byte-order rule (sections 6.3, 6.5, 7.3, 8, 9, 10, 11.3, 12). |
 | 0.3 | 2026-12-22 | Bug fixes BUG-001..BUG-005: invalid commands are rejected without pin activity (ERR-006), command-only operations end with `done` after the CS hold (OP-003), and the show-ahead read behavior of the shared FIFO is stated (section 10.5). |
@@ -370,6 +371,9 @@ Target sample/shift clock structure: [draw.io source](figures/block_diagram/qspi
 | CDC-002 | Target sample/shift clocks to APB | Target RX/TX FIFO payloads, frame events and TX-head acknowledge | Reuse `m_vlsit_afifo_top` for target RX/TX tails; RX writes on `i_clk_tgt_sample`; TX reads on `i_clk_tgt_shift`; synchronize TX-head acknowledge to APB | Target reset asserts asynchronously and releases synchronized to APB before CS assertion; keep each FIFO operation disabled while its selector changes; target TX-head payload remains stable until acknowledged | CDC/RDC analysis, generated-clock STA constraints, bundled-data stability check and target frequency-ratio checks |
 | CDC-003 | AXI XIP to serial engine | XIP request/address, response/data and ownership | Request/response mailbox plus dual-clock request/response queues based on `m_vlsit_afifo_top`; one outstanding burst | Reuse `m_vlsit_rst_sync` in AXI and serial domains | CDC/RDC analysis and AXI ordering/backpressure assertions |
 | CDC-004 | APB control/FIFO to serial engine | Configuration snapshots, indirect commands, completion/status and TX/RX FIFO data | Request/acknowledge mailbox plus `m_vlsit_afifo_top` dual-clock FIFOs; source dependencies listed in `filelist.f` | Reuse `m_vlsit_rst_sync` in APB and serial domains | CDC/RDC analysis, FIFO pointer checks and command ordering tests |
+| CDC-005 | APB and target CS to target sample/shift clocks | Target enable, CPHA, bit order, word length, edge selector; TX-head valid/token | Quasi-static APB flops: the edge selector and CPHA change only while the target is disabled, enable and framing only while the synchronised target CS is inactive. The TX-head valid/token are held by two flops clocked by the CS-active edge; any mixture of the two reads as no head (BUG-036) | Target reset | `constraints/m_qspi.sdc` bounds CS-to-SCLK paths to half an SCLK period; integration keeps CS-active to the first SCLK edge long enough for the CS flops to resolve and the APB framing to settle (three `i_clk_apb` periods plus the flop resolution time) |
+
+Every synchroniser in the IP is a library cell: `VLSIT_CELL_SYNC_2FF_RN`, or `VLSIT_CELL_SYNC_2FF_SN` for the target CS that resets inactive. This covers the mailbox request and acknowledge toggles, the TX-head acknowledge, and the target CS and partial-word flag into APB (BUG-033). A multi-bit value never crosses as independent bits: CTRL `{cpol, en, role}` goes to the serial engine as one mailbox bundle, re-sent whenever it changes, like the XIP profile (BUG-034, BUG-015). The IP contains no latch (BUG-036).
 
 ### 7.3 Reset domains and sequencing
 
@@ -708,7 +712,7 @@ DFT insertion, scan clocks, test controls and test-mode priority are owned by th
 
 
 
-No executable SDC is issued by this architecture specification. SDC objects and numeric delays depend on final port names, clocks, the flash datasheet and SoC timing budgets; create them during implementation integration and review all exceptions against CDC/RDC analysis.
+The block SDC is `constraints/m_qspi.sdc` (BUG-035). The integrator sets `QSPI_APB_PERIOD`, `QSPI_AXI_PERIOD`, `QSPI_SERIAL_PERIOD` and `QSPI_TGT_PERIOD` in ns before sourcing it; an unset variable falls back to a default with a warning, which is not valid for sign-off. Every inter-domain path is bounded with `set_max_delay -datapath_only` to one destination period (half an SCLK period into the target domain) and its hold check is removed; target CS is also a clock (`CLK_TGT_CS`) for the TX-head flops. Flash I/O delays depend on the datasheet and the SoC pads and stay with the integrator; review every exception against the CDC/RDC analysis (EXC-001).
 
 ### 17.2 Physical assumptions
 

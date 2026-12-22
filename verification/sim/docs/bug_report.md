@@ -4,7 +4,7 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.5 |
+| Version | 0.6 |
 | Date | 2026-12-23 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
@@ -45,18 +45,22 @@
 | BUG-030 | Undefined encodings | Low | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-031 | Target byte order undefined | Low | Specification gap | Update specification | Update specification | Closed |
 | BUG-032 | Controller CS decoded combinationally from the FSM state | High | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-033 | Clock-domain synchronisers written as plain RTL flops | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-034 | CTRL cpol/en/role cross to the serial engine as independent bits | Low | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-035 | Block SDC clock periods are literal placeholders | Medium | SDC defect | Fix SDC | Fix SDC | Fixed - awaiting commit |
+| BUG-036 | Target frame configuration and TX-head state held by latches | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
 
 ## 2. Summary
 
 | Item | Count |
 |---|---|
 | Critical | 5 |
-| High | 15 |
-| Medium | 10 |
-| Low | 2 |
+| High | 16 |
+| Medium | 12 |
+| Low | 3 |
 | Pending | 0 |
-| Confirmed | 32 |
-| Fixed - awaiting commit | 0 |
+| Confirmed | 36 |
+| Fixed - awaiting commit | 4 |
 | Fixed - awaiting CDC evidence | 0 |
 | Closed | 32 |
 
@@ -65,6 +69,9 @@ The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in ch
 confirmed by the user in chat on 2026-12-22 ("fix all bugs"; fix plan approved with "Duyệt, bắt đầu sửa"),
 with the design decisions PB-07 hardware veto, PB-09 word length 4-32, PB-14 mailbox and PB-15 specification only. BUG-032 was found during that work and confirmed by the user
 in chat on 2026-12-23 ("Sửa lỗi CS glitch trong controller engine"; fix plan approved with "Duyệt, sửa đi").
+BUG-033..BUG-036 come from the CDC review review/cdc_2026-12-23 and were decided by the user in chat on
+2026-12-23: "F-01, F-02 và F-04 phải fix", "F-02 phải fix dùng lib cell", and for F-03 "Đề xuất cách tối ưu fix
+latch F-03, không bao giờ dùng latch"; the plan was approved with "Duyệt, bắt đầu sửa".
 
 ## 3. Bugs
 
@@ -707,6 +714,86 @@ in chat on 2026-12-23 ("Sửa lỗi CS glitch trong controller engine"; fix plan
 | Evidence | TC_CS_GLITCH: before FAIL, after PASS; neighbours TC_IDLE_CPOL and TC_PHASE_EDGE PASS after; full bug regression 29/29 PASS; run IDs `BUG-032-TC_CS_GLITCH-before`, `BUG-032-TC_CS_GLITCH-after`, `BUG-032-TC_IDLE_CPOL-after`, `BUG-032-TC_PHASE_EDGE-after` in the session ledger; lint 56 -> 56, no new warning. The simulator shows only the zero-delay re-evaluation pulses; the multi-bit decode hazard itself is a structural finding |
 | Resolution | `m_qspi_controller_engine.sv`: CS decoded from `w_fsm_ctrl_nxt_state` and registered in `reg_cs_n` (same edge as the state, CS timing unchanged); spec v0.5; branch `fix/bug-032`; commit 6798d0e |
 | Status | Closed |
+
+### BUG-033 Clock-domain synchronisers written as plain RTL flops
+
+| Field | Value |
+|---|---|
+| ID | BUG-033 |
+| Title | Clock-domain synchronisers written as plain RTL flops |
+| Review ID | review/cdc_2026-12-23 F-01 (engineer decision: fix; synchronisers must be library cells) |
+| Testcase | TC_CDC_SYNC_CELLS, TC_TOP_XIP_CDC |
+| Seed | 0 (deterministic; TC_TOP_XIP_CDC uses the jitter model) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_CDC_SYNC_CELLS` |
+| Symptom | Five two-flop synchronisers are RTL flop chains, not `VLSIT_CELL_SYNC_*` cells: the mailbox request and acknowledge toggles (used by all four mailboxes, including the BUG-015 XIP profile mailbox), the TX-head acknowledge, and the target CS and partial-word flag into APB. The CDC flow, the `dont_touch` handling and the MTBF data of the library apply to the cells only |
+| Expected | Every synchroniser is a library synchroniser cell |
+| Root-cause analysis | `m_qspi_mailbox.sv:56-57,74-75`, `m_qspi_target_tx_head.sv:51-52`, `m_qspi_target_engine.sv:309-313` declared the stages as `reg_*_sync_1/2` flops |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_CDC_SYNC_CELLS: before FAIL (10 plain-flop stages), after PASS; TC_TOP_XIP_CDC PASS after, with the jitter model now also on the mailbox handshake (0/150 torn); run IDs `BUG-033-TC_CDC_SYNC_CELLS-before`, `BUG-033-TC_CDC_SYNC_CELLS-after`, `BUG-033-TC_TOP_XIP_CDC-after`; lint 56 -> 56 |
+| Resolution | `m_qspi_mailbox.sv`, `m_qspi_target_tx_head.sv`: `VLSIT_CELL_SYNC_2FF_RN`; `m_qspi_target_engine.sv`: `VLSIT_CELL_SYNC_2FF_SN` for CS (resets inactive) and `VLSIT_CELL_SYNC_2FF_RN` for the partial flag; same latency and reset values; spec v0.6 section 7.2; branch `fix/bug-033-036` |
+| Status | Fixed - awaiting commit |
+
+### BUG-034 CTRL cpol/en/role cross to the serial engine as independent bits
+
+| Field | Value |
+|---|---|
+| ID | BUG-034 |
+| Title | CTRL cpol/en/role cross to the serial engine as independent bits |
+| Review ID | review/cdc_2026-12-23 F-02 (engineer decision: fix with library cells) |
+| Testcase | TC_TOP_CTRL_CDC, TC_TOP_ROLE_VETO, TC_TOP_FLUSH |
+| Seed | 0 (jitter model, `$urandom` default seed) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_CTRL_CDC` |
+| Symptom | `u_cfg_sync_serial` synchronised `{cpol, en, role}` bit by bit. With the jitter model, the serial-domain copy held a value software never wrote in 755 of 4054 samples while CTRL alternated between 0x1 and 0x6 |
+| Expected | The serial engine only sees programmed CTRL values |
+| Root-cause analysis | `m_qspi.sv:568` used `m_qspi_sync_bus` (one 2FF per bit) for a value whose bits are consumed together (`~en | role` flush, `en & ~role` ready, `cpol` idle level) |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_CTRL_CDC: before FAIL (755 mixed samples), after PASS (0); TC_TOP_ROLE_VETO and TC_TOP_FLUSH PASS after; run IDs `BUG-034-TC_TOP_CTRL_CDC-before`, `BUG-034-TC_TOP_CTRL_CDC-after`, `BUG-034-TC_TOP_ROLE_VETO-after`, `BUG-034-TC_TOP_FLUSH-after`; lint: one more PINCONNECTEMPTY for the unused `o_dst_valid` of the new mailbox, the same accepted pattern as the XIP profile mailbox |
+| Resolution | `m_qspi.sv`: `u_ctrl_mailbox_serial` (`m_qspi_mailbox`, library sync cells after BUG-033) re-sends the bundle on change; mailbox output resets to 0, the CSR reset of the three fields; spec v0.6 section 7.2; branch `fix/bug-033-036` |
+| Status | Fixed - awaiting commit |
+
+### BUG-035 Block SDC clock periods are literal placeholders
+
+| Field | Value |
+|---|---|
+| ID | BUG-035 |
+| Title | Block SDC clock periods are literal placeholders |
+| Review ID | review/cdc_2026-12-23 F-04 (engineer decision: fix) |
+| Testcase | TC_SDC_PERIODS |
+| Seed | n/a |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_SDC_PERIODS` (needs `tclsh`) |
+| Symptom | `constraints/m_qspi.sdc` created the four clocks and the inter-domain bounds from literal periods, so the integrator's clocks were not applied and the crossing bounds did not follow them |
+| Expected | Periods come from integrator variables and every bound is derived from them |
+| Root-cause analysis | Candidate SDC from the CDC review used fixed numbers (spec DEC-005 leaves frequencies to the SoC) |
+| Classification | SDC defect |
+| Proposed action | Fix SDC |
+| Engineer Confirmation | Fix SDC |
+| Evidence | TC_SDC_PERIODS: before FAIL (10 errors), after PASS; run IDs `BUG-035-TC_SDC_PERIODS-before`, `BUG-035-TC_SDC_PERIODS-after` |
+| Resolution | `constraints/m_qspi.sdc`: `QSPI_APB_PERIOD`, `QSPI_AXI_PERIOD`, `QSPI_SERIAL_PERIOD`, `QSPI_TGT_PERIOD` with defaults and a warning; bounds derived from them (target domain half an SCLK period); `CLK_TGT_CS` for the BUG-036 flops; CS false paths cover every CS synchroniser; spec v0.6 section 17.1.3; branch `fix/bug-033-036` |
+| Status | Fixed - awaiting commit |
+
+### BUG-036 Target frame configuration and TX-head state held by latches
+
+| Field | Value |
+|---|---|
+| ID | BUG-036 |
+| Title | Target frame configuration and TX-head state held by latches |
+| Review ID | review/cdc_2026-12-23 F-03 (engineer decision: fix, never use a latch) |
+| Testcase | TC_NO_LATCH, TC_TOP_HEAD_RACE, TC_TOP_TGT_CLKSEL, TC_TOP_TGT_EVENTS |
+| Seed | 0 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_NO_LATCH` |
+| Symptom | `m_qspi_tgt_fifo_clock.sv` held CPHA, enable, bit order, word length, the two edge selectors and the TX-head valid/token in 13 `VLSIT_CELL_LAT_L` latches that closed on the raw asynchronous CS; the head latches could go metastable when software wrote the head as CS fell |
+| Expected | No latch in the IP; configuration quasi-static, head state sampled by flops |
+| Root-cause analysis | The latches were the frame-hold mechanism of DEC-016/DEC-018 |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_NO_LATCH: before FAIL (8 latch references), after PASS; TC_TOP_HEAD_RACE, TC_TOP_TGT_CLKSEL and TC_TOP_TGT_EVENTS PASS after; full bug regression 34/34 PASS; run IDs `BUG-036-TC_NO_LATCH-before`, `BUG-036-TC_NO_LATCH-after`, `BUG-036-TC_TOP_HEAD_RACE-after`, `BUG-036-TC_TOP_TGT_CLKSEL-after`, `BUG-036-TC_TOP_TGT_EVENTS-after`; lint LATCHDLY gone |
+| Resolution | `m_qspi.sv`: edge selector and CPHA in APB flops updated only while the target is disabled; enable, bit order and word length in APB flops updated only while the synchronised CS is inactive; `m_qspi_tgt_fifo_clock.sv`: TX-head valid/token in two `VLSIT_CELL_DFF_RN` clocked by the CS-active edge (`VLSIT_CELL_CKINV`), so BUG-028 behaviour is kept; spec v0.6 CDC-005; branch `fix/bug-033-036` |
+| Status | Fixed - awaiting commit |
 
 ## 4. Closing rules
 

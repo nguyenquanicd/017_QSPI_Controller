@@ -37,10 +37,8 @@ module m_qspi_mailbox #(
   // Toggle synchronizers and bundled-data holding registers.
   logic reg_req_tgl_src;
   logic reg_ack_tgl_dst;
-  logic reg_ack_sync_1;
-  logic reg_ack_sync_2;
-  logic reg_req_sync_1;
-  logic reg_req_sync_2;
+  logic w_ack_sync;
+  logic w_req_sync;
   logic [PARA_DATA_W-1:0] reg_src_data;
   logic [PARA_DATA_W-1:0] reg_dst_data;
   logic reg_dst_valid;
@@ -49,12 +47,8 @@ module m_qspi_mailbox #(
   always_ff @(posedge i_clk_src, negedge i_rst_n_src) begin : p_ff_src_mailbox
     if (!i_rst_n_src) begin
       reg_req_tgl_src <= 1'b0;
-      reg_ack_sync_1  <= 1'b0;
-      reg_ack_sync_2  <= 1'b0;
       reg_src_data    <= '0;
     end else begin
-      reg_ack_sync_1 <= reg_ack_tgl_dst;
-      reg_ack_sync_2 <= reg_ack_sync_1;
       if (i_src_valid && o_src_ready) begin
         reg_src_data    <= i_src_data;
         reg_req_tgl_src <= ~reg_req_tgl_src;
@@ -62,30 +56,41 @@ module m_qspi_mailbox #(
     end
   end
 
+  // Request and acknowledge toggles cross through library synchronizer cells (BUG-033).
+  VLSIT_CELL_SYNC_2FF_RN u_dont_touch_req_sync (
+    .CK (i_clk_dst),
+    .RN (i_rst_n_dst),
+    .D  (reg_req_tgl_src),
+    .Q  (w_req_sync)
+  );
+
+  VLSIT_CELL_SYNC_2FF_RN u_dont_touch_ack_sync (
+    .CK (i_clk_src),
+    .RN (i_rst_n_src),
+    .D  (reg_ack_tgl_dst),
+    .Q  (w_ack_sync)
+  );
+
   // Destination captures the stable payload and acknowledges after acceptance.
   always_ff @(posedge i_clk_dst, negedge i_rst_n_dst) begin : p_ff_dst_mailbox
     if (!i_rst_n_dst) begin
-      reg_req_sync_1 <= 1'b0;
-      reg_req_sync_2 <= 1'b0;
       reg_ack_tgl_dst <= 1'b0;
       reg_dst_data <= '0;
       reg_dst_valid <= 1'b0;
     end else begin
-      reg_req_sync_1 <= reg_req_tgl_src;
-      reg_req_sync_2 <= reg_req_sync_1;
-      if (!reg_dst_valid && (reg_req_sync_2 != reg_ack_tgl_dst)) begin
+      if (!reg_dst_valid && (w_req_sync != reg_ack_tgl_dst)) begin
         reg_dst_data  <= reg_src_data;
         reg_dst_valid <= 1'b1;
       end else if (reg_dst_valid && i_dst_ready) begin
         reg_dst_valid <= 1'b0;
-        reg_ack_tgl_dst <= reg_req_sync_2;
+        reg_ack_tgl_dst <= w_req_sync;
       end
     end
   end
 
   // Handshake outputs expose the held source and destination state.
   always_comb begin : p_com_mailbox_out
-    o_src_ready = (reg_req_tgl_src == reg_ack_sync_2);
+    o_src_ready = (reg_req_tgl_src == w_ack_sync);
     o_dst_valid = reg_dst_valid;
     o_dst_data  = reg_dst_data;
   end

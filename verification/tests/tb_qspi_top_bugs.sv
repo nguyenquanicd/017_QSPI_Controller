@@ -11,6 +11,8 @@
 //   TC_TOP_XIP_CFG     XIP opcode follows the programmed profile read after read (BUG-015)
 //   TC_TOP_XIP_CDC     with the CDC jitter model, every XIP command uses one whole profile while
 //                      XIP_CFG changes during back-to-back reads (BUG-015)
+//   TC_TOP_CTRL_CDC    with the CDC jitter model, the serial-domain copy of CTRL {cpol, en, role}
+//                      only ever holds a programmed value (BUG-034)
 //   TC_TOP_XIP_TGTCS   XIP read while target CS is active returns SLVERR, no flash access (BUG-025)
 //   TC_TOP_STATUS      STS.tx_empty reflects an APB push at once (BUG-022)
 //   TC_TOP_TGT_ERR     target RX drop on the last word reaches IRQ_RAW without later SCLK (BUG-017)
@@ -110,6 +112,16 @@ module tb_qspi_top_bugs;
       xip_cdc_snap.push_back({dut.u_controller_engine.i_cmd_opcode,
                               dut.u_controller_engine.i_cmd_dummy_cycles,
                               dut.u_controller_engine.i_cmd_addr_bytes});
+
+  // ---------------------------------------------------------------- CTRL serial-domain copy
+  // {cpol, en, role} as the serial domain sees it: 3'b010 (CTRL=0x1) or 3'b101 (CTRL=0x6).
+  logic ctrl_cdc_mon = 1'b0;
+  integer ctrl_cdc_bad = 0, ctrl_cdc_a = 0, ctrl_cdc_b = 0;
+  always @(posedge clk_ser) if (ctrl_cdc_mon) begin
+    if (dut.w_cfg_serial_bus_sync === 3'b010) ctrl_cdc_a++;
+    else if (dut.w_cfg_serial_bus_sync === 3'b101) ctrl_cdc_b++;
+    else ctrl_cdc_bad++;
+  end
 
   // ---------------------------------------------------------------- APB and AXI drivers
   integer errors;
@@ -328,6 +340,23 @@ module tb_qspi_top_bugs;
         expect_eq(xip_cdc_snap.size(), 150, "one flash command per read");
         expect_eq(n_bad, 0, "no XIP command mixes two profiles");
         if (n_a == 0 || n_b == 0) begin errors++; $display("  CHECK FAIL: both profiles not exercised"); end
+      end
+      "TC_TOP_CTRL_CDC": begin
+        // Two CTRL values that differ in cpol, en and role; the serial copy must never mix them.
+        integer n_chg;
+        apb_wr(A_CTRL, 32'h1); #300;
+        ctrl_cdc_bad = 0; ctrl_cdc_mon = 1'b1; n_chg = 0;
+        for (int k = 0; k < 200; k++) begin
+          apb_wr(A_CTRL, 32'h6); #($urandom_range(0, 40));
+          apb_wr(A_CTRL, 32'h1); #($urandom_range(0, 40));
+        end
+        #300; ctrl_cdc_mon = 1'b0;
+        $display("  serial-domain CTRL samples with an unprogrammed value: %0d (seen A %0d, B %0d)",
+                 ctrl_cdc_bad, ctrl_cdc_a, ctrl_cdc_b);
+        expect_eq(ctrl_cdc_bad, 0, "no mixed CTRL value in the serial domain");
+        if (ctrl_cdc_a == 0 || ctrl_cdc_b == 0) begin
+          errors++; $display("  CHECK FAIL: both CTRL values not seen in the serial domain");
+        end
       end
       "TC_TOP_XIP_CFG": begin
         apb_wr(A_CTRL, 32'h1);

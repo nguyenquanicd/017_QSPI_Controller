@@ -65,7 +65,6 @@ module m_qspi_target_engine #(
   logic reg_tx_word_valid;
   logic reg_tx_lsb_first;
   logic reg_tx_prefetch_valid;
-  logic reg_tx_prefetch_pending;
   logic reg_tx_underflow_seen;
   logic reg_tx_err_tgl;
   logic [31:0] reg_rx_word;
@@ -197,22 +196,18 @@ module m_qspi_target_engine #(
       reg_rx_full_err_tgl <= ~reg_rx_full_err_tgl;
   end
 
-  // Prefetch the next TX word one selected shift edge before it is needed.
+  // Prefetch the next TX word; the show-ahead FIFO presents the popped entry at the pop edge.
   always_ff @(posedge i_clk_tgt_shift, negedge i_rst_n_tgt) begin : p_ff_tgt_tx_prefetch
     if (!i_rst_n_tgt) begin
       reg_tx_prefetch_data <= 32'd0;
       reg_tx_prefetch_valid <= 1'b0;
-      reg_tx_prefetch_pending <= 1'b0;
     end else begin
-      if (o_tx_pop)
-        reg_tx_prefetch_pending <= 1'b1;
-      if (reg_tx_prefetch_pending) begin
+      if (o_tx_pop) begin
         reg_tx_prefetch_data <= i_tx_data;
         reg_tx_prefetch_valid <= 1'b1;
-        reg_tx_prefetch_pending <= 1'b0;
-      end
-      if ((w_tx_word_wrap || w_tx_prefetch_consume) && reg_tx_prefetch_valid)
+      end else if ((w_tx_word_wrap || w_tx_prefetch_consume) && reg_tx_prefetch_valid) begin
         reg_tx_prefetch_valid <= 1'b0;
+      end
     end
   end
 
@@ -327,7 +322,7 @@ module m_qspi_target_engine #(
                             (w_tx_word_wrap & ~reg_tx_prefetch_valid));
     o_head_pop = w_rx_word_complete & w_head_available;
     o_tx_pop = ~i_spi_cs_tgt_n & i_target_en & reg_tx_frame_active &
-               ~reg_tx_prefetch_valid & ~reg_tx_prefetch_pending & ~i_tx_empty;
+               ~reg_tx_prefetch_valid & ~i_tx_empty;
     o_spi_io_o = 4'b0000;
     o_spi_io_oe = 4'b0000;
     if (i_rst_n_tgt && !i_spi_cs_tgt_n && i_target_en) begin

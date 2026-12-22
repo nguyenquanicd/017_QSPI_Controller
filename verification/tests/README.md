@@ -1,6 +1,6 @@
 # Bug testcases
 
-Self-checking benches added with the BUG-001..BUG-032 fixes (see `../sim/docs/bug_report.md`).
+Self-checking benches added with the BUG-001..BUG-036 fixes (see `../sim/docs/bug_report.md`).
 The two unit benches exercise one engine each; the top bench drives `m_qspi` through APB, AXI and
 the target pins. Together they are a bug regression, not a full IP verification environment.
 
@@ -36,6 +36,10 @@ the target pins. Together they are a bug regression, not a full IP verification 
 | TC_TOP_TGT_CLKSEL | `tb_qspi_top_bugs.sv` | BUG-024 | CPHA written while enabled does not change the live target mode |
 | TC_TOP_HEAD_RACE | `tb_qspi_top_bugs.sv` | BUG-028 | head written in the CS synchroniser window is sent in the next frame |
 | TC_TOP_PARAM | `tb_qspi_top_bugs.sv` | BUG-029 | `PARA_FIFO_DEPTH=3` stops elaboration with `$error` |
+| TC_TOP_CTRL_CDC | `tb_qspi_top_bugs.sv` + `cdc_jitter_cells.sv` | BUG-034 | CTRL alternates 0x1/0x6 with synchroniser jitter: the serial-domain `{cpol, en, role}` only holds programmed values |
+| TC_CDC_SYNC_CELLS | run script (grep) | BUG-033 | no synchroniser written as an RTL flop chain in `rtl/m_qspi*.sv` |
+| TC_NO_LATCH | run script (grep) | BUG-036 | no `VLSIT_CELL_LAT_*` and no `always_latch` in `rtl/m_qspi*.sv` |
+| TC_SDC_PERIODS | `sdc_check.tcl` (tclsh) | BUG-035 | `constraints/m_qspi.sdc` takes the four periods from `QSPI_*_PERIOD`, bounds every domain pair, loads with defaults |
 
 Run from any folder with Icarus Verilog in `PATH`:
 
@@ -43,11 +47,12 @@ Run from any folder with Icarus Verilog in `PATH`:
 sh verification/tests/run_bug_tests.sh                     # all testcases, output in verification/tests/out
 sh verification/tests/run_bug_tests.sh TC_CMD_ONLY -o /path/to/out
 sh verification/tests/run_bug_tests.sh -r /path/to/old/rtl -old   # fail-before run on an older RTL copy
+sh verification/tests/run_bug_tests.sh TC_SDC_PERIODS -sdc /path/to/other.sdc
 ```
 
-`TC_TOP_XIP_CDC` is built with `cdc_jitter_cells.sv` in place of `VLSIT_CELL_SYNC_2FF_RN`: a changing
+`TC_TOP_XIP_CDC` and `TC_TOP_CTRL_CDC` are built with `cdc_jitter_cells.sv` in place of `VLSIT_CELL_SYNC_2FF_RN`: a changing
 input reaches the output after two or three destination edges, chosen per bit, as a real synchroniser
-can; the run script selects it for this testcase only. The model is for simulation only.
+can; the run script selects it for these testcases only. The model is for simulation only.
 
 `-old` builds the unit benches with the pre-BUG-007 port lists (`OLD_RTL`). Before BUG-032 the
 controller engine decoded CS combinationally from its state register, which Icarus shows as

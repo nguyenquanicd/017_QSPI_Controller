@@ -34,8 +34,7 @@ module m_qspi_target_tx_head (
   logic reg_head_full_apb;
   logic reg_head_token_apb;
   logic reg_ack_tgl_tgt;
-  logic reg_ack_sync_1;
-  logic reg_ack_sync_2;
+  logic w_ack_sync;
   logic reg_ack_seen_apb;
 
   // Target acknowledgement synchronization and APB head-slot update.
@@ -44,14 +43,10 @@ module m_qspi_target_tx_head (
       reg_head_data_apb <= 32'd0;
       reg_head_full_apb <= 1'b0;
       reg_head_token_apb <= 1'b0;
-      reg_ack_sync_1 <= 1'b0;
-      reg_ack_sync_2 <= 1'b0;
       reg_ack_seen_apb <= 1'b0;
     end else begin
-      reg_ack_sync_1 <= reg_ack_tgl_tgt;
-      reg_ack_sync_2 <= reg_ack_sync_1;
-      if (reg_ack_sync_2 != reg_ack_seen_apb) begin
-        reg_ack_seen_apb <= reg_ack_sync_2;
+      if (w_ack_sync != reg_ack_seen_apb) begin
+        reg_ack_seen_apb <= w_ack_sync;
         reg_head_full_apb <= 1'b0;
       end else if (i_head_push && !reg_head_full_apb) begin
         reg_head_data_apb <= i_head_data;
@@ -62,6 +57,14 @@ module m_qspi_target_tx_head (
   end
 
   // Target acknowledges a head token once, after its full word has been sampled.
+  // The target acknowledge toggle crosses through a library synchronizer cell (BUG-033).
+  VLSIT_CELL_SYNC_2FF_RN u_dont_touch_ack_sync (
+    .CK (i_clk_apb),
+    .RN (i_rst_n_apb),
+    .D  (reg_ack_tgl_tgt),
+    .Q  (w_ack_sync)
+  );
+
   always_ff @(posedge i_clk_tgt_sample, negedge i_rst_n_tgt_sample) begin : p_ff_head_tgt
     if (!i_rst_n_tgt_sample)
       reg_ack_tgl_tgt <= 1'b0;

@@ -265,13 +265,20 @@ module m_qspi #(
   logic w_tgt_frame_cfg_err;
   logic w_tgt_head_valid_cfg;
   logic w_tgt_head_token_cfg;
-  logic reg_tgt_cpol_apb;
+  logic reg_tgt_shift_rise_apb;
   logic reg_tgt_cpha_apb;
+  logic reg_tgt_en_apb;
+  logic reg_tgt_lsb_first_apb;
+  logic [5:0] reg_tgt_word_bits_apb;
   logic w_tgt_cs_active_axi;
   logic [LPARA_CFG_AXI_W-1:0] reg_cfg_sent_apb;
   logic reg_cfg_init_apb;
   logic w_cfg_mbx_valid;
   logic w_cfg_mbx_ready;
+  logic [LPARA_CTRL_CFG_W-1:0] reg_ctrl_sent_apb;
+  logic reg_ctrl_init_apb;
+  logic w_ctrl_mbx_valid;
+  logic w_ctrl_mbx_ready;
   logic [LPARA_TGT_ERR_W-1:0] w_tgt_err_tgl_apb;
   logic [LPARA_TGT_ERR_W-1:0] reg_tgt_err_tgl_apb_d;
   logic w_tgt_en_cfg;
@@ -566,13 +573,33 @@ module m_qspi #(
     .o_data_dst  (w_tgt_cs_active_axi)
   );
 
-  m_qspi_sync_bus #(
-    .PARA_SYNC_W (LPARA_CTRL_CFG_W)
-  ) u_cfg_sync_serial (
+  // CTRL {cpol, en, role} crosses APB->SERIAL as one bundle through the library-cell mailbox and
+  // is re-sent whenever it changes, so the serial domain never sees a mixed value (BUG-034).
+  // The mailbox output resets to 0, the CSR reset value of all three fields.
+  assign w_ctrl_mbx_valid = reg_ctrl_init_apb | (w_cfg_serial_bus != reg_ctrl_sent_apb);
+  always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_ctrl_mbx_src
+    if (!w_rst_n_apb) begin
+      reg_ctrl_sent_apb <= '0;
+      reg_ctrl_init_apb <= 1'b1;
+    end else if (w_ctrl_mbx_valid && w_ctrl_mbx_ready) begin
+      reg_ctrl_sent_apb <= w_cfg_serial_bus;
+      reg_ctrl_init_apb <= 1'b0;
+    end
+  end
+
+  m_qspi_mailbox #(
+    .PARA_DATA_W (LPARA_CTRL_CFG_W)
+  ) u_ctrl_mailbox_serial (
+    .i_clk_src   (i_clk_apb),
+    .i_rst_n_src (w_rst_n_apb),
+    .i_src_valid (w_ctrl_mbx_valid),
+    .o_src_ready (w_ctrl_mbx_ready),
+    .i_src_data  (w_cfg_serial_bus),
     .i_clk_dst   (i_clk_serial),
     .i_rst_n_dst (w_rst_n_serial),
-    .i_data_src  (w_cfg_serial_bus),
-    .o_data_dst  (w_cfg_serial_bus_sync)
+    .o_dst_valid (),
+    .i_dst_ready (1'b1),
+    .o_dst_data  (w_cfg_serial_bus_sync)
   );
 
   m_qspi_sync_bus #(
@@ -873,39 +900,50 @@ module m_qspi #(
     .i_head_pop        (w_tgt_head_pop)
   );
 
-  // Target clock polarity follows the CSR only while the target is disabled, so a mode change
-  // cannot make an edge on an active generated clock (BUG-024).
+  // Target clock mode follows the CSR only while the target is disabled, so a mode change
+  // cannot make an edge on an active generated clock (BUG-024). These flops replace the frame
+  // latches (BUG-036): they are quasi-static for the target domain.
   always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_tgt_clk_sel
     if (!w_rst_n_apb) begin
-      reg_tgt_cpol_apb <= 1'b0;
-      reg_tgt_cpha_apb <= 1'b0;
+      reg_tgt_shift_rise_apb <= 1'b0;
+      reg_tgt_cpha_apb       <= 1'b0;
     end else if (!w_target_apb) begin
-      reg_tgt_cpol_apb <= w_qspi_ctrl_cpol;
-      reg_tgt_cpha_apb <= w_qspi_ctrl_cpha;
+      reg_tgt_shift_rise_apb <= w_qspi_ctrl_cpol ^ w_qspi_ctrl_cpha;
+      reg_tgt_cpha_apb       <= w_qspi_ctrl_cpha;
     end
   end
 
-  // Capture frame settings while CS is inactive and derive separate positive-edge clocks.
+  // Target enable and framing follow the CSR only while the synchronized target CS is inactive,
+  // so they stay stable across an external frame (BUG-036).
+  always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_tgt_frame_cfg
+    if (!w_rst_n_apb) begin
+      reg_tgt_en_apb        <= 1'b0;
+      reg_tgt_lsb_first_apb <= 1'b0;
+      reg_tgt_word_bits_apb <= 6'd8;
+    end else if (!w_tgt_cs_active_bus_apb) begin
+      reg_tgt_en_apb        <= w_target_apb;
+      reg_tgt_lsb_first_apb <= w_qspi_ctrl_lsb_first;
+      reg_tgt_word_bits_apb <= w_frame_word_bits;
+    end
+  end
+
+  assign w_tgt_en_cfg        = reg_tgt_en_apb;
+  assign w_tgt_cpha_cfg      = reg_tgt_cpha_apb;
+  assign w_tgt_lsb_first_cfg = reg_tgt_lsb_first_apb;
+  assign w_tgt_word_bits_cfg = reg_tgt_word_bits_apb;
+
+  // Freeze the TX-head state at CS fall and derive separate positive-edge clocks.
   m_qspi_tgt_fifo_clock u_tgt_fifo_clk (
-    .i_clk_spi_tgt   (i_clk_spi_tgt),
-    .i_spi_cs_tgt_n  (i_spi_cs_tgt_n),
-    .i_target_en     (w_qspi_ctrl_en & w_qspi_ctrl_role),
-    .i_cpol          (reg_tgt_cpol_apb),
-    .i_cpha          (reg_tgt_cpha_apb),
-    .i_lsb_first     (w_qspi_ctrl_lsb_first),
-    .i_word_bits     (w_frame_word_bits),
-    .i_fifo_rd_en    (w_tgt_tx_pop),
-    .i_fifo_wr_en    (w_tgt_rx_push),
-    .i_head_valid    (w_tgt_head_full),
-    .i_head_token    (w_tgt_head_token),
-    .o_cpha_cfg      (w_tgt_cpha_cfg),
-    .o_target_en_cfg (w_tgt_en_cfg),
-    .o_lsb_first_cfg (w_tgt_lsb_first_cfg),
-    .o_word_bits_cfg (w_tgt_word_bits_cfg),
-    .o_head_valid_cfg(w_tgt_head_valid_cfg),
-    .o_head_token_cfg(w_tgt_head_token_cfg),
-    .o_clk_tgt_shift (w_clk_tgt_shift),
-    .o_clk_tgt_sample(w_clk_tgt_sample)
+    .i_clk_spi_tgt    (i_clk_spi_tgt),
+    .i_spi_cs_tgt_n   (i_spi_cs_tgt_n),
+    .i_rst_n_tgt      (w_rst_n_target),
+    .i_shift_edge_rise(reg_tgt_shift_rise_apb),
+    .i_head_valid     (w_tgt_head_full),
+    .i_head_token     (w_tgt_head_token),
+    .o_head_valid_cfg (w_tgt_head_valid_cfg),
+    .o_head_token_cfg (w_tgt_head_token_cfg),
+    .o_clk_tgt_shift  (w_clk_tgt_shift),
+    .o_clk_tgt_sample (w_clk_tgt_sample)
   );
 
   // Standard target RX samples on the sample clock and TX shifts on the opposite clock.

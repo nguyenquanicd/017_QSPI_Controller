@@ -86,9 +86,9 @@
    "owner": "RTL",
    "evidence": "m_qspi.sv:543",
    "traced": true,
-   "engineer_confirmation": "Pending",
-   "engineer": "",
-   "date": ""
+   "engineer_confirmation": "Fix RTL",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-23"
   },
   {
    "id": "F-02",
@@ -104,9 +104,9 @@
    "invalidation": "a new consumer decodes the three bits together or snapshots cpol into a command",
    "evidence": "m_qspi.sv:568",
    "traced": true,
-   "engineer_confirmation": "Pending",
-   "engineer": "",
-   "date": ""
+   "engineer_confirmation": "Fix RTL",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-23"
   },
   {
    "id": "F-03",
@@ -122,9 +122,9 @@
    "invalidation": "the external controller gives less CS-to-first-SCLK time than the latch resolution time",
    "evidence": "m_qspi_tgt_fifo_clock.sv:122",
    "traced": true,
-   "engineer_confirmation": "Pending",
-   "engineer": "",
-   "date": ""
+   "engineer_confirmation": "Fix RTL",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-23"
   },
   {
    "id": "F-04",
@@ -138,9 +138,9 @@
    "owner": "SoC integration",
    "evidence": "m_qspi.sdc:15",
    "traced": true,
-   "engineer_confirmation": "Pending",
-   "engineer": "",
-   "date": ""
+   "engineer_confirmation": "Fix SDC",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-23"
   }
  ],
  "bug_015_evidence": {

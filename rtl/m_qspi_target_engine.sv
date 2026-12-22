@@ -82,13 +82,11 @@ module m_qspi_target_engine #(
   logic reg_rx_full_err_tgl;
   logic reg_head_token_seen;
   logic reg_partial_frame;
-  logic reg_cs_sync_1;
-  logic reg_cs_sync_2;
+  logic w_cs_sync_apb;
   logic reg_cs_sync_prev;
   logic reg_cs_rise_d;
   logic reg_frame_cfg_err_pulse;
-  logic reg_partial_sync_1_apb;
-  logic reg_partial_sync_2_apb;
+  logic w_partial_sync_apb;
   logic reg_frame_done_pulse;
   logic reg_rx_partial_pulse;
   logic [31:0] w_rx_word_nxt;
@@ -293,36 +291,44 @@ module m_qspi_target_engine #(
       reg_tx_err_tgl <= ~reg_tx_err_tgl;
   end
 
-  // Synchronize CS and the held partial-word indication into APB for software status.
+  // CS and the held partial-word indication cross into APB through library synchronizer cells
+  // (BUG-033); CS resets inactive (high).
+  VLSIT_CELL_SYNC_2FF_SN u_dont_touch_cs_sync_apb (
+    .CK (i_clk_apb),
+    .SN (i_rst_n_apb),
+    .D  (i_spi_cs_tgt_n),
+    .Q  (w_cs_sync_apb)
+  );
+
+  VLSIT_CELL_SYNC_2FF_RN u_dont_touch_partial_sync_apb (
+    .CK (i_clk_apb),
+    .RN (i_rst_n_apb),
+    .D  (reg_partial_frame),
+    .Q  (w_partial_sync_apb)
+  );
+
+  // Frame events in APB, from the synchronized CS and partial-word indication.
   always_ff @(posedge i_clk_apb, negedge i_rst_n_apb) begin : p_ff_apb_frame_events
     if (!i_rst_n_apb) begin
-      reg_cs_sync_1 <= 1'b1;
-      reg_cs_sync_2 <= 1'b1;
       reg_cs_sync_prev <= 1'b1;
       reg_cs_rise_d <= 1'b0;
       reg_frame_cfg_err_pulse <= 1'b0;
-      reg_partial_sync_1_apb <= 1'b0;
-      reg_partial_sync_2_apb <= 1'b0;
       reg_frame_done_pulse <= 1'b0;
       reg_rx_partial_pulse <= 1'b0;
     end else begin
-      reg_cs_sync_1 <= i_spi_cs_tgt_n;
-      reg_cs_sync_2 <= reg_cs_sync_1;
-      reg_cs_sync_prev <= reg_cs_sync_2;
-      reg_partial_sync_1_apb <= reg_partial_frame;
-      reg_partial_sync_2_apb <= reg_partial_sync_1_apb;
+      reg_cs_sync_prev <= w_cs_sync_apb;
       reg_frame_done_pulse <= 1'b0;
       reg_rx_partial_pulse <= 1'b0;
       reg_frame_cfg_err_pulse <= 1'b0;
       // Frame events exist only for target operation (BUG-027); the partial flag is read one
       // cycle after the CS rise so its synchronizer has caught up with the frame (BUG-019).
-      reg_cs_rise_d <= reg_cs_sync_2 & ~reg_cs_sync_prev & i_target_apb;
+      reg_cs_rise_d <= w_cs_sync_apb & ~reg_cs_sync_prev & i_target_apb;
       if (reg_cs_rise_d) begin
         if (!i_word_bits_ok_apb) begin
           reg_frame_cfg_err_pulse <= 1'b1;
         end else begin
           reg_frame_done_pulse <= 1'b1;
-          if (reg_partial_sync_2_apb)
+          if (w_partial_sync_apb)
             reg_rx_partial_pulse <= 1'b1;
         end
       end

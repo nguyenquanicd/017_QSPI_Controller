@@ -44,7 +44,7 @@
 | BUG-029 | Parameter ranges unchecked | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-030 | Undefined encodings | Low | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-031 | Target byte order undefined | Low | Specification gap | Update specification | Update specification | Closed |
-| BUG-032 | Controller CS decoded combinationally from the FSM state | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-032 | Controller CS decoded combinationally from the FSM state | High | RTL defect | Fix RTL | Fix RTL | Closed |
 
 ## 2. Summary
 
@@ -56,9 +56,9 @@
 | Low | 2 |
 | Pending | 0 |
 | Confirmed | 32 |
-| Fixed - awaiting commit | 1 |
+| Fixed - awaiting commit | 0 |
 | Fixed - awaiting CDC evidence | 1 |
-| Closed | 30 |
+| Closed | 31 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
@@ -705,8 +705,8 @@ in chat on 2026-12-23 ("Sửa lỗi CS glitch trong controller engine"; fix plan
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_CS_GLITCH: before FAIL, after PASS; neighbours TC_IDLE_CPOL and TC_PHASE_EDGE PASS after; full bug regression 29/29 PASS; run IDs `BUG-032-TC_CS_GLITCH-before`, `BUG-032-TC_CS_GLITCH-after`, `BUG-032-TC_IDLE_CPOL-after`, `BUG-032-TC_PHASE_EDGE-after` in the session ledger; lint 56 -> 56, no new warning. The simulator shows only the zero-delay re-evaluation pulses; the multi-bit decode hazard itself is a structural finding |
-| Resolution | `m_qspi_controller_engine.sv`: CS decoded from `w_fsm_ctrl_nxt_state` and registered in `reg_cs_n` (same edge as the state, CS timing unchanged); spec v0.5; branch `fix/bug-032`; (commit pending) |
-| Status | Fixed - awaiting commit |
+| Resolution | `m_qspi_controller_engine.sv`: CS decoded from `w_fsm_ctrl_nxt_state` and registered in `reg_cs_n` (same edge as the state, CS timing unchanged); spec v0.5; branch `fix/bug-032`; commit 6798d0e |
+| Status | Closed |
 
 ## 4. Closing rules
 

@@ -132,6 +132,7 @@ module m_qspi_controller_engine #(
   logic [1:0]  reg_addr_bytes;
   logic [7:0]  reg_mode_value;
   logic [4:0]  reg_mode_count;
+  logic [7:0]  reg_mode_msb;
   logic [5:0]  reg_word_len_m1;
   logic        reg_target_role;
 
@@ -309,6 +310,7 @@ module m_qspi_controller_engine #(
       reg_has_dummy <= 1'b0;
       reg_has_data <= 1'b0;
       reg_mode_last <= 1'b0;
+      reg_mode_msb <= 8'd0;
       reg_div_zero <= 1'b0;
       reg_opcode_lanes <= LPARA_LANES_1[2:0];
       reg_addr_lanes <= LPARA_LANES_1[2:0];
@@ -322,6 +324,9 @@ module m_qspi_controller_engine #(
       reg_has_dummy <= (reg_dummy_left != 8'd0);
       reg_has_data <= (reg_units_left != 16'd0);
       reg_mode_last <= (reg_mode_count <= {2'd0, w_mode_lanes});
+      // MSB-first order starts with bit mode_count-1 of the value (BUG-048): shift by 8 - count.
+      // The count is 1 to 8 here, so the shift is the negated count modulo 8.
+      reg_mode_msb <= reg_mode_value << (3'd0 - reg_mode_count[2:0]);
       reg_div_zero <= (reg_clk_divisor == 16'd0);
       reg_opcode_lanes <= (reg_format == LPARA_FMT_QPI[2:0]) ? LPARA_LANES_4[2:0] :
                                                                LPARA_LANES_1[2:0];
@@ -508,7 +513,7 @@ module m_qspi_controller_engine #(
         end
         reg_phase_load_last <= 1'b0;
       end else begin
-        reg_phase_load <= reg_lsb_first ? {24'd0, reg_mode_value} : {reg_mode_value, 24'd0};
+        reg_phase_load <= reg_lsb_first ? {24'd0, reg_mode_value} : {reg_mode_msb, 24'd0};
         reg_phase_load_bits <= {1'b0, reg_mode_count};
         reg_phase_load_last <= reg_mode_last;
       end

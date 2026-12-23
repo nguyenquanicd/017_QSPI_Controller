@@ -54,9 +54,9 @@
 | BUG-039 | FIFO read, write and strobe paths too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-040 | AXI read address check too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-041 | Target engine paths too deep for 600 MHz logic depth limit | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
-| BUG-042 | Delivered filelist does not elaborate | High | RTL defect (integration) | Fix RTL | Fix RTL | Fixed - awaiting commit |
-| BUG-043 | Target clocks and frame reset not controllable in scan | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
-| BUG-044 | No identification register, busy undefined | Medium | Specification gap | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-042 | Delivered filelist does not elaborate | High | RTL defect (integration) | Fix RTL | Fix RTL | Closed |
+| BUG-043 | Target clocks and frame reset not controllable in scan | High | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-044 | No identification register, busy undefined | Medium | Specification gap | Fix RTL | Fix RTL | Closed |
 
 ## 2. Summary
 
@@ -68,9 +68,9 @@
 | Low | 3 |
 | Pending | 0 |
 | Confirmed | 44 |
-| Fixed - awaiting commit | 3 |
+| Fixed - awaiting commit | 0 |
 | Fixed - awaiting CDC evidence | 0 |
-| Closed | 41 |
+| Closed | 44 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
@@ -923,8 +923,8 @@ approved with "Fix all bugs"). BUG-042..BUG-044 are phase 2 of that plan ("Start
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_FILELIST: before FAIL (10 modules missing), after PASS with and without the define. Full bug regression 42/42 PASS including TC_TIMING_600; run IDs `BUG-042-TC_FILELIST-before`, `BUG-042-TC_FILELIST-after` in the session ledger; lint 58 -> 58 warnings, none added; rule check adds no finding |
-| Resolution | `rtl/filelist.f`: all shared cells and library modules, `//` comments, synthesis define stated; `syn/run_syn.sh` reads only this filelist; spec v0.9; branch `fix/600mhz-findings`; commit pending |
-| Status | Fixed - awaiting commit |
+| Resolution | `rtl/filelist.f`: all shared cells and library modules, `//` comments, synthesis define stated; `syn/run_syn.sh` reads only this filelist; spec v0.9; branch `fix/600mhz-findings`; commit 686cbf4 |
+| Status | Closed |
 
 ### BUG-043 Target clocks and frame reset not controllable in scan
 
@@ -943,8 +943,8 @@ approved with "Fix all bugs"). BUG-042..BUG-044 are phase 2 of that plan ("Start
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_SCAN_CONTROL and TC_TOP_SCAN: before FAIL (no scan control), after PASS: 5 759 flops traced to pins (XIP configuration, before optimization). Four copies with one multiplexer disabled each are detected by both tests. With `i_scan_mode = 0` the netlist cell counts equal the previous RTL except the address compare and read input of `qspi_id`; old/new target engine comparison of 4 000 random frames: 0 mismatches. Full bug regression 42/42 PASS including TC_TIMING_600; run IDs `BUG-043-TC_SCAN_CONTROL-before`, `BUG-043-TC_SCAN_CONTROL-after` in the session ledger; lint 58 -> 58 warnings, none added; rule check adds no finding |
-| Resolution | New ports `i_scan_mode`, `i_clk_scan`, `i_rst_n_scan`; library multiplexer cells for three target clocks, four domain resets and the frame reset; `constraints/m_qspi.sdc` sets `i_scan_mode` to 0; `syn/sta.py` ignores the scan pins when it names a clock; spec v0.9; branch `fix/600mhz-findings`; commit pending |
-| Status | Fixed - awaiting commit |
+| Resolution | New ports `i_scan_mode`, `i_clk_scan`, `i_rst_n_scan`; library multiplexer cells for three target clocks, four domain resets and the frame reset; `constraints/m_qspi.sdc` sets `i_scan_mode` to 0; `syn/sta.py` ignores the scan pins when it names a clock; spec v0.9; branch `fix/600mhz-findings`; commit 686cbf4 |
+| Status | Closed |
 
 ### BUG-044 No identification register, busy undefined
 
@@ -963,8 +963,8 @@ approved with "Fix all bugs"). BUG-042..BUG-044 are phase 2 of that plan ("Start
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_TOP_ID: before FAIL (reads 0), after PASS. TC_TOP_BUSY passes on both: the RTL behavior was right, only its definition was missing. Full bug regression 42/42 PASS including TC_TIMING_600; run IDs `BUG-044-TC_TOP_ID-before`, `BUG-044-TC_TOP_ID-after` in the session ledger; lint 58 -> 58 warnings, none added; rule check adds no finding |
-| Resolution | `qspi_CSR_Specification_RTL.xlsx`: `qspi_id` at `0x0038` (`0x51530100`) and a full `busy` description; CSR regenerated with generator v3.3 (`2d651c0`), other registers unchanged; `m_qspi.sv` drives the constants; spec v0.9; branch `fix/600mhz-findings`; commit pending |
-| Status | Fixed - awaiting commit |
+| Resolution | `qspi_CSR_Specification_RTL.xlsx`: `qspi_id` at `0x0038` (`0x51530100`) and a full `busy` description; CSR regenerated with generator v3.3 (`2d651c0`), other registers unchanged; `m_qspi.sv` drives the constants; spec v0.9; branch `fix/600mhz-findings`; commit 686cbf4 |
+| Status | Closed |
 
 ## 4. Closing rules
 

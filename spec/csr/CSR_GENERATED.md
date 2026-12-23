@@ -7,14 +7,14 @@ Do not edit these files by hand (rule R-073). Change the workbook and run `vlsit
 | Generator | APB-CSR-Generator/CSR_Generation.py (repository submodule APB-CSR-Generator) |
 | Generator commit | 2d651c0 (v3.3); regenerating the previous workbook with it reproduces the previous files except the date |
 | Workbook | spec/qspi_CSR_Specification_RTL.xlsx |
-| Workbook SHA-256 | 697b3b64b0bcfc15fdc654946d781549395d2d5e79770a3de7437981fcd01d77 |
+| Workbook SHA-256 | 97e41969258c1eca73a7f92cdd1b14e113ff0212dee7f9d334a9669ca41489ce |
 | Sheet | CSR |
 | Module | m_vlsit_csr_qspi |
 | Synchronizer module | m_vlsit_csr_sync (the generator calls it m_csr_sync; renamed for the m_vlsit_ prefix) |
 | Generator version | 3.3 |
 | PARA_ASYNCHRONOUS default | 0 (register clock = i_clk_apb) |
 | Registers | 15 |
-| Generated | 2026-12-23T13:20:49; regenerated 2026-12-23 after the description update of BUG-047: both `.sv` files identical |
+| Generated | 2026-12-23T13:20:49; regenerated 2026-12-23 after the description update of BUG-047 and again after BUG-050: both `.sv` files identical |
 | Ports | 77 (checked against the workbook) |
 
 | File | SHA-256 |

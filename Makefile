@@ -18,15 +18,15 @@ VVP      ?= vvp
 
 FLIST    := rtl/filelist.f
 TOP      := m_qspi
-TB_TOP   := (none)
-TB_SRCS  := 
+TB_TOP   := tb_qspi
+REQ_OUT  ?= verification/tests/out/req
 
 .PHONY: help lint rule verify
 
 help:
 	@echo "make lint    - Verilator lint of $(FLIST)"
 	@echo "make rule    - VLSIT RTL rule check (v2)"
-	@echo "make verify  - compile + run the testbench (iverilog)"
+	@echo "make verify  - run TEST-001..TEST-016 in five configurations (iverilog)"
 
 lint:
 	$(PY) $(SKILL)/vlsit_lint_rtl.py lint $(FLIST) --top $(TOP) --tool verilator
@@ -35,4 +35,4 @@ rule:
 	$(PY) $(SKILL)/vlsit_rtl_check.py check rtl
 
 verify:
-	@echo "no testbench for $(TOP); run 'make lint' and 'make rule' only"
+	sh verification/tests/run_req_tests.sh -o $(REQ_OUT)

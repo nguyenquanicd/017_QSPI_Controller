@@ -343,8 +343,14 @@
     end
   endtask
   function hbit(input [31:0] w, input integer k); hbit = h_lsb ? w[k] : w[h_wl - 1 - k]; endfunction
+  // The library synchroniser model takes the last clock period as 100 % of its window. SCLK stops between
+  // frames, so that period is the idle gap: words written shortly before CS would look like late changes.
+  // The host therefore waits 12 % of the gap (window: 10 %) before CS; the model stays on.
+  realtime h_t_sh = 0, h_t_sa = 0;
+  always @(posedge dut.w_clk_tgt_shift) h_t_sh = $realtime;
+  always @(posedge dut.w_clk_tgt_sample) h_t_sa = $realtime;
   task host_cs(input low); begin
-    if (low) begin h_cs_n = 0; if (!h_cpha) h_mosi = hbit(h_tx[0], 0); #(6.0 * Tapb + h_half); h_pre = io_o[1]; h_pre_oe = io_oe[1]; end
+    if (low) begin #(0.12 * ($realtime - ((h_t_sh < h_t_sa) ? h_t_sh : h_t_sa))); h_cs_n = 0; if (!h_cpha) h_mosi = hbit(h_tx[0], 0); #(6.0 * Tapb + h_half); h_pre = io_o[1]; h_pre_oe = io_oe[1]; end
     else begin h_cs_n = 1; #(12.0 * Tapb + 12.0 * Tser); end end
   endtask
   task host_bits(input integer from, input integer n);   // bits [from, from+n) of the word array

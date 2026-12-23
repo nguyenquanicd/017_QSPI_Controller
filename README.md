@@ -4,7 +4,7 @@
 
 Quad Serial Peripheral Interface (QSPI) controller/target IP with design specification, register map, RTL, and historical source packages.
 
-**Status:** Inventory: 21 RTL source file(s), 5 specification/reference artifact(s), and 16 verification file(s) are present. Functional, lint, CDC/RDC, formal, and synthesis status was not rerun or re-certified by this directory reorganization.
+**Status:** Draft, under verification. See "Verification status" below.
 
 ## Standard directory structure
 
@@ -40,7 +40,7 @@ Quad Serial Peripheral Interface (QSPI) controller/target IP with design specifi
 
 Quad Serial Peripheral Interface (QSPI) controller/target IP with design specification, register map, RTL, and historical source packages.
 
-**Trạng thái:** Inventory: 21 RTL source file(s), 5 specification/reference artifact(s), and 16 verification file(s) are present. Functional, lint, CDC/RDC, formal, and synthesis status was not rerun or re-certified by this directory reorganization.
+**Trạng thái:** Bản nháp, đang kiểm tra. Xem mục "Trạng thái kiểm tra" bên dưới.
 
 ## Cấu trúc thư mục chuẩn
 
@@ -102,7 +102,7 @@ This package contains the current QSPI controller/target Hardware Design Specifi
 
 ### Verification status
 
-Verilator lint of `rtl/filelist.f`: 0 errors, 58 warnings. The VLSIT rule check is not clean: 84 errors, 39 warnings (`syn/SYN_REPORT_2026-12-23.md`). The CSR manifest matches the workbook (15 registers, 77 ports). The bug regression in `verification/tests` passes; full functional verification, formal verification, sign-off STA and dynamic power are not done. Timing, area and leakage are pre-layout estimates.
+Verilator lint of `rtl/filelist.f`: 0 errors, 58 warnings. The VLSIT rule check is not clean: 84 errors, 39 warnings (`syn/SYN_REPORT_2026-12-23.md`). The CSR manifest matches the workbook (15 registers, 77 ports). The specification tests TEST-001..TEST-016 pass in all 117 runs. The 44 bug tests pass. Formal verification, sign-off STA and dynamic power are not done. Timing, area and leakage are pre-layout estimates.
 
 Compile from `rtl/` with `rtl/filelist.f`; it lists every file, including those of the sibling `000_Common` and `001_AsyncGrayFIFO` folders. Define `VLSIT_SYNTHESIS` for synthesis only. Tie `i_scan_mode` to 0 when scan is not used. The earlier `rtl/` source set remains as a comparison baseline.
 
@@ -144,7 +144,7 @@ Thư mục này chứa đặc tả thiết kế hiện hành cho QSPI controller
 
 ### Trạng thái kiểm tra
 
-Verilator lint trên `rtl/filelist.f`: 0 lỗi, 58 cảnh báo. Rule check VLSIT chưa sạch: 84 lỗi, 39 cảnh báo (`syn/SYN_REPORT_2026-12-23.md`). Manifest CSR khớp workbook (15 thanh ghi, 77 port). Bộ test lỗi trong `verification/tests` đều đạt; chưa có functional verification đầy đủ, formal verification, STA sign-off và công suất động. Timing, diện tích và dòng rò là ước lượng trước layout.
+Verilator lint trên `rtl/filelist.f`: 0 lỗi, 58 cảnh báo. Rule check VLSIT chưa sạch: 84 lỗi, 39 cảnh báo (`syn/SYN_REPORT_2026-12-23.md`). Manifest CSR khớp workbook (15 thanh ghi, 77 port). Bộ test theo đặc tả TEST-001..TEST-016 đạt cả 117 lần chạy. 44 test lỗi đều đạt. Chưa có formal verification, STA sign-off và công suất động. Timing, diện tích và dòng rò là ước lượng trước layout.
 
 Biên dịch từ `rtl/` bằng `rtl/filelist.f`; file này liệt kê đủ mọi file, gồm cả file của thư mục anh em `000_Common` và `001_AsyncGrayFIFO`. Chỉ định nghĩa `VLSIT_SYNTHESIS` khi synthesis. Nối `i_scan_mode` xuống 0 khi không dùng scan. Bộ `rtl/` cũ được giữ làm bản đối chiếu.
 

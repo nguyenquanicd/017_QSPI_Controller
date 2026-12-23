@@ -278,7 +278,7 @@ Usage: Set before enabling XIP.
 Values:
 0x0 three address bytes (reset value);
 0x1 four address bytes;
-0x2 to 0x3 reserved.
+0x2 to 0x3 reserved; an XIP read returns SLVERR.
 
 Unit: none.
 
@@ -560,17 +560,17 @@ Read-as-zero and write-ignored."
                 "Bit Type": "rw",
                 "Bit Field": "[15:0]",
                 "Reset Value": "0x0",
-                "Description": "Byte count. Sets the number of payload bytes in an indirect data phase. Program TX FIFO before a transmit operation; drain RX FIFO after a receive operation.
+                "Description": "Data count. Sets the length of an indirect data phase: payload bytes when qspi_frame.word_len_m1 is 7, otherwise words of word_len_m1 + 1 bits (format 1-1-1 only). Program TX FIFO before a transmit operation; drain RX FIFO after a receive operation.
 
 Usage: Set before qspi_cmd.start.
 
 Values:
 0x0000 no payload;
-0x0001 to 0xFFFF payload bytes.
+0x0001 to 0xFFFF payload bytes or words.
 
-Unit: bytes.
+Unit: bytes or words, selected by qspi_frame.word_len_m1.
 
-Limits: Maximum supported count and command-specific constraints depend on FIFO/arbitration design.."
+Limits: Software keeps up with the FIFO; the command aborts on TX underflow or RX overflow."
             }
           ]
         },
@@ -723,7 +723,7 @@ Read-as-zero and write-ignored."
                 "Bit Type": "w1c",
                 "Bit Field": "[3]",
                 "Reset Value": "0x0",
-                "Description": "Indirect command/configuration error event. Indicates the IP detected an invalid command configuration or unsupported phase profile. It does not indicate external flash busy, program/erase failure, or vendor-specific status.
+                "Description": "Command or configuration error event. An indirect command was invalid, was started when the IP could not accept it, or was flushed; a role change was refused because the IP was busy; or a target frame used an illegal word length. It does not indicate external flash busy, program/erase failure, or vendor-specific status.
 
 Usage: Hardware sets this sticky event flag; software clears it by writing one to this bit.
 
@@ -740,7 +740,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "w1c",
                 "Bit Field": "[2]",
                 "Reset Value": "0x0",
-                "Description": "Receive FIFO error event. Indicates that received serial data could not be stored or the RX FIFO data access was invalid.
+                "Description": "Receive FIFO error event. A received word was lost because the RX FIFO was full, or a target frame ended in the middle of a word. XIP reads do not set it.
 
 Usage: Hardware sets this sticky event flag; software clears it by writing one to this bit.
 
@@ -757,7 +757,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "w1c",
                 "Bit Field": "[1]",
                 "Reset Value": "0x0",
-                "Description": "Transmit FIFO error event. Indicates that the serial engine requested transmit data when the FIFO policy reported it unavailable.
+                "Description": "Transmit FIFO error event. A transmit word was due in an indirect write or in a target frame and no data was available.
 
 Usage: Hardware sets this sticky event flag; software clears it by writing one to this bit.
 
@@ -774,7 +774,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "w1c",
                 "Bit Field": "[0]",
                 "Reset Value": "0x0",
-                "Description": "Command completion event. Indicates that the latest indirect serial operation has finished and software may inspect its result.
+                "Description": "Command completion event. An indirect command finished without error; or, in target role, the target chip select rose after a frame with a legal word length. XIP reads do not set it.
 
 Usage: Hardware sets this sticky event flag; software clears it by writing one to this bit.
 
@@ -811,7 +811,7 @@ Read-as-zero and write-ignored."
                 "Bit Type": "rw",
                 "Bit Field": "[3]",
                 "Reset Value": "0x0",
-                "Description": "Indirect command/configuration error event. Indicates the IP detected an invalid command configuration or unsupported phase profile. It does not indicate external flash busy, program/erase failure, or vendor-specific status.
+                "Description": "Command or configuration error event. An indirect command was invalid, was started when the IP could not accept it, or was flushed; a role change was refused because the IP was busy; or a target frame used an illegal word length. It does not indicate external flash busy, program/erase failure, or vendor-specific status.
 
 Usage: Set one to allow this pending IP-detected event to contribute to the level-sensitive QSPI interrupt output.
 
@@ -828,7 +828,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "rw",
                 "Bit Field": "[2]",
                 "Reset Value": "0x0",
-                "Description": "Receive FIFO error event. Indicates that received serial data could not be stored or the RX FIFO data access was invalid.
+                "Description": "Receive FIFO error event. A received word was lost because the RX FIFO was full, or a target frame ended in the middle of a word. XIP reads do not set it.
 
 Usage: Set one to allow this pending event to contribute to the level-sensitive QSPI interrupt output.
 
@@ -845,7 +845,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "rw",
                 "Bit Field": "[1]",
                 "Reset Value": "0x0",
-                "Description": "Transmit FIFO error event. Indicates that the serial engine requested transmit data when the FIFO policy reported it unavailable.
+                "Description": "Transmit FIFO error event. A transmit word was due in an indirect write or in a target frame and no data was available.
 
 Usage: Set one to allow this pending event to contribute to the level-sensitive QSPI interrupt output.
 
@@ -862,7 +862,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "rw",
                 "Bit Field": "[0]",
                 "Reset Value": "0x0",
-                "Description": "Command completion event. Indicates that the latest indirect serial operation has finished and software may inspect its result.
+                "Description": "Command completion event. An indirect command finished without error; or, in target role, the target chip select rose after a frame with a legal word length. XIP reads do not set it.
 
 Usage: Set one to allow this pending event to contribute to the level-sensitive QSPI interrupt output.
 
@@ -899,7 +899,7 @@ Read-as-zero and write-ignored."
                 "Bit Type": "rw",
                 "Bit Field": "[3]",
                 "Reset Value": "0x0",
-                "Description": "Indirect command/configuration error event. Indicates the IP detected an invalid command configuration or unsupported phase profile. It does not indicate external flash busy, program/erase failure, or vendor-specific status.
+                "Description": "Command or configuration error event. An indirect command was invalid, was started when the IP could not accept it, or was flushed; a role change was refused because the IP was busy; or a target frame used an illegal word length. It does not indicate external flash busy, program/erase failure, or vendor-specific status.
 
 Usage: Software writes zero and then one to inject a rising-edge test event into the corresponding raw event bit.
 
@@ -916,7 +916,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "rw",
                 "Bit Field": "[2]",
                 "Reset Value": "0x0",
-                "Description": "Receive FIFO error event. Indicates that received serial data could not be stored or the RX FIFO data access was invalid.
+                "Description": "Receive FIFO error event. A received word was lost because the RX FIFO was full, or a target frame ended in the middle of a word. XIP reads do not set it.
 
 Usage: Software writes zero and then one to inject a rising-edge test event into the corresponding raw event bit.
 
@@ -933,7 +933,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "rw",
                 "Bit Field": "[1]",
                 "Reset Value": "0x0",
-                "Description": "Transmit FIFO error event. Indicates that the serial engine requested transmit data when the FIFO policy reported it unavailable.
+                "Description": "Transmit FIFO error event. A transmit word was due in an indirect write or in a target frame and no data was available.
 
 Usage: Software writes zero and then one to inject a rising-edge test event into the corresponding raw event bit.
 
@@ -950,7 +950,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "rw",
                 "Bit Field": "[0]",
                 "Reset Value": "0x0",
-                "Description": "Command completion event. Indicates that the latest indirect serial operation has finished and software may inspect its result.
+                "Description": "Command completion event. An indirect command finished without error; or, in target role, the target chip select rose after a frame with a legal word length. XIP reads do not set it.
 
 Usage: Software writes zero and then one to inject a rising-edge test event into the corresponding raw event bit.
 
@@ -987,7 +987,7 @@ Read-as-zero and write-ignored."
                 "Bit Type": "ro",
                 "Bit Field": "[3]",
                 "Reset Value": "0x0",
-                "Description": "Indirect command/configuration error event. Indicates the IP detected an invalid command configuration or unsupported phase profile. It does not indicate external flash busy, program/erase failure, or vendor-specific status.
+                "Description": "Command or configuration error event. An indirect command was invalid, was started when the IP could not accept it, or was flushed; a role change was refused because the IP was busy; or a target frame used an illegal word length. It does not indicate external flash busy, program/erase failure, or vendor-specific status.
 
 Usage: Read this bit to see whether the matching event is pending and enabled at the QSPI interrupt output.
 
@@ -1004,7 +1004,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "ro",
                 "Bit Field": "[2]",
                 "Reset Value": "0x0",
-                "Description": "Receive FIFO error event. Indicates that received serial data could not be stored or the RX FIFO data access was invalid.
+                "Description": "Receive FIFO error event. A received word was lost because the RX FIFO was full, or a target frame ended in the middle of a word. XIP reads do not set it.
 
 Usage: Read this bit to see whether the matching event is pending and enabled at the QSPI interrupt output.
 
@@ -1021,7 +1021,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "ro",
                 "Bit Field": "[1]",
                 "Reset Value": "0x0",
-                "Description": "Transmit FIFO error event. Indicates that the serial engine requested transmit data when the FIFO policy reported it unavailable.
+                "Description": "Transmit FIFO error event. A transmit word was due in an indirect write or in a target frame and no data was available.
 
 Usage: Read this bit to see whether the matching event is pending and enabled at the QSPI interrupt output.
 
@@ -1038,7 +1038,7 @@ Limits: event meaning is as defined by the IP specification."
                 "Bit Type": "ro",
                 "Bit Field": "[0]",
                 "Reset Value": "0x0",
-                "Description": "Command completion event. Indicates that the latest indirect serial operation has finished and software may inspect its result.
+                "Description": "Command completion event. An indirect command finished without error; or, in target role, the target chip select rose after a frame with a legal word length. XIP reads do not set it.
 
 Usage: Read this bit to see whether the matching event is pending and enabled at the QSPI interrupt output.
 

@@ -26,6 +26,10 @@
 //   TC_TOP_ID          the identification register reads the IP code and version, writes ignored
 //                      (BUG-044)
 //   TC_TOP_BUSY        STS.busy for each source: indirect command, XIP burst, target CS (BUG-044)
+//   TC_TOP_XIP_ABYTES  XIP_CFG.addr_bytes: 0 sends three address bytes, 1 sends four, 2 and 3 are
+//                      rejected with SLVERR and no flash access (BUG-045)
+//   TC_TOP_IRQ_INJ     a 0 to 1 change of an IRQ_INJ bit sets the raw cause once; W1C clears it
+//                      while the bit stays 1 (BUG-046)
 // The run script defines NO_SCAN when the RTL under test has no scan ports.
 module tb_qspi_top_bugs;
   localparam logic [31:0] XIP_BASE = 32'h8000_0000;
@@ -35,7 +39,8 @@ module tb_qspi_top_bugs;
   localparam logic [15:0] A_CTRL = 16'h0000, A_CLKDIV = 16'h0004, A_FRAME = 16'h0008,
                           A_XIP_CFG = 16'h000C, A_XIP_MODE = 16'h0010, A_CMD = 16'h0014,
                           A_ADDR = 16'h0018, A_LEN = 16'h001C, A_STS = 16'h0020,
-                          A_IRQ_RAW = 16'h0024, A_IRQ_EN = 16'h0028, A_CS_CFG = 16'h0034,
+                          A_IRQ_RAW = 16'h0024, A_IRQ_EN = 16'h0028, A_IRQ_INJ = 16'h002C,
+                          A_IRQ_STS = 16'h0030, A_CS_CFG = 16'h0034,
                           A_ID = 16'h0038,
                           A_TXF = 16'h1000, A_RXF = 16'h1004, A_HEAD = 16'h1008;
   localparam int IRQ_DONE = 0, IRQ_TX = 1, IRQ_RX = 2, IRQ_FL = 3;
@@ -55,6 +60,7 @@ module tb_qspi_top_bugs;
   wire [31:0] rdata; wire [1:0] rresp; wire rlast, rvalid, rid; logic rready;
   wire sclk_ctrl; wire [0:0] cs_ctrl_n; wire [3:0] io_o, io_oe;
   wire cs0_n = cs_ctrl_n[0];
+  wire irq;
   logic sclk_tgt, cs_tgt_n; logic [3:0] io_i;
   wire awready, wready, bid, bvalid; wire [1:0] bresp;
 
@@ -84,7 +90,7 @@ module tb_qspi_top_bugs;
     .o_axi_rvalid(rvalid), .i_axi_rready(rready),
     .o_clk_spi_ctrl(sclk_ctrl), .i_clk_spi_tgt(sclk_tgt), .i_spi_cs_tgt_n(cs_tgt_n),
     .i_spi_io_i(io_i), .o_spi_io_o(io_o), .o_spi_io_oe(io_oe), .o_spi_cs_ctrl_n(cs_ctrl_n),
-    .o_int_qspi());
+    .o_int_qspi(irq));
 
   // ---------------------------------------------------------------- flash responder (mode 0, STD)
   // Bit k after CS fall is bit (7 - k%8) of byte (k/8): every data byte equals its byte position
@@ -106,6 +112,13 @@ module tb_qspi_top_bugs;
     flash_opcode = {flash_opcode[6:0], io_o[0]}; flash_opcode_bits++;
   end
   always @(negedge sclk_ctrl) if (!cs0_n) flash_k++;
+  // First 40 bits on IO0 (opcode, then address) and the SCLK cycles of the last command.
+  logic [39:0] wire_bits = 40'd0; integer n_wire = 0;
+  always @(negedge cs0_n) n_wire = 0;
+  always @(posedge sclk_ctrl) if (!cs0_n) begin
+    if (n_wire < 40) wire_bits[39 - n_wire] = io_o[0];
+    n_wire++;
+  end
   always @* begin
     if (flash_drive) io_i = {2'b00, (cs0_n ? 1'b1 : flash_bit(flash_k)), 1'b0};
   end
@@ -221,7 +234,7 @@ module tb_qspi_top_bugs;
   // Configure the XIP profile: STD format, opcode, 3 address bytes, 8 dummy cycles.
   task automatic xip_setup(input logic [7:0] opcode);
     apb_wr(A_XIP_MODE, 32'h0);
-    apb_wr(A_XIP_CFG, (32'd8 << 21) | (32'd1 << 16) | ({24'd0, opcode} << 8) | 32'd1);
+    apb_wr(A_XIP_CFG, (32'd8 << 21) | ({24'd0, opcode} << 8) | 32'd1);
     #300;                                          // profile crossing to the AXI domain
   endtask
 
@@ -325,11 +338,11 @@ module tb_qspi_top_bugs;
         expect_eq(seen_bad, 0, "stalled burst data and response");
       end
       "TC_TOP_XIP_CDC": begin
-        // Two profiles that differ in every opcode, dummy and address-size bit. Run with
+        // Two profiles that differ in every opcode and dummy bit and in the address size. Run with
         // cdc_jitter_cells.sv so each synchronised bit lands after two or three AXI edges.
         logic [31:0] pa, pb; integer n_rd, n_a, n_b, n_bad;
-        pa = (32'd8 << 21) | (32'd1 << 16) | (32'h0B << 8) | 32'd1;
-        pb = (32'd23 << 21) | (32'd2 << 16) | (32'h74 << 8) | 32'd1;
+        pa = (32'd8 << 21) | (32'h0B << 8) | 32'd1;
+        pb = (32'd23 << 21) | (32'd1 << 16) | (32'h74 << 8) | 32'd1;
         apb_wr(A_CTRL, 32'h1); apb_wr(A_XIP_MODE, 32'h0); apb_wr(A_XIP_CFG, pa); #300;
         xip_cdc_mon = 1'b1; xip_cdc_snap.delete();
         fork
@@ -388,7 +401,7 @@ module tb_qspi_top_bugs;
         xip_setup(8'h3B); axi_rd(XIP_BASE + 4, 8'd0, 0, 20000);
         expect_eq(flash_opcode, 8'h3B, "opcode of read 2");
         // A profile change takes effect as one bundle after the APB->AXI crossing.
-        apb_wr(A_XIP_CFG, (32'd8 << 21) | (32'd1 << 16) | (32'h6B << 8) | 32'd1);
+        apb_wr(A_XIP_CFG, (32'd8 << 21) | (32'h6B << 8) | 32'd1);
         #300;
         axi_rd(XIP_BASE + 8, 8'd0, 0, 20000);
         expect_eq(flash_opcode, 8'h6B, "opcode of read 3");
@@ -556,6 +569,57 @@ module tb_qspi_top_bugs;
         apb_rd(A_STS, v); expect_eq(v[0], 1, "busy in target role with CS active");
         cs_tgt_n = 1'b1; repeat (6) @(posedge clk_apb);
         apb_rd(A_STS, v); expect_eq(v[0], 0, "busy after target CS is released");
+      end
+      "TC_TOP_XIP_ABYTES": begin
+        apb_wr(A_CTRL, 32'h1); apb_wr(A_XIP_MODE, 32'h0);
+        for (i = 0; i < 4; i++) begin
+          apb_wr(A_XIP_CFG, (32'd8 << 21) | (i << 16) | (32'h0B << 8) | 32'd1); #300;
+          k = n_cs_fall; irq_clear();
+          axi_rd(XIP_BASE + 32'h00A5_C3F0, 8'd1, 0, 20000);
+          #500; apb_rd(A_IRQ_RAW, v);
+          $display("  [addr_bytes %0d] resp %0d/%0d, CS falls %0d, SCLK %0d, IO0 %h", i, rresps[0],
+                   rresps[1], n_cs_fall - k, n_wire, wire_bits);
+          expect_eq(rresps.size(), 2, "beats returned");
+          expect_eq(v, 0, "IRQ_RAW after the XIP read");
+          if (i < 2) begin
+            expect_eq({rresps[0], rresps[1]}, 4'b0000, "RRESP of a legal address size");
+            expect_eq(n_wire, (i == 0) ? 104 : 112, "SCLK cycles: opcode, address, dummy, 8 bytes");
+            expect_eq(wire_bits[39:32], 8'h0B, "opcode on IO0");
+            if (i == 0) expect_eq(wire_bits[31:8], 24'hA5C3F0, "three address bytes on IO0");
+            else        expect_eq(wire_bits[31:0], 32'h00A5C3F0, "four address bytes on IO0");
+          end else begin
+            expect_eq({rresps[0], rresps[1]}, 4'b1010, "RRESP of a reserved address size");
+            expect_eq(n_cs_fall - k, 0, "flash accesses with a reserved address size");
+          end
+        end
+      end
+      "TC_TOP_IRQ_INJ": begin
+        apb_wr(A_IRQ_EN, 32'hF);
+        for (i = 0; i < 4; i++) begin
+          apb_wr(A_IRQ_INJ, 32'd1 << i);
+          apb_rd(A_IRQ_RAW, v); apb_rd(A_IRQ_STS, v2);
+          $display("  [inject bit %0d] raw=%h sts=%h int=%b", i, v[3:0], v2[3:0], irq);
+          expect_eq(v, 32'd1 << i, "IRQ_RAW after injection");
+          expect_eq(v2, 32'd1 << i, "IRQ_STS after injection");
+          expect_eq(irq, 1, "o_int_qspi after injection");
+          irq_clear();                               // the injection bit is still 1
+          apb_rd(A_IRQ_RAW, v); apb_rd(A_IRQ_STS, v2);
+          expect_eq(v, 0, "IRQ_RAW after W1C with the injection bit still 1");
+          expect_eq(v2, 0, "IRQ_STS after W1C with the injection bit still 1");
+          expect_eq(irq, 0, "o_int_qspi after W1C with the injection bit still 1");
+          apb_wr(A_IRQ_INJ, 32'd1 << i); apb_rd(A_IRQ_RAW, v);
+          expect_eq(v, 0, "IRQ_RAW after writing 1 over 1");
+          apb_wr(A_IRQ_INJ, 32'd0); apb_rd(A_IRQ_RAW, v);
+          expect_eq(v, 0, "IRQ_RAW after the injection bit returns to 0");
+        end
+        // Masked injection reaches only the raw bits; the enable then shows it.
+        apb_wr(A_IRQ_EN, 32'h0); apb_wr(A_IRQ_INJ, 32'hF);
+        apb_rd(A_IRQ_RAW, v); apb_rd(A_IRQ_STS, v2);
+        expect_eq(v, 32'hF, "IRQ_RAW after a masked injection of all bits");
+        expect_eq(v2, 0, "IRQ_STS while masked"); expect_eq(irq, 0, "o_int_qspi while masked");
+        apb_wr(A_IRQ_INJ, 32'd0); apb_wr(A_IRQ_EN, 32'h4); repeat (2) @(posedge clk_apb);
+        apb_rd(A_IRQ_STS, v2);
+        expect_eq(v2, 32'h4, "IRQ_STS after enabling one cause"); expect_eq(irq, 1, "o_int_qspi after enabling");
       end
       default: begin errors++; $display("unknown testcase %s", tc); end
     endcase

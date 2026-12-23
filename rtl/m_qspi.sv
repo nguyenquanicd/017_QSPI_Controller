@@ -215,6 +215,9 @@ module m_qspi #(
   logic w_irq_inj_rx_err;
   logic w_irq_inj_tx_err;
   logic w_irq_inj_done;
+  logic [3:0] w_irq_inj;
+  logic [3:0] w_irq_inj_event;
+  logic [3:0] reg_irq_inj_d;
   logic [7:0] w_cs_cfg_cs_high;
   logic [7:0] w_cs_cfg_cs_hold;
   logic [7:0] w_cs_cfg_cs_setup;
@@ -497,16 +500,27 @@ module m_qspi #(
   // Indirect done comes only from the response mailbox; XIP has no sticky cause (BUG-013, BUG-026).
   assign w_sticky_tx_err_event = w_ctrl_event_apb[0] | w_tgt_tx_err_apb;
   assign w_sticky_done_event = w_tgt_frame_done | w_ind_done_event_apb;
+  // A 0 to 1 change of an injection bit is an event like the hardware ones: it sets the raw cause
+  // once and W1C clears it, also while the injection bit stays 1 (BUG-046).
+  assign w_irq_inj = {w_irq_inj_fl_err, w_irq_inj_rx_err, w_irq_inj_tx_err, w_irq_inj_done};
+  assign w_irq_inj_event = w_irq_inj & ~reg_irq_inj_d;
+  // Previous value of the injection bits for the edge detection.
+  always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_irq_inj
+    if (!w_rst_n_apb)
+      reg_irq_inj_d <= 4'd0;
+    else
+      reg_irq_inj_d <= w_irq_inj;
+  end
   // Set each generated write-one-to-clear interrupt cause from its event pulse.
-  assign w_irq_hw_we_fl_err = w_sticky_fl_err_event;
-  assign w_irq_hw_we_rx_err = w_sticky_rx_err_event;
-  assign w_irq_hw_we_tx_err = w_sticky_tx_err_event;
-  assign w_irq_hw_we_done = w_sticky_done_event;
-  // IRQ injection provides a software-controlled level for interrupt-path testing.
-  assign o_int_qspi = ((w_irq_raw_fl_err | w_irq_inj_fl_err) & w_irq_en_fl_err) |
-                      ((w_irq_raw_rx_err | w_irq_inj_rx_err) & w_irq_en_rx_err) |
-                      ((w_irq_raw_tx_err | w_irq_inj_tx_err) & w_irq_en_tx_err) |
-                      ((w_irq_raw_done | w_irq_inj_done) & w_irq_en_done);
+  assign w_irq_hw_we_fl_err = w_sticky_fl_err_event | w_irq_inj_event[3];
+  assign w_irq_hw_we_rx_err = w_sticky_rx_err_event | w_irq_inj_event[2];
+  assign w_irq_hw_we_tx_err = w_sticky_tx_err_event | w_irq_inj_event[1];
+  assign w_irq_hw_we_done = w_sticky_done_event | w_irq_inj_event[0];
+  // Each raw cause drives the interrupt while it is enabled.
+  assign o_int_qspi = (w_irq_raw_fl_err & w_irq_en_fl_err) |
+                      (w_irq_raw_rx_err & w_irq_en_rx_err) |
+                      (w_irq_raw_tx_err & w_irq_en_tx_err) |
+                      (w_irq_raw_done & w_irq_en_done);
 
   // Elaboration-time checks of every section 8 parameter range (BUG-029).
   generate
@@ -833,10 +847,10 @@ module m_qspi #(
     .o_qspi_irq_inj_rx_err      (w_irq_inj_rx_err),
     .o_qspi_irq_inj_tx_err      (w_irq_inj_tx_err),
     .o_qspi_irq_inj_done        (w_irq_inj_done),
-    .i_qspi_irq_sts_fl_err      ((w_irq_raw_fl_err | w_irq_inj_fl_err) & w_irq_en_fl_err),
-    .i_qspi_irq_sts_rx_err      ((w_irq_raw_rx_err | w_irq_inj_rx_err) & w_irq_en_rx_err),
-    .i_qspi_irq_sts_tx_err      ((w_irq_raw_tx_err | w_irq_inj_tx_err) & w_irq_en_tx_err),
-    .i_qspi_irq_sts_done        ((w_irq_raw_done | w_irq_inj_done) & w_irq_en_done),
+    .i_qspi_irq_sts_fl_err      (w_irq_raw_fl_err & w_irq_en_fl_err),
+    .i_qspi_irq_sts_rx_err      (w_irq_raw_rx_err & w_irq_en_rx_err),
+    .i_qspi_irq_sts_tx_err      (w_irq_raw_tx_err & w_irq_en_tx_err),
+    .i_qspi_irq_sts_done        (w_irq_raw_done & w_irq_en_done),
     .o_qspi_cs_cfg_cs_high      (w_cs_cfg_cs_high),
     .o_qspi_cs_cfg_cs_hold      (w_cs_cfg_cs_hold),
     .o_qspi_cs_cfg_cs_setup     (w_cs_cfg_cs_setup),

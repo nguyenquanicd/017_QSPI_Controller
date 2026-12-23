@@ -21,20 +21,22 @@
 //   TC_TOP_TGT_CLKSEL  CPHA written while the target is enabled does not change the live target
 //                      clock selection (BUG-024)
 //   TC_TOP_HEAD_RACE   head word written just after CS fell is sent in the next frame (BUG-028)
-// Define BAD_PARAM=<n> to elaborate with an illegal parameter (TC_TOP_PARAM, BUG-029).
+//   TC_TOP_SCAN        scan mode puts every target clock on i_clk_scan and every domain and frame
+//                      reset on i_rst_n_scan; functional mode ignores both (BUG-043)
+//   TC_TOP_ID          the identification register reads the IP code and version, writes ignored
+//                      (BUG-044)
+//   TC_TOP_BUSY        STS.busy for each source: indirect command, XIP burst, target CS (BUG-044)
+// The run script defines NO_SCAN when the RTL under test has no scan ports.
 module tb_qspi_top_bugs;
   localparam logic [31:0] XIP_BASE = 32'h8000_0000;
-`ifdef BAD_PARAM
-  localparam logic [31:0] FIFO_DEPTH = 32'd3;
-`else
   localparam logic [31:0] FIFO_DEPTH = 32'd4;
-`endif
 
   // Register map
   localparam logic [15:0] A_CTRL = 16'h0000, A_CLKDIV = 16'h0004, A_FRAME = 16'h0008,
                           A_XIP_CFG = 16'h000C, A_XIP_MODE = 16'h0010, A_CMD = 16'h0014,
                           A_ADDR = 16'h0018, A_LEN = 16'h001C, A_STS = 16'h0020,
                           A_IRQ_RAW = 16'h0024, A_IRQ_EN = 16'h0028, A_CS_CFG = 16'h0034,
+                          A_ID = 16'h0038,
                           A_TXF = 16'h1000, A_RXF = 16'h1004, A_HEAD = 16'h1008;
   localparam int IRQ_DONE = 0, IRQ_TX = 1, IRQ_RX = 2, IRQ_FL = 3;
 
@@ -44,6 +46,8 @@ module tb_qspi_top_bugs;
   always #4 clk_axi = ~clk_axi;
   always #3 if (ser_run) clk_ser = ~clk_ser;
   logic rst_n = 1'b0;
+  // i_rst_n_scan stays 0 in functional mode: it must have no effect there.
+  logic scan_mode = 1'b0, scan_clk = 1'b0, scan_rst_n = 1'b0;
 
   logic psel, penable, pwrite; logic [15:0] paddr; logic [31:0] pwdata; wire pready, pslverr;
   wire [31:0] prdata;
@@ -61,6 +65,9 @@ module tb_qspi_top_bugs;
   ) dut (
     .i_clk_apb(clk_apb), .i_rst_n_apb(rst_n), .i_clk_axi(clk_axi), .i_rst_n_axi(rst_n),
     .i_clk_serial(clk_ser), .i_rst_n_serial(rst_n),
+`ifndef NO_SCAN
+    .i_scan_mode(scan_mode), .i_clk_scan(scan_clk), .i_rst_n_scan(scan_rst_n),
+`endif
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr),
     .i_apb_pwdata(pwdata), .i_apb_pstrb(4'hF), .i_apb_pprot(3'b000),
     .o_apb_pready(pready), .o_apb_prdata(prdata), .o_apb_pslverr(pslverr),
@@ -127,6 +134,22 @@ module tb_qspi_top_bugs;
   integer errors;
   string  tc;
 
+  // ---------------------------------------------------------------- scan observation
+  integer n_smp = 0, n_shf = 0, n_csc = 0;
+  always @(posedge dut.u_tgt_fifo_clk.o_clk_tgt_sample) n_smp++;
+  always @(posedge dut.u_tgt_fifo_clk.o_clk_tgt_shift) n_shf++;
+  always @(posedge dut.u_tgt_fifo_clk.w_clk_cs_active) n_csc++;
+  wire [5:0] all_rst_n = {dut.w_rst_n_apb, dut.w_rst_n_axi, dut.w_rst_n_serial, dut.w_rst_n_target,
+                          dut.u_target_engine.w_rst_n_rx_frame, dut.u_target_engine.w_rst_n_tx_frame};
+  task automatic clk_cnt_clear(); n_smp = 0; n_shf = 0; n_csc = 0; endtask
+  task automatic clk_cnt_check(input integer n, input string what);
+    if (n_smp != n || n_shf != n || n_csc != n) begin
+      errors++; $display("  CHECK FAIL: %s: sample/shift/CS clock edges %0d/%0d/%0d, expected %0d",
+                         what, n_smp, n_shf, n_csc, n);
+    end
+  endtask
+
+  // ---------------------------------------------------------------- bus tasks
   task automatic apb_wr(input logic [15:0] a, input logic [31:0] d);
     @(posedge clk_apb); #1; psel = 1'b1; pwrite = 1'b1; paddr = a; pwdata = d; penable = 1'b0;
     @(posedge clk_apb); #1; penable = 1'b1;
@@ -459,6 +482,80 @@ module tb_qspi_top_bugs;
         tgt_frame(8, miso);
         $display("  [head race] frame 2 MISO=0x%0h", miso[7:0]);
         expect_eq(miso[7:0], 8'h3C, "frame 2 sends the head");
+      end
+      "TC_TOP_SCAN": begin
+`ifdef NO_SCAN
+        errors++; $display("  CHECK FAIL: m_qspi has no scan ports");
+`endif
+        // Functional mode: the scan pins do nothing.
+        clk_cnt_clear();
+        repeat (8) begin #5 scan_clk = 1'b1; #5 scan_clk = 1'b0; end
+        clk_cnt_check(0, "functional mode, scan clock running");
+        expect_eq(all_rst_n, 6'b111100, "resets in functional mode, scan reset low, CS high");
+        // Scan mode with the external SCLK stopped and CS inactive.
+        #1 scan_rst_n = 1'b1; scan_mode = 1'b1; #5;
+        clk_cnt_clear();
+        repeat (8) begin #5 scan_clk = 1'b1; #5 scan_clk = 1'b0; end
+        clk_cnt_check(8, "scan mode, 8 scan clock pulses");
+        expect_eq(all_rst_n, 6'b111111, "resets in scan mode, scan reset high, CS high");
+        // Pad and selector activity must not reach a clock or a reset.
+        clk_cnt_clear();
+        repeat (4) begin #5 sclk_tgt = 1'b1; cs_tgt_n = 1'b0; #5 sclk_tgt = 1'b0; cs_tgt_n = 1'b1; end
+        force dut.reg_tgt_shift_rise_apb = 1'b1; #5;
+        force dut.reg_tgt_shift_rise_apb = 1'b0; #5;
+        release dut.reg_tgt_shift_rise_apb;
+        clk_cnt_check(0, "scan mode, SCLK, CS and edge selector toggling");
+        expect_eq(all_rst_n, 6'b111111, "resets in scan mode after pad activity");
+        scan_rst_n = 1'b0; #5;
+        expect_eq(all_rst_n, 6'b000000, "resets in scan mode, scan reset low");
+        scan_rst_n = 1'b1; #5;
+        expect_eq(all_rst_n, 6'b111111, "resets in scan mode, scan reset released without a clock");
+        // Back to functional mode through reset: a target frame works.
+        rst_n = 1'b0; #20; scan_mode = 1'b0; scan_rst_n = 1'b0; #100; rst_n = 1'b1; #200;
+        apb_wr(A_FRAME, 32'd7); apb_wr(A_CTRL, 32'h3); apb_wr(A_HEAD, 32'h0000_00A5); #200;
+        tgt_frame(8, miso);
+        expect_eq(miso[7:0], 8'hA5, "target frame after leaving scan mode");
+      end
+      "TC_TOP_ID": begin
+        apb_rd(A_ID, v);
+        $display("  [id] 0x%0h", v);
+        expect_eq(v, 32'h5153_0100, "qspi_id");
+        apb_wr(A_CS_CFG, 32'h0012_3450);
+        apb_wr(A_ID, 32'hFFFF_FFFF);
+        apb_rd(A_ID, v); expect_eq(v, 32'h5153_0100, "qspi_id after a write");
+        apb_rd(A_CS_CFG, v); expect_eq(v, 32'h0012_3450, "qspi_cs_cfg after a write to qspi_id");
+      end
+      "TC_TOP_BUSY": begin
+        apb_rd(A_STS, v); expect_eq(v[0], 0, "busy when idle");
+        // Indirect command: busy from the start write until the command ends.
+        apb_wr(A_CTRL, 32'h1); apb_wr(A_LEN, 32'd4);
+        apb_wr(A_CMD, (32'd1 << 31) | (32'd1 << 21) | 32'h03);
+        repeat (2) @(posedge clk_apb);
+        apb_rd(A_STS, v); expect_eq(v[0], 1, "busy during an indirect command");
+        wait_idle(2000, used);
+        if (used < 0) begin errors++; $display("  CHECK FAIL: busy stays set after the command"); end
+        expect_eq(cs0_n, 1, "CS inactive when busy clears");
+        // XIP burst: busy while the burst is open, also when only RREADY holds it.
+        xip_setup(8'h0B);
+        fork
+          axi_rd(XIP_BASE, 8'd1, 6000, 20000);
+          begin
+            #5000; apb_rd(A_STS, v);
+            expect_eq(v[0], 1, "busy while an XIP burst waits for RREADY");
+          end
+        join
+        wait_idle(100, used);
+        if (used < 0) begin errors++; $display("  CHECK FAIL: busy stays set after the burst"); end
+        // Target chip select counts only in target role.
+        cs_tgt_n = 1'b0; repeat (6) @(posedge clk_apb);
+        apb_rd(A_STS, v); expect_eq(v[0], 0, "busy in controller role with target CS active");
+        cs_tgt_n = 1'b1; repeat (6) @(posedge clk_apb);
+        apb_wr(A_CTRL, 32'h0); apb_wr(A_CTRL, 32'h3); repeat (6) @(posedge clk_apb);
+        apb_rd(A_STS, v); expect_eq(v[0], 0, "busy in target role with CS inactive");
+        cs_tgt_n = 1'b0; repeat (6) @(posedge clk_apb);
+        apb_rd(A_STS, v); expect_eq(v[0], 1, "busy in target role with CS active");
+        cs_tgt_n = 1'b1; repeat (6) @(posedge clk_apb);
+        apb_rd(A_STS, v); expect_eq(v[0], 0, "busy after target CS is released");
       end
       default: begin errors++; $display("unknown testcase %s", tc); end
     endcase

@@ -9,7 +9,8 @@
 //   TC_TGT_EVENTS      frame events only while the APB-side target role is enabled (BUG-027);
 //                      an illegal word length reports frame_cfg_err, no frame_done and no
 //                      tx_err (BUG-030).
-// Define OLD_RTL to build against the pre-fix port list (fail-before runs).
+// Define OLD_RTL to build against the pre-fix port list (fail-before runs), NO_SCAN for an engine
+// without the scan ports of BUG-043; the run script detects the latter.
 module tb_qspi_tgt_engine_bugs;
   logic clk_apb = 1'b0;
   always #5 clk_apb = ~clk_apb;
@@ -47,6 +48,9 @@ module tb_qspi_tgt_engine_bugs;
     .i_target_apb(target_apb), .i_word_bits_ok_apb(word_ok), .o_frame_cfg_err(frame_cfg_err),
 `else
     .o_busy(),
+`endif
+`ifndef NO_SCAN
+    .i_scan_mode(1'b0), .i_rst_n_scan(1'b0),
 `endif
     .i_head_valid(head_valid), .i_head_data(head_data), .i_head_token(head_token), .o_head_pop(head_pop),
     .i_tx_data(tx_data), .i_tx_empty(tx_empty), .o_tx_pop(tx_pop),

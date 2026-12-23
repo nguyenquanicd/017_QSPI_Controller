@@ -23,6 +23,10 @@ module m_qspi_target_engine #(
   input  wire         i_clk_tgt_shift,
   input  wire         i_rst_n_tgt,
 
+  // Scan mode select and scan reset
+  input  wire         i_scan_mode,
+  input  wire         i_rst_n_scan,
+
   // Target enable, frame and word configuration
   input  wire         i_target_en,
   input  wire         i_spi_cs_tgt_n,
@@ -99,6 +103,8 @@ module m_qspi_target_engine #(
   logic w_rx_full_event;
   logic w_tx_prefetch_consume;
   logic w_tx_prefetch_retire;
+  logic w_rst_n_frame_func;
+  logic w_rst_n_frame;
   logic w_rst_n_rx_frame;
   logic w_rst_n_tx_frame;
   logic w_tx_first_bit;
@@ -149,8 +155,18 @@ module m_qspi_target_engine #(
   end
 
   // CS deassertion resets per-frame state even if the external SCLK has stopped.
-  assign w_rst_n_rx_frame = i_rst_n_tgt & ~i_spi_cs_tgt_n;
-  assign w_rst_n_tx_frame = i_rst_n_tgt & ~i_spi_cs_tgt_n;
+  // In scan mode the CS pad must not reset flops, so the scan reset takes over (BUG-043).
+  assign w_rst_n_frame_func = i_rst_n_tgt & ~i_spi_cs_tgt_n;
+  VLSIT_CELL_MUX2 u_dont_touch_scan_frame_rst (
+    .I0 (w_rst_n_frame_func),
+    .I1 (i_rst_n_scan),
+    .S  (i_scan_mode),
+    .Z  (w_rst_n_frame)
+  );
+
+  // RX and TX frame state share the frame reset.
+  assign w_rst_n_rx_frame = w_rst_n_frame;
+  assign w_rst_n_tx_frame = w_rst_n_frame;
 
   // Build the receive word including the bit sampled at the current sample-clock edge.
   always_comb begin : p_com_tgt_rx_word

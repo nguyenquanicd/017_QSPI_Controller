@@ -4,7 +4,7 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.8 |
+| Version | 0.9 |
 | Date | 2026-12-23 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
@@ -54,18 +54,21 @@
 | BUG-039 | FIFO read, write and strobe paths too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-040 | AXI read address check too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-041 | Target engine paths too deep for 600 MHz logic depth limit | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-042 | Delivered filelist does not elaborate | High | RTL defect (integration) | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-043 | Target clocks and frame reset not controllable in scan | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-044 | No identification register, busy undefined | Medium | Specification gap | Fix RTL | Fix RTL | Fixed - awaiting commit |
 
 ## 2. Summary
 
 | Item | Count |
 |---|---|
 | Critical | 5 |
-| High | 20 |
-| Medium | 13 |
+| High | 22 |
+| Medium | 14 |
 | Low | 3 |
 | Pending | 0 |
-| Confirmed | 41 |
-| Fixed - awaiting commit | 0 |
+| Confirmed | 44 |
+| Fixed - awaiting commit | 3 |
 | Fixed - awaiting CDC evidence | 0 |
 | Closed | 41 |
 
@@ -79,7 +82,7 @@ BUG-033..BUG-036 come from the CDC review review/cdc_2026-12-23 and were decided
 latch F-03, không bao giờ dùng latch"; the plan was approved with "Duyệt, bắt đầu sửa". BUG-037 is review finding F-024, decided by
 the user in chat on 2026-12-23 ("Fix F-024 first"; plan approved with "Go ahead"). BUG-038..BUG-041 come from the timing target the
 user set in chat on 2026-12-23 ("frequency target is 600 MHz and logic depth must be lower than 16 stages"; the four-phase plan was
-approved with "Fix all bugs").
+approved with "Fix all bugs"). BUG-042..BUG-044 are phase 2 of that plan ("Start phase 2").
 
 ## 3. Bugs
 
@@ -902,6 +905,66 @@ approved with "Fix all bugs").
 | Evidence | TC_TIMING_600: before FAIL, after PASS. Worst delay and depth of the paths of this clock: default 1592 ps / 18 cells (21 over) -> 912 ps / 12 cells; XIP on 1592 ps / 19 cells (20 over) -> 912 ps / 12 cells; largest 1752 ps / 21 cells (70 over) -> 1014 ps / 11 cells. Old/new comparison of 18 000 random frames (seeds 1-6), 0 mismatches on pins, FIFO strobes, received data and events; a deliberately wrong word-end flag is detected. Full bug regression 37/37 PASS; run IDs `BUG-041-TC_TIMING_600-before`, `BUG-041-TC_TIMING_600-after` in the session ledger; lint 56 -> 58: one UNSIGNED warning fixed, three PINCONNECTEMPTY added for shared FIFO outputs that the local storage and level logic replace (`o_full_thr`, `o_empty_thr`, `o_mem_rd_addr`). The timing numbers are a pre-layout estimate without wire load, clock tree or process corners |
 | Resolution | `m_qspi_target_engine.sv`: the frame configuration is decoded in APB flops, the word-end flags and the output bit index are registered one bit ahead. A frame configuration write takes effect one `i_clk_apb` cycle later; spec v0.8; branch `fix/600mhz-findings`; commit c9101c3 |
 | Status | Closed |
+
+### BUG-042 Delivered filelist does not elaborate
+
+| Field | Value |
+|---|---|
+| ID | BUG-042 |
+| Title | Delivered filelist does not elaborate |
+| Review ID | F-002, F-028 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_FILELIST |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_FILELIST` |
+| Symptom | `rtl/filelist.f` alone stops with 10 unknown modules; read without a define, the shared synchronizers bring their simulation model into synthesis |
+| Expected | The filelist elaborates `m_qspi` alone, for simulation and for synthesis |
+| Root-cause analysis | `rtl/filelist.f` named no file of `000_Common`; the tests and `syn/run_syn.sh` collected those files themselves, so nothing showed the gap. The synthesis define `VLSIT_SYNTHESIS` was not documented, and `#` comments are not accepted by every tool |
+| Classification | RTL defect (integration) |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_FILELIST: before FAIL (10 modules missing), after PASS with and without the define. Full bug regression 42/42 PASS including TC_TIMING_600; run IDs `BUG-042-TC_FILELIST-before`, `BUG-042-TC_FILELIST-after` in the session ledger; lint 58 -> 58 warnings, none added; rule check adds no finding |
+| Resolution | `rtl/filelist.f`: all shared cells and library modules, `//` comments, synthesis define stated; `syn/run_syn.sh` reads only this filelist; spec v0.9; branch `fix/600mhz-findings`; commit pending |
+| Status | Fixed - awaiting commit |
+
+### BUG-043 Target clocks and frame reset not controllable in scan
+
+| Field | Value |
+|---|---|
+| ID | BUG-043 |
+| Title | Target clocks and frame reset not controllable in scan |
+| Review ID | F-010 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_SCAN_CONTROL, TC_TOP_SCAN, TC_SDC_PERIODS |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_SCAN_CONTROL` |
+| Symptom | Target flops are clocked by multiplexed external SCLK or by chip select, and are reset by the chip-select pad and by synchronizer flops; no scan control exists |
+| Expected | In scan mode the clock and the reset of every flop come from pins; in functional mode the scan pins have no effect |
+| Root-cause analysis | `m_qspi_tgt_fifo_clock.sv`, `m_qspi_target_engine.sv` and `m_qspi_reset_sync.sv` had no test override; the specification left DFT open |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_SCAN_CONTROL and TC_TOP_SCAN: before FAIL (no scan control), after PASS: 5 759 flops traced to pins (XIP configuration, before optimization). Four copies with one multiplexer disabled each are detected by both tests. With `i_scan_mode = 0` the netlist cell counts equal the previous RTL except the address compare and read input of `qspi_id`; old/new target engine comparison of 4 000 random frames: 0 mismatches. Full bug regression 42/42 PASS including TC_TIMING_600; run IDs `BUG-043-TC_SCAN_CONTROL-before`, `BUG-043-TC_SCAN_CONTROL-after` in the session ledger; lint 58 -> 58 warnings, none added; rule check adds no finding |
+| Resolution | New ports `i_scan_mode`, `i_clk_scan`, `i_rst_n_scan`; library multiplexer cells for three target clocks, four domain resets and the frame reset; `constraints/m_qspi.sdc` sets `i_scan_mode` to 0; `syn/sta.py` ignores the scan pins when it names a clock; spec v0.9; branch `fix/600mhz-findings`; commit pending |
+| Status | Fixed - awaiting commit |
+
+### BUG-044 No identification register, busy undefined
+
+| Field | Value |
+|---|---|
+| ID | BUG-044 |
+| Title | No identification register, busy undefined |
+| Review ID | F-021 (review/vlsit_spec_2026-12-22.md) |
+| Testcase | TC_TOP_ID, TC_TOP_BUSY |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_ID` |
+| Symptom | Software cannot read which IP and version it drives; the specification does not say what sets `qspi_sts.busy` |
+| Expected | A read-only register reports IP code and version; every status bit is defined |
+| Root-cause analysis | The CSR workbook had no such register and described `busy` only as an active serial transaction, while the RTL also covers pending commands, open XIP bursts and target chip select |
+| Classification | Specification gap |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TOP_ID: before FAIL (reads 0), after PASS. TC_TOP_BUSY passes on both: the RTL behavior was right, only its definition was missing. Full bug regression 42/42 PASS including TC_TIMING_600; run IDs `BUG-044-TC_TOP_ID-before`, `BUG-044-TC_TOP_ID-after` in the session ledger; lint 58 -> 58 warnings, none added; rule check adds no finding |
+| Resolution | `qspi_CSR_Specification_RTL.xlsx`: `qspi_id` at `0x0038` (`0x51530100`) and a full `busy` description; CSR regenerated with generator v3.3 (`2d651c0`), other registers unchanged; `m_qspi.sv` drives the constants; spec v0.9; branch `fix/600mhz-findings`; commit pending |
+| Status | Fixed - awaiting commit |
 
 ## 4. Closing rules
 

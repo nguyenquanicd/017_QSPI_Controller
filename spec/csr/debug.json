@@ -3,7 +3,7 @@
     "Module": "JSON debug file",
     "Function": "Used to check the configuration after generation",
     "Author": "Nguyen Quan (user)",
-    "Generator": "PC",
+    "Generator": "HP",
     "Generator version": "3.3",
     "Page": "VLSI Technology",
     "Table - Configuration": [
@@ -686,9 +686,9 @@ Limits: none."
                 "Bit Type": "ro",
                 "Bit Field": "[0]",
                 "Reset Value": "0x0",
-                "Description": "Engine busy. Indicates that the shared serial engine is executing an operation. Software waits for zero before changing role or transfer configuration.
+                "Description": "Engine busy. Software waits for zero before changing role or transfer configuration.
 
-Usage: Asserted during an active serial transaction.
+Usage: Asserted while at least one of these is true: an indirect command is pending or running; the serial engine or its arbiter is active; an XIP read burst is active; the IP is in target role and the target chip select is active.
 
 Values:
 0x0 idle;
@@ -696,7 +696,7 @@ Values:
 
 Unit: none.
 
-Limits: none."
+Limits: sources of the serial, AXI and target domains reach this bit through synchronizers, a few APB clock cycles after the event."
             }
           ]
         },
@@ -1133,6 +1133,66 @@ Values:
 Unit: index.
 
 Limits: Legal index range depends on PARA_NUM_CS."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_id",
+        "Offset": "0x0038",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x51530100",
+        "Descriprtion": "QSPI identification register. Reports the IP code and the RTL version.",
+        "Bits": [
+            {
+                "Bit Name": "ip_id",
+                "Bit Type": "ro",
+                "Bit Field": "[31:16]",
+                "Reset Value": "0x5153",
+                "Description": "IP code. Identifies this IP to software.
+
+Usage: Read at start-up to check that the QSPI controller is present.
+
+Values:
+0x5153 ASCII "QS".
+
+Unit: none.
+
+Limits: constant; writes are ignored."
+            },
+            {
+                "Bit Name": "ver_major",
+                "Bit Type": "ro",
+                "Bit Field": "[15:8]",
+                "Reset Value": "0x1",
+                "Description": "Major version. Changes when software written for an older version may not work.
+
+Usage: Compare with the version the driver supports.
+
+Values:
+0x01 this version.
+
+Unit: none.
+
+Limits: constant; writes are ignored."
+            },
+            {
+                "Bit Name": "ver_minor",
+                "Bit Type": "ro",
+                "Bit Field": "[7:0]",
+                "Reset Value": "0x0",
+                "Description": "Minor version. Changes for a software-compatible update.
+
+Usage: Informational.
+
+Values:
+0x00 this version.
+
+Unit: none.
+
+Limits: constant; writes are ignored."
             }
           ]
         }

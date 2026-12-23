@@ -159,7 +159,9 @@ def root(b,seen=()):
 ck={}
 def clk(b):
     if b not in ck:
-        r=root(b)-{'const'}; ck[b]='/'.join(sorted(r)) or '?'
+        # Functional timing: i_scan_mode is 0, so the scan pins are not a clock source. Without
+        # this the target sample and shift clocks get two names and their paths look like CDC.
+        r={x for x in root(b) if x not in('const','?') and x not in('i_scan_mode','i_clk_scan')}; ck[b]='/'.join(sorted(r)) or '?'
     return ck[b]
 # Arrival is kept per launching clock, so a cross-domain start point never hides a same-clock path.
 arr={}

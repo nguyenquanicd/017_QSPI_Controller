@@ -22,6 +22,11 @@ foreach {qspi_var qspi_def} {QSPI_APB_PERIOD 10.0 QSPI_AXI_PERIOD 5.0 QSPI_SERIA
   }
 }
 
+# ---- Functional mode: the scan controls are inactive (BUG-043) ----
+# The scan muxes then pass the functional clocks and resets. Scan shift and capture need their own
+# mode file from the SoC DFT flow: i_scan_mode = 1, clocks on i_clk_scan and the functional clock pins.
+set_case_analysis 0 [get_ports i_scan_mode]
+
 # ---- Primary clocks ----
 create_clock -name CLK_APB    -period $QSPI_APB_PERIOD    [get_ports i_clk_apb]
 create_clock -name CLK_AXI    -period $QSPI_AXI_PERIOD    [get_ports i_clk_axi]

@@ -1,6 +1,6 @@
 # Bug testcases
 
-Self-checking benches added with the BUG-001..BUG-037 fixes (see `../sim/docs/bug_report.md`).
+Self-checking benches added with the BUG-001..BUG-044 fixes (see `../sim/docs/bug_report.md`).
 The two unit benches exercise one engine each; the top bench drives `m_qspi` through APB, AXI and
 the target pins. Together they are a bug regression, not a full IP verification environment.
 
@@ -35,15 +35,22 @@ the target pins. Together they are a bug regression, not a full IP verification 
 | TC_TOP_TGT_EVENTS | `tb_qspi_top_bugs.sv` | BUG-027, BUG-030 | no target events in controller role; illegal target word length gives `fl_err` |
 | TC_TOP_TGT_CLKSEL | `tb_qspi_top_bugs.sv` | BUG-024 | CPHA written while enabled does not change the live target mode |
 | TC_TOP_HEAD_RACE | `tb_qspi_top_bugs.sv` | BUG-028 | head written in the CS synchroniser window is sent in the next frame |
-| TC_TOP_PARAM | `tb_qspi_top_bugs.sv` | BUG-029 | `PARA_FIFO_DEPTH=3` stops elaboration with `$error` |
+| TC_TOP_PARAM | run script (yosys, slang) | BUG-029 | 15 illegal parameter values stop elaboration with the `$error` of that parameter; both ends of every range elaborate |
 | TC_TOP_CTRL_CDC | `tb_qspi_top_bugs.sv` + `cdc_jitter_cells.sv` | BUG-034 | CTRL alternates 0x1/0x6 with synchroniser jitter: the serial-domain `{cpol, en, role}` only holds programmed values |
 | TC_CDC_SYNC_CELLS | run script (grep) | BUG-033 | no synchroniser written as an RTL flop chain in `rtl/m_qspi*.sv` |
 | TC_NO_LATCH | run script (grep) | BUG-036 | no `VLSIT_CELL_LAT_*` and no `always_latch` in `rtl/m_qspi*.sv` |
 | TC_SDC_PERIODS | `sdc_check.tcl` (tclsh) | BUG-035 | `constraints/m_qspi.sdc` takes the four periods from `QSPI_*_PERIOD`, bounds every domain pair, loads with defaults |
 | TC_AFIFO_CONTRACT | `tb_qspi_afifo_contract.sv` | BUG-037 | `m_qspi_async_fifo` on two unrelated clocks: reset state, underflow, show-ahead read, full/overflow, `o_rd_full`, order of 64 random entries |
-| TC_AFIFO_PIN | run script (git) | BUG-037 | the checked-out 001_AsyncGrayFIFO commit equals the `# DEPENDENCY` pin in `rtl/filelist.f` |
+| TC_AFIFO_PIN | run script (git) | BUG-037 | the checked-out 001_AsyncGrayFIFO commit equals the `DEPENDENCY` pin in `rtl/filelist.f` |
+| TC_FILELIST | run script (Icarus) | BUG-042 | `rtl/filelist.f` alone elaborates `m_qspi`, with and without `VLSIT_SYNTHESIS` |
+| TC_SCAN_CONTROL | run script (yosys, slang) + `scan_check.py` | BUG-043 | scan mode: clock and reset of every flop come from pins; functional mode: no scan pin reaches a clock or reset |
+| TC_TOP_SCAN | `tb_qspi_top_bugs.sv` | BUG-043 | target clocks follow `i_clk_scan`, domain and frame resets follow `i_rst_n_scan`, pads have no effect; a target frame works after scan mode |
+| TC_TOP_ID | `tb_qspi_top_bugs.sv` | BUG-044 | `qspi_id` reads `0x51530100`, writes are ignored |
+| TC_TOP_BUSY | `tb_qspi_top_bugs.sv` | BUG-044 | `qspi_sts.busy` for each source listed in specification section 11.3 |
+| TC_TIMING_600 | `syn/run_syn.sh`, `syn/sta.py` | BUG-038..BUG-041 | no path over 1667 ps or 15 cells in three configurations |
 
-Run from any folder with Icarus Verilog in `PATH`:
+Run from any folder with Icarus Verilog in `PATH`; TC_TOP_PARAM, TC_SCAN_CONTROL and TC_TIMING_600 also need Yosys with the
+slang plugin, and the last two Python 3 (`PYTHON=<path>` when it is not `python`):
 
 ```sh
 sh verification/tests/run_bug_tests.sh                     # all testcases, output in verification/tests/out

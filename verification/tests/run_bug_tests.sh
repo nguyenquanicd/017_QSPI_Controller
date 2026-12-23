@@ -36,8 +36,10 @@ ENG_TCS="TC_INVALID_CMD TC_CMD_ONLY TC_WRITE_MODES TC_TX_UNDERFLOW TC_PHASE_EDGE
 TGT_TCS="TC_TGT_TX_ORDER TC_TGT_FALSE_TXERR TC_TGT_PARTIAL TC_TGT_EVENTS"
 TOP_TCS="TC_TOP_FLUSH TC_TOP_ERR_CLASS TC_TOP_ROLE_VETO TC_TOP_XIP_EVENTS TC_TOP_XIP_STALL \
  TC_TOP_XIP_CFG TC_TOP_XIP_TGTCS TC_TOP_STATUS TC_TOP_TGT_ERR TC_TOP_TGT_EVENTS \
- TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM TC_TOP_XIP_CDC TC_TOP_CTRL_CDC"
-STRUCT_TCS="TC_CDC_SYNC_CELLS TC_NO_LATCH TC_SDC_PERIODS TC_AFIFO_PIN TC_TIMING_600"
+ TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM TC_TOP_XIP_CDC TC_TOP_CTRL_CDC TC_TOP_SCAN \
+ TC_TOP_ID TC_TOP_BUSY"
+STRUCT_TCS="TC_CDC_SYNC_CELLS TC_NO_LATCH TC_SDC_PERIODS TC_AFIFO_PIN TC_FILELIST TC_SCAN_CONTROL \
+ TC_TIMING_600"
 FIFO_TCS="TC_AFIFO_CONTRACT"
 SDC=$HERE/../../constraints/m_qspi.sdc
 [ -z "$TCS" ] && TCS="$ENG_TCS $TGT_TCS $TOP_TCS $FIFO_TCS $STRUCT_TCS"
@@ -47,12 +49,15 @@ AFIFO="$WS/000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv $WS/000_Common/rtl_cell
  $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_mem.sv $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_sync.sv \
  $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_rd.sv $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_wr.sv \
  $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_top.sv"
+# An RTL copy without scan ports (before BUG-043) is built with NO_SCAN.
+grep -q i_scan_mode "$RTL/m_qspi.sv" || DEF="$DEF -DNO_SCAN"
+CSR=$HERE/../../rtl/csr; [ -d "$RTL/csr" ] && CSR=$RTL/csr
 # Top-level file set: shared cells and libraries, the AFIFO, then every m_qspi*.sv and the CSR.
 TOP_FILES="$(ls "$WS"/000_Common/rtl_cells/*.sv "$WS"/000_Common/rtl_lib/*.sv) \
  $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_mem.sv $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_sync.sv \
  $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_rd.sv $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_wr.sv \
  $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_top.sv $(ls "$RTL"/m_qspi*.sv) \
- $HERE/../../rtl/csr/m_vlsit_csr_sync.sv $HERE/../../rtl/csr/m_vlsit_csr_qspi.sv"
+ $CSR/m_vlsit_csr_sync.sv $CSR/m_vlsit_csr_qspi.sv"
 # TC_TOP_XIP_CDC replaces the synchroniser cell with the CDC jitter model (BUG-015).
 JIT_FILES="$(echo $TOP_FILES | tr ' ' '\n' | grep -v '/VLSIT_CELL_SYNC_2FF_RN.sv$' | tr '\n' ' ') $HERE/cdc_jitter_cells.sv"
 STATUS=0
@@ -76,7 +81,7 @@ for TC in $TCS; do
     echo "$R" >> "$LOG"
   elif [ "$TC" = "TC_AFIFO_PIN" ]; then
     # BUG-037: the shared AFIFO in use must be the commit QSPI was verified with.
-    PIN=$(sed -n 's/^# DEPENDENCY 001_AsyncGrayFIFO \([0-9a-f]*\).*/\1/p' "$RTL/filelist.f" | tr -d '\r')
+    PIN=$(sed -n 's/^[#/]* DEPENDENCY 001_AsyncGrayFIFO \([0-9a-f]*\).*/\1/p' "$RTL/filelist.f" | tr -d '\r')
     CUR=$(git -C "$WS/001_AsyncGrayFIFO" rev-parse HEAD 2>/dev/null)
     { echo "pin: ${PIN:-none}"; echo "checked out: ${CUR:-unknown}"; } > "$LOG"
     if [ -z "$PIN" ]; then R="TEST $TC FAIL (no 001_AsyncGrayFIFO pin in rtl/filelist.f)"
@@ -95,19 +100,72 @@ for TC in $TCS; do
     if [ "$(grep -c 'RESULT: PASS' "$LOG")" = 3 ]; then R="TEST $TC PASS"
     else R="TEST $TC FAIL ($(tr '\n' ' ' < "$LOG"))"; fi
     echo "$R" >> "$LOG"
+  elif [ "$TC" = "TC_FILELIST" ]; then
+    # BUG-042: rtl/filelist.f alone elaborates m_qspi, with and without VLSIT_SYNTHESIS.
+    FL=$(tr -d '\r' < "$RTL/filelist.f" | sed '/^ *#/d;/^ *\/\//d;/\.sv/!d' | sed "s|^\.\./\.\./|$WS/|;t;s|^|$RTL/|")
+    : > "$LOG"; R="TEST $TC PASS"
+    for D in "" "-DVLSIT_SYNTHESIS"; do
+      iverilog -g2012 $D -s m_qspi -o "$OUT/$TC.vvp" $FL > "$LOG.one" 2>&1 || R="TEST $TC FAIL (${D:-no define}: \
+$(grep -c 'referenced .* times' "$LOG.one") modules missing)"
+      cat "$LOG.one" >> "$LOG"
+    done
+    echo "$R" >> "$LOG"
+  elif [ "$TC" = "TC_SCAN_CONTROL" ]; then
+    # BUG-043: with i_scan_mode tied to 1 (0), look at the clock and reset of every flop.
+    # yosys is a native Windows program there, so it gets native paths.
+    F=$TOP_FILES; D=$OUT
+    command -v cygpath > /dev/null 2>&1 && { F=$(cygpath -m $TOP_FILES); D=$(cygpath -m "$OUT"); }
+    for M in "scan 1" "func 0"; do
+      set -- $M; J=$D/$TC.$1
+      cat > "$J.ys" <<Y
+plugin -i slang
+read_slang --top m_qspi -G PARA_XIP_SIZE_BYTES=32'h01000000 -D VLSIT_SYNTHESIS $(echo $F)
+hierarchy -check -top m_qspi
+proc
+memory_map
+flatten
+connect -set i_scan_mode 1'b$2
+opt -full
+write_json $J.json
+Y
+      { yosys -Q -q "$J.ys" && "${PYTHON:-python}" "$HERE/scan_check.py" "$J.json" $1; } > "$J.txt" 2>&1 &
+    done
+    wait
+    cat "$OUT/$TC.scan.txt" "$OUT/$TC.func.txt" > "$LOG"
+    if [ "$(grep -c '^SCAN_CHECK .* PASS' "$LOG")" = 2 ]; then R="TEST $TC PASS"
+    else R="TEST $TC FAIL (see $LOG)"; fi
+    echo "$R" >> "$LOG"
   elif [ "$TC" = "TC_SDC_PERIODS" ]; then
     tclsh "$HERE/sdc_check.tcl" "$SDC" > "$LOG" 2>&1
     R=$(grep "^TEST $TC" "$LOG")
   elif [ "$TC" = "TC_TOP_PARAM" ]; then
-    # PARA_FIFO_DEPTH=3 must be rejected during elaboration.
-    if iverilog -g2012 -DBAD_PARAM -s tb_qspi_top_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_top_bugs.sv" \
-         $TOP_FILES > "$LOG" 2>&1; then
-      R="TEST $TC FAIL (illegal PARA_FIFO_DEPTH elaborated)"
-    elif grep -q "PARA_FIFO_DEPTH must be" "$LOG"; then
-      R="TEST $TC PASS"
-    else
-      R="TEST $TC FAIL (unexpected compile error, see $LOG)"
-    fi
+    # Section 8 ranges: a value just outside is rejected by name, both range ends elaborate.
+    # Elaborated with the slang front end of yosys: Icarus builds a 2^31-bit vector for depth 1
+    # before it reports the error. Four at a time; each writes its verdict to its own file.
+    F=$TOP_FILES; command -v cygpath > /dev/null 2>&1 && F=$(cygpath -m $TOP_FILES)
+    F=$(echo $F)
+    rm -f "$OUT/$TC".[0-9]*; I=0
+    for V in "bad AXI_ADDR_W=31" "bad AXI_ADDR_W=65" "bad AXI_DATA_W=16" "bad AXI_DATA_W=48" \
+      "bad AXI_DATA_W=256" "bad AXI_ID_W=0" "bad AXI_ID_W=17" "bad AXI_MAX_BURST=0" "bad AXI_MAX_BURST=17" \
+      "bad NUM_CS=0" "bad NUM_CS=17" "bad FIFO_DEPTH=1" "bad FIFO_DEPTH=3" "bad FIFO_DEPTH=24" \
+      "bad XIP_SIZE_BYTES=32'h80000001 XIP_BASE_ADDR=32'h80000000" \
+      "ok AXI_ADDR_W=32 AXI_DATA_W=32 AXI_ID_W=1 AXI_MAX_BURST=1 NUM_CS=1 FIFO_DEPTH=2" \
+      "ok AXI_ADDR_W=64 AXI_DATA_W=128 AXI_ID_W=16 AXI_MAX_BURST=16 NUM_CS=16 FIFO_DEPTH=64" \
+      "ok XIP_SIZE_BYTES=32'h80000000 XIP_BASE_ADDR=32'h80000000"; do
+      set -- $V; KIND=$1; NAME=${2%%=*}; shift; P=""
+      for X in "$@"; do P="$P -G PARA_$X"; done
+      I=$((I + 1)); O=$OUT/$TC.$I
+      { M=0; yosys -Q -q -m slang -p "read_slang --top m_qspi $P -D VLSIT_SYNTHESIS $F" > "$O.one" 2>&1 || M=1
+        if [ $KIND = bad ]; then
+          [ $M = 1 ] && grep -q "m_qspi: PARA_.*$NAME.*must" "$O.one" && M=ok
+        else [ $M = 0 ] && M=ok; fi
+        if [ $M = ok ]; then echo "$KIND $*: as expected"
+        else echo "$KIND $*: WRONG"; head -5 "$O.one"; fi > "$O.txt"; } &
+      [ $((I % 4)) = 0 ] && wait
+    done
+    wait
+    cat "$OUT/$TC".[0-9]*.txt > "$LOG"; N=$((I - $(grep -c 'as expected$' "$LOG")))
+    if [ $N = 0 ]; then R="TEST $TC PASS"; else R="TEST $TC FAIL ($N parameter sets, see $LOG)"; fi
     echo "$R" >> "$LOG"
   else
     case $BENCH in
@@ -119,9 +177,10 @@ for TC in $TCS; do
              [ $D = 16 ] || vvp -n "$OUT/$TC.vvp" +TC=$TC.D$D >> "$LOG" 2>&1
            done ;;
       tgt) iverilog -g2012 $DEF -s tb_qspi_tgt_engine_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_tgt_engine_bugs.sv" \
-             $AFIFO $WS/000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_SN.sv $(ls "$RTL"/m_qspi_async_fifo.sv "$RTL"/m_qspi_fifo_mem.sv 2>/dev/null) "$RTL/m_qspi_target_engine.sv" > "$LOG" 2>&1 ;;
+             $AFIFO $WS/000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_SN.sv \
+             $WS/000_Common/rtl_cells/VLSIT_CELL_MUX2.sv $(ls "$RTL"/m_qspi_async_fifo.sv "$RTL"/m_qspi_fifo_mem.sv 2>/dev/null) "$RTL/m_qspi_target_engine.sv" > "$LOG" 2>&1 ;;
       top) F="$TOP_FILES"; case "$TC" in TC_TOP_XIP_CDC|TC_TOP_CTRL_CDC) F="$JIT_FILES" ;; esac
-           iverilog -g2012 -s tb_qspi_top_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_top_bugs.sv" \
+           iverilog -g2012 $DEF -s tb_qspi_top_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_top_bugs.sv" \
              $F > "$LOG" 2>&1 ;;
       *)   iverilog -g2012 $DEF -s tb_qspi_ctrl_engine_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_ctrl_engine_bugs.sv" \
              "$RTL/m_qspi_controller_engine.sv" > "$LOG" 2>&1 ;;

@@ -1,8 +1,45 @@
-# Bug testcases
+# Tests
+
+Two suites: the specification tests below and the bug testcases after them.
+
+## Specification tests
+
+`tb_qspi.sv` holds TEST-001..TEST-016 of specification section 15.2. `run_req_tests.sh` runs them:
+
+```sh
+sh verification/tests/run_req_tests.sh                     # all tests, five configurations
+sh verification/tests/run_req_tests.sh -s 100              # the same with other random seeds
+sh verification/tests/run_req_tests.sh -c def -t "1 9"     # some tests in one configuration
+sh verification/tests/run_req_tests.sh -r /path/to/rtl     # an RTL copy
+```
+
+The full set takes about 10 minutes with 10 parallel runs (`-j 10`). `summary.log` in the output folder names
+the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-23/summary.txt`.
+
+| Configuration | Parameters | Clocks APB / AXI / serial (ns) | Matrices |
+|---|---|---|---|
+| def | defaults, 128 KiB XIP window | 10 / 8 / 6 | complete |
+| wide | 40-bit address, 64-bit data, 4 chip selects, FIFO depth 4 | about 1.667 each, drifting | random quarter |
+| max | 64-bit address, 128-bit data, 16-bit ID, 16 chip selects, FIFO depth 64 | 20 / 1.668 / 3 | random quarter |
+| min | burst limit 1, FIFO depth 2 | 1.668 / 20 / 1.664 | random quarter |
+| noxip | no XIP window | 10 / 8 / 6 | random quarter |
+
+The environment is in `../env`: `tb_qspi_env.svh` (clocks, drivers, pin timing monitor, coverage), `nor_flash_model.sv`,
+`qspi_dev_bfm.sv` (serial device for any format and word length) and `qspi_checkers.sv` (SVA-001..SVA-003, APB protocol).
+The library synchroniser models add random latency in every run. They take the last clock period as their window,
+and the external SCLK stops between frames, so the external controller waits 12 % of the idle gap before CS.
+With 4-bit target words the second word must be in the TX FIFO before the first SCLK edge: the FIFO needs the
+three edges before the word boundary. A design that makes no progress for 200 us fails.
+
+Detection check, 2026-12-23: 17 RTL copies with one deliberate fault each (chip-select hold, output enables,
+address bytes, target word commit, partial word, head acknowledge, FIFO full, role lock, arbiter flush and priority, AXI
+responses and RLAST, busy start, alignment) were all reported as FAIL by the test for that function.
+
+## Bug testcases
 
 Self-checking benches added with the BUG-001..BUG-044 fixes (see `../sim/docs/bug_report.md`).
 The two unit benches exercise one engine each; the top bench drives `m_qspi` through APB, AXI and
-the target pins. Together they are a bug regression, not a full IP verification environment.
+the target pins. Together they are the regression of the fixed bugs.
 
 | Testcase | Bench | Bug | Checks |
 |---|---|---|---|

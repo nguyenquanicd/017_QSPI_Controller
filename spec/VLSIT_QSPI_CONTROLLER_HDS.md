@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.11"
+version: "0.12"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.12 | 2026-12-23 | Verification evidence (review F-001): TEST-001..TEST-016, SVA-001..SVA-003 and COV-001/002 are built and run (section 15); second CDC review (15.4). BUG-048: XIP mode bits with a count below 8 follow the workbook. BUG-049: a refused partial-strobe CTRL write sets no `fl_err` (11.4). BUG-050: the workbook states that `qspi_cmd.dummy_cyc` applies to every indirect command. |
 | 0.11 | 2026-12-23 | BUG-045: the RTL follows the workbook code of `qspi_xip_cfg.addr_bytes`, reserved codes reject the burst (section 9). BUG-046: interrupt injection sets the raw cause on a 0 to 1 change (6.5). BUG-047: workbook descriptions of `qspi_len.byte_count` and the interrupt causes updated (11). |
 | 0.10 | 2026-12-23 | Specification fixes from the review (F-004..F-009, F-011..F-020, F-022, F-027, F-029): idle and role-change rule (section 5.5), burst-level XIP rejection (5.3, 6.3, 12), word and byte counting (9), event sources and the interrupt formula with injection (6.5), chip-select timing with units and edges (6.6), in-flight reset (7.3), module and signal tables taken from the RTL (6.4, 14.2, 19), measured XIP latency and bandwidth (13), SDC exception list (17.1.3), security impact (18), corrected references (2.1), waveform WF-007 redrawn, no-latch rule (14.1), DEC-002..DEC-007 closed or deferred with an owner (20). Open RTL/workbook mismatches: BUG-045, BUG-046. |
 | 0.9 | 2026-12-23 | Integration fixes BUG-042..BUG-044 (review F-002, F-010, F-021) and review F-003, F-023, F-025, F-026, F-028: complete `rtl/filelist.f` and the synthesis define `VLSIT_SYNTHESIS` (section 14.3), scan ports `i_scan_mode`, `i_clk_scan`, `i_rst_n_scan` (sections 6.2 and 16), register `qspi_id` and the definition of each `qspi_sts` bit (section 11.3), final parameter ranges (section 8), reason for SLVERR on exclusive reads (section 2.3), area and leakage estimate (section 13). |
@@ -749,9 +750,14 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 
 ### 15.1 Scope and strategy
 
-**Evidence today.** Directed self-checking benches cover the fixed defects (`verification/tests`, 44 testcases, last full run 2026-12-23: 44 PASS) with structural checks for CDC cells, latches, scan control, SDC and timing. TEST-001..TEST-016, SVA-001..SVA-003 and COV-001/002 below are the plan and are not built yet (review finding F-001), so this specification does not claim that they pass.
+**Evidence today.** Two suites run with Icarus Verilog.
 
-**Plan.** Verification shall use protocol-aware block simulation with APB4, AXI4, Standard SPI, Dual-SPI, Quad-SPI and NOR-flash BFMs. Directed tests cover each requirement and configuration; constrained-random traffic stresses channel independence, backpressure, command overlap and error recovery. Assertions check bus stability/handshakes and shared-engine exclusivity. Formal checks are planned for local handshake/state invariants. CDC/RDC, lint, elaboration and synthesis checks are required before integration; emulation and silicon validation depend on the SoC project. Every random test shall log its seed and accept it as an argument; the log shall name the tool version and the commit.
+- Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-016 of section 15.2 with the checkers and coverage of section 15.3 in five configurations. The run of 2026-12-23 passed all 117 runs. The first runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. The checkers found no violation in 13,763 AXI read beats, 284,677 APB transfers and 5,335 serial commands. 875 of 875 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-23/summary.txt`.
+- Bug tests: `verification/tests/run_bug_tests.sh` runs 44 testcases for the fixed defects, with structural checks for CDC cells, latches, scan control, SDC and timing. All 44 pass.
+
+Not done: formal proofs, a run with a commercial simulator, code coverage, gate-level simulation and an RDC review.
+
+**Method.** The bench is written from this specification: APB4 and AXI4 drivers, a generic serial device for every format and word length, a NOR-flash model with 24-bit and 32-bit addresses and QPI, and an external controller for target role. Random stimulus uses a seed argument. The five configurations vary the bus widths, FIFO depth, chip selects, burst limit and XIP window, and the clock ratios, including all three clocks near 600 MHz with drifting phases. Emulation and silicon validation depend on the SoC project. Every random test shall log its seed and accept it as an argument; the log shall name the tool version and the commit.
 
 
 ### 15.2 Requirement-based test plan
@@ -781,11 +787,13 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 
 | Property / coverage ID | Intent | Requirements | Checker / source set | Acceptance criterion |
 |---|---|---|---|---|
-| SVA-001 | AXI VALID and payload remain stable until READY; no response without an accepted request | REQ-IF-002 | AXI protocol checker and local SVA | No assertion failures across directed/random AXI tests |
-| SVA-002 | Controller and target timing engines never drive shared IO pads simultaneously | REQ-ARCH-001, REQ-ARCH-002 | Serial pad-ownership assertions | Mutual-exclusion assertion holds in all configurations |
-| SVA-003 | SPI output lane enables match the selected phase width; unused lanes are not driven | REQ-MODE-003, REQ-MODE-004, REQ-MODE-005 | Serial pin-mux assertions | All legal phase/mode crosses covered; no illegal drive |
-| COV-001 | Cross role, lane format, CPOL/CPHA, word length and bit order | REQ-MODE-001 through REQ-MODE-007 | Functional coverage model | Every legal configured cross covered or excluded with rationale |
-| COV-002 | AXI backpressure, APB errors, FIFO full/empty and overlapping requests | REQ-IF-001 through REQ-IF-003, REQ-ARCH-003 | Functional coverage model | Success/error and stall bins hit for each enabled interface |
+| SVA-001 | AXI VALID and payload remain stable until READY; no response without an accepted request | REQ-IF-002 | `axi_checker` in `verification/env/qspi_checkers.sv` | No assertion failures across directed/random AXI tests |
+| SVA-002 | Controller and target timing engines never drive shared IO pads simultaneously | REQ-ARCH-001, REQ-ARCH-002 | `pad_checker` in `verification/env/qspi_checkers.sv` | Mutual-exclusion assertion holds in all configurations |
+| SVA-003 | SPI output lane enables match the selected phase width; unused lanes are not driven | REQ-MODE-003, REQ-MODE-004, REQ-MODE-005 | `pad_checker` in `verification/env/qspi_checkers.sv` | All legal phase/mode crosses covered; no illegal drive |
+| COV-001 | Cross role, lane format, CPOL/CPHA, word length and bit order | REQ-MODE-001 through REQ-MODE-007 | Counters in `verification/env/tb_qspi_env.svh` | Every legal configured cross covered or excluded with rationale |
+| COV-002 | AXI backpressure, APB errors, FIFO full/empty and overlapping requests | REQ-IF-001 through REQ-IF-003, REQ-ARCH-003 | Counters in `verification/env/tb_qspi_env.svh` | Success/error and stall bins hit for each enabled interface |
+
+The SVA properties are clocked checks in plain SystemVerilog, because Icarus Verilog does not support concurrent assertions.
 
 ### 15.4 Formal, CDC, and RDC
 
@@ -793,6 +801,8 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 |---|---|---|---|
 | Formal | AXI/APB handshakes, response ordering, engine ownership and FIFO pointer safety | Protocol-compliant requesters; implementation assumptions tied to selected bus profile | Property proof with bounded/unbounded methods selected by the SoC verification flow |
 | CDC / RDC | Every APB/AXI/serial/target clock crossing and every reset release path | Clock/reset relationships from sections 7.1 to 7.3; no unmodeled asynchronous crossing | CDC/RDC tool reports reviewed and waived only with documented structural evidence |
+
+Status 2026-12-23: the CDC review `review/cdc_2026-12-23_r2/` lists every crossing found in the netlist and has two findings that wait for the engineer decision. No commercial CDC tool was run. Formal proofs and the RDC review are not done.
 
 ## 16. DFT and testability
 

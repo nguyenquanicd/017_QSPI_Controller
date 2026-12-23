@@ -368,6 +368,15 @@ module tb_qspi #(
   // ---------------------------------------------------------------- TEST-011 arbitration
   reg ov_run = 0; integer g_x = 0, g_i = 0, g_streak = 0, g_max = 0; reg go;
   wire a_x = dut.u_arb.i_xip_valid & dut.u_arb.o_xip_ready, a_i = dut.u_arb.i_indirect_valid & dut.u_arb.o_indirect_ready;
+  // Both requests in the same cycle: the source that was not served last wins (reset: XIP first).
+  reg g_last = 0; real g_tx = 0, g_ti = 0, g_d = 0;
+  always @(posedge dut.u_arb.i_xip_valid) g_tx = $realtime;
+  always @(posedge dut.u_arb.i_indirect_valid) g_ti = $realtime;
+  always @(posedge clk_ser) if (!rst_n) g_last = 0; else begin
+    if (a_x && dut.u_arb.i_indirect_valid) `CHK(g_last, 0, "round robin: XIP wins only after an indirect command");
+    if (a_i && dut.u_arb.i_xip_valid) `CHK(g_last, 1, "round robin: an indirect command wins only after XIP");
+    if (a_x) g_last = 1; if (a_i) g_last = 0;
+  end
   always @(posedge clk_ser) if (rst_n) begin
     if (a_x) begin g_x = g_x + 1; if (dut.u_arb.i_indirect_valid) begin g_streak = g_streak + 1; hit(E_OVXIP); end if (g_streak > g_max) g_max = g_streak; end
     if (a_i) begin g_i = g_i + 1; g_streak = 0; if (dut.u_arb.i_xip_valid) hit(E_OVIND); end
@@ -391,6 +400,15 @@ module tb_qspi #(
       for (n = 0; n < 12; n = n + 1) begin
         fork begin axi_rd(XBASE, 3, 2, 1, 0, 100, 0); axi_rd(XBASE + 64, 0, 2, 1, 0, 100, 0); end begin #(Taxi * 4 + Tser * rnd(1, 200)); cmd(8'h03, 0, 1, 3, 32'h20, 0, 4); end join
         finish_op(R_DONE, "command between bursts"); pop_chk({refm[32'h23], refm[32'h22], refm[32'h21], refm[32'h20]}, "data between bursts");
+      end
+      // Both requests reach the idle arbiter together; the start offset follows the measured difference.
+      g_d = 0;
+      for (n = 0; n < 48; n = n + 1) begin
+        if (n % 2) axi_rd(XBASE, 0, 2, 1, 0, 100, 0); else begin cmd(8'h03, 0, 1, 3, 32'h20, 0, 4); finish_op(R_DONE, "command before the pair"); pop_chk({refm[32'h23], refm[32'h22], refm[32'h21], refm[32'h20]}, "data before the pair"); end
+        wait_idle; #(20.0 * (Tapb + Taxi + Tser));
+        fork begin if (g_d > 0) #(g_d); axi_rd(XBASE + 64, 0, 2, 1, 0, 100, 0); end begin if (g_d < 0) #(-g_d); cmd(8'h03, 0, 1, 3, 32'h20, 0, 4); end join
+        `CHK(rs[0], 0, "XIP read of the pair"); finish_op(R_DONE, "command of the pair"); pop_chk({refm[32'h23], refm[32'h22], refm[32'h21], refm[32'h20]}, "data of the pair");
+        g_d = g_d - (g_tx - g_ti) + rnd(0, 4) - 2.0;
       end
       // en = 0 while a request waits behind a running one: the running one ends normally, the waiting one is flushed (section 5.5).
       for (n = 0; n < 4; n = n + 1) begin

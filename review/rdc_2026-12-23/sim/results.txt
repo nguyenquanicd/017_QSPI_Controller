@@ -1,0 +1,39 @@
+RTL commit 3ff4b97, current RTL
++SC=1 +N=6 +SEED=1 | RESULT SC1 release orders: 6 resets, 1404 checks, 0 errors | failing check lines 0
++SC=1 +N=6 +SEED=2 | RESULT SC1 release orders: 6 resets, 1420 checks, 0 errors | failing check lines 0
++SC=1 +N=6 +SEED=3 | RESULT SC1 release orders: 6 resets, 1369 checks, 0 errors | failing check lines 0
++SC=1 +N=6 +SEED=4 +CLK=1 | RESULT SC1 release orders: 6 resets, 1954 checks, 0 errors | failing check lines 1
++SC=1 +N=6 +SEED=5 +CLK=1 | RESULT SC1 release orders: 6 resets, 1979 checks, 0 errors | failing check lines 1
++SC=1 +N=6 +SEED=6 +CLK=3 | RESULT SC1 release orders: 6 resets, 2147 checks, 0 errors | failing check lines 0
++SC=2 +W=0 | RESULT SC2 APB reset alone: finished, 221 checks, 9 errors | failing check lines 9
++SC=2 +W=1 | RESULT SC2 AXI reset alone: finished, 421 checks, 12 errors | failing check lines 12
++SC=2 +W=2 +SHORT | RESULT SC2 W2 HANG or time limit at 300000000, iteration 1, errors 9 | failing check lines 11
++SC=2 +W=3 | RESULT SC2 no domain (control) reset alone: finished, 221 checks, 0 errors | failing check lines 0
++SC=3 +N=40 | RESULT SC3 late serial reset: 40 frames, no RX word 2, wrong RX words 32, only aligned words 6, IO1 enabled inside the frame 40; next frame: 1456 checks, 0 errors | failing check lines 0
++SC=4 +N=40 | RESULT SC4 reset inside a frame: 40 frames, RX words from the cut frame 0; next frame: 1200 checks, 0 errors | failing check lines 0
++SC=5 +N=30 +TS=20 | RESULT SC5 CTRL write(s) then start, Tapb 10.0 Tser 20.0: 30 starts, done 30, flushed with fl_err 0, other 0 | failing check lines 0
++SC=5 +N=30 +TS=40 | RESULT SC5 CTRL write(s) then start, Tapb 10.0 Tser 40.0: 30 starts, done 5, flushed with fl_err 25, other 0 | failing check lines 0
++SC=5 +N=30 +TS=80 +ONE | RESULT SC5 CTRL write(s) then start, Tapb 10.0 Tser 80.0: 30 starts, done 30, flushed with fl_err 0, other 0 | failing check lines 0
++SC=5 +N=30 +TS=80 | RESULT SC5 CTRL write(s) then start, Tapb 10.0 Tser 80.0: 30 starts, done 0, flushed with fl_err 30, other 0 | failing check lines 0
++SC=6 +N=60 | RESULT SC6 start before the serial release: 60 starts, done 0, flushed with fl_err 60, other 0 | failing check lines 0
++SC=7 +N=30 | RESULT SC7 first XIP read 4 to 30 AXI cycles after the AXI release: 30 reads, OKAY 22, SLVERR 8; second read SLVERR 0 | failing check lines 0
+
+With the candidate change of G-01 and G-02 (private copy)
++SC=1 +N=6 +SEED=1 | RESULT SC1 release orders: 6 resets, 1404 checks, 0 errors | failing check lines 0
++SC=1 +N=6 +SEED=2 | RESULT SC1 release orders: 6 resets, 1420 checks, 0 errors | failing check lines 0
++SC=1 +N=6 +SEED=3 | RESULT SC1 release orders: 6 resets, 1369 checks, 0 errors | failing check lines 0
++SC=1 +N=6 +SEED=4 +CLK=1 | RESULT SC1 release orders: 6 resets, 1954 checks, 0 errors | failing check lines 1
++SC=1 +N=6 +SEED=5 +CLK=1 | RESULT SC1 release orders: 6 resets, 1979 checks, 0 errors | failing check lines 1
++SC=1 +N=6 +SEED=6 +CLK=3 | RESULT SC1 release orders: 6 resets, 2147 checks, 0 errors | failing check lines 0
++SC=2 +W=0 | RESULT SC2 APB reset alone: finished, 221 checks, 9 errors | failing check lines 9
++SC=2 +W=1 | RESULT SC2 AXI reset alone: finished, 421 checks, 12 errors | failing check lines 12
++SC=2 +W=2 +SHORT | RESULT SC2 W2 HANG or time limit at 300000000, iteration 1, errors 9 | failing check lines 11
++SC=2 +W=3 | RESULT SC2 no domain (control) reset alone: finished, 221 checks, 0 errors | failing check lines 0
++SC=3 +N=40 | RESULT SC3 late serial reset: 40 frames, no RX word 40, wrong RX words 0, only aligned words 0, IO1 enabled inside the frame 0; next frame: 1160 checks, 0 errors | failing check lines 0
++SC=4 +N=40 | RESULT SC4 reset inside a frame: 40 frames, RX words from the cut frame 0; next frame: 1200 checks, 0 errors | failing check lines 0
++SC=5 +N=30 +TS=20 | RESULT SC5 CTRL write(s) then start, Tapb 10.0 Tser 20.0: 30 starts, done 30, flushed with fl_err 0, other 0 | failing check lines 0
++SC=5 +N=30 +TS=40 | RESULT SC5 CTRL write(s) then start, Tapb 10.0 Tser 40.0: 30 starts, done 30, flushed with fl_err 0, other 0 | failing check lines 0
++SC=5 +N=30 +TS=80 +ONE | RESULT SC5 CTRL write(s) then start, Tapb 10.0 Tser 80.0: 30 starts, done 30, flushed with fl_err 0, other 0 | failing check lines 0
++SC=5 +N=30 +TS=80 | RESULT SC5 CTRL write(s) then start, Tapb 10.0 Tser 80.0: 30 starts, done 30, flushed with fl_err 0, other 0 | failing check lines 0
++SC=6 +N=60 | RESULT SC6 start before the serial release: 60 starts, done 60, flushed with fl_err 0, other 0 | failing check lines 0
++SC=7 +N=30 | RESULT SC7 first XIP read 4 to 30 AXI cycles after the AXI release: 30 reads, OKAY 22, SLVERR 8; second read SLVERR 0 | failing check lines 0

@@ -79,8 +79,23 @@ foreach src {APB AXI SERIAL TGT} {
 # and read from the first SCLK edge, so that path is bounded like a crossing (BUG-036).
 set_max_delay -datapath_only -from [get_clocks CLK_TGT_CS] \
   -to [get_clocks {CLK_TGT_SAMPLE_R CLK_TGT_SAMPLE_F CLK_TGT_SHIFT_R CLK_TGT_SHIFT_F}] $QSPI_PER(TGT)
-set_false_path -hold -from [get_clocks CLK_TGT_CS] \
+# CS rising clears the frame flops, which the target flops sample at the last SCLK edge. The external
+# controller keeps at least half an SCLK period from that edge to CS rising (spec 6.6), so the CS path
+# may be faster than the SCLK tree by at most that time (RDC review 2026-12-23, F-04). The path runs
+# through the asynchronous clear pins of the frame flops: enable that arc in the STA tool, or add its
+# clear-to-output delay to the margin.
+set_min_delay [expr {-$QSPI_PER(TGT)}] -from [get_clocks CLK_TGT_CS] \
   -to [get_clocks {CLK_TGT_SAMPLE_R CLK_TGT_SAMPLE_F CLK_TGT_SHIFT_R CLK_TGT_SHIFT_F}]
+
+# ---- Reset paths (RDC review 2026-12-23, F-05) ----
+# The raw reset pins drive only the asynchronous pins of the reset synchronisers. Recovery and removal
+# of the synchronised resets inside APB, AXI and SERIAL stay timed.
+set_false_path -from [get_ports {i_rst_n_apb i_rst_n_axi i_rst_n_serial}]
+# The target reset is released on i_clk_apb with no relation to SCLK. The target enable is 0 at that
+# time (BUG-051), so every SCLK-clocked target flop holds its value and needs no recovery check. The
+# two flops clocked by CS falling settle before the first SCLK edge (CDC-005). The enable flops,
+# which use the same reset on i_clk_apb, stay timed.
+set_false_path -through [get_pins u_rst_sync/u_dont_touch_scan_rst_target/Z] -to $QSPI_DOM(TGT)
 
 # ---- Target CS as data: it goes only to library synchroniser cells (BUG-033) ----
 set_false_path -from [get_ports i_spi_cs_tgt_n] \

@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.13"
+version: "0.14"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.14 | 2026-12-24 | Reset-domain review (15.4). BUG-051: the target ignores a frame that is running when its reset is released. BUG-052: a command waits for the newest CTRL value. New integration rules: last SCLK edge to CS rising (6.6), common reset overlap and software start after reset (7.3), XIP settling time (11.2). SDC: CS-rise margin and reset exceptions (17.1.3). |
 | 0.13 | 2026-12-23 | Target TX FIFO deadline added to section 6.6; CDC findings F-01 and F-02 waived (15.4). No RTL change. |
 | 0.12 | 2026-12-23 | Verification evidence (review F-001): TEST-001..TEST-016, SVA-001..SVA-003 and COV-001/002 are built and run (section 15); second CDC review (15.4). BUG-048: XIP mode bits with a count below 8 follow the workbook. BUG-049: a refused partial-strobe CTRL write sets no `fl_err` (11.4). BUG-050: the workbook states that `qspi_cmd.dummy_cyc` applies to every indirect command. |
 | 0.11 | 2026-12-23 | BUG-045: the RTL follows the workbook code of `qspi_xip_cfg.addr_bytes`, reserved codes reject the burst (section 9). BUG-046: interrupt injection sets the raw cause on a 0 to 1 change (6.5). BUG-047: workbook descriptions of `qspi_len.byte_count` and the interrupt causes updated (11). |
@@ -422,8 +423,11 @@ Target times count `i_clk_apb` cycles, because CS passes APB synchronizers. The 
 |---|---|---|
 | CS falling to the first SCLK edge | 3 cycles plus the flop resolution time (CDC-005) | The TX head may be read before it has settled |
 | CS high between frames | 2 cycles | APB may miss the frame end: `done` and a partial-word `rx_err` are lost. RX words are still stored |
+| Last SCLK edge to CS rising | Half an SCLK period | CS rising clears the frame flops while the last word is being stored: the word can be lost or the RX FIFO pointer can become metastable |
 
 In simulation, 400 of 400 frame ends were seen with 1 cycle of CS high and 260 of 400 with 0.6 to 0.7 cycle; the second cycle covers setup and jitter. The target drives IO1 from CS falling until CS rising and never drives IO0, IO2 or IO3.
+
+When the external controller is this IP in controller role with CPHA = 0, the last interval is `cs_hold + 1` serial cycles, so it needs `cs_hold` of at least `divisor`. With CPHA = 1 every `cs_hold` value is long enough.
 
 **Target TX FIFO deadline.** The target reads its TX FIFO with the external SCLK, so a new word needs SCLK edges to become visible. If the FIFO is empty, software shall complete the TX FIFO write at least four SCLK periods plus two `i_clk_apb` cycles before the first bit of that word. The second word of a frame with 4-bit words shall therefore be in the FIFO before the first SCLK edge. The simplest safe rule is to write all words of a frame before CS falls, up to the FIFO depth. A late word is not lost: the target sends ones in its place, sets `tx_err`, and sends the word later, so the data that follows is shifted by one word.
 
@@ -449,10 +453,10 @@ In simulation (all four modes; 4, 5, 8 and 16 bits) three shift edges between th
 | CDC-001 | APB to controller engine | Commands, configuration snapshots and completion/status | Request/acknowledge mailboxes (`m_qspi_mailbox`) for command, response and `{cpol, en, role}` bundles | Reuse `m_vlsit_rst_sync` in each clock domain | CDC/RDC analysis and asynchronous-clock simulations |
 | CDC-002 | Target sample/shift clocks to APB | Target RX/TX FIFO payloads, frame events and TX-head acknowledge | `m_qspi_async_fifo` for target RX/TX tails; RX writes on `i_clk_tgt_sample`; TX reads on `i_clk_tgt_shift`; synchronize TX-head acknowledge to APB | Target reset asserts asynchronously and releases synchronized to APB before CS assertion; keep each FIFO operation disabled while its selector changes; target TX-head payload remains stable until acknowledged | CDC/RDC analysis, generated-clock STA constraints, bundled-data stability check and target frequency-ratio checks |
 | CDC-003 | AXI XIP to serial engine | XIP request/address, response/data and ownership | One request mailbox and one dual-clock response FIFO (`m_qspi_cdc`); one outstanding burst | Reuse `m_vlsit_rst_sync` in AXI and serial domains | CDC/RDC analysis and AXI ordering/backpressure assertions |
-| CDC-004 | APB control/FIFO to serial engine | Configuration snapshots, indirect commands, completion/status and TX/RX FIFO data | Request/acknowledge mailbox plus `m_qspi_async_fifo` dual-clock FIFOs; source dependencies listed in `rtl/filelist.f` | Reuse `m_vlsit_rst_sync` in APB and serial domains | CDC/RDC analysis, FIFO pointer checks and command ordering tests |
+| CDC-004 | APB control/FIFO to serial engine | Configuration snapshots, indirect commands, completion/status and TX/RX FIFO data | Request/acknowledge mailbox plus `m_qspi_async_fifo` dual-clock FIFOs; source dependencies listed in `rtl/filelist.f` | Reuse `m_vlsit_rst_sync` in APB and serial domains | CDC/RDC analysis, FIFO pointer checks and command ordering tests (TC_TOP_CMD_ORDER) |
 | CDC-005 | APB and target CS to target sample/shift clocks | Target enable, CPHA, bit order, word length, edge selector; TX-head valid/token | Quasi-static APB flops: the edge selector and CPHA change only while the target is disabled, enable and framing only while the synchronised target CS is inactive. The TX-head valid/token are held by two flops clocked by the CS-active edge; any mixture of the two reads as no head (BUG-036) | Target reset | `constraints/m_qspi.sdc` bounds CS-to-SCLK paths to half an SCLK period; integration keeps CS-active to the first SCLK edge long enough for the CS flops to resolve and the APB framing to settle (three `i_clk_apb` periods plus the flop resolution time) |
 
-Every synchroniser in the IP is a library cell: `VLSIT_CELL_SYNC_2FF_RN`, or `VLSIT_CELL_SYNC_2FF_SN` for the target CS that resets inactive. This covers the mailbox request and acknowledge toggles, the TX-head acknowledge, and the target CS and partial-word flag into APB (BUG-033). A multi-bit value never crosses as independent bits: CTRL `{cpol, en, role}` goes to the serial engine as one mailbox bundle, re-sent whenever it changes, like the XIP profile (BUG-034, BUG-015). The IP contains no latch (BUG-036).
+Every synchroniser in the IP is a library cell: `VLSIT_CELL_SYNC_2FF_RN`, or `VLSIT_CELL_SYNC_2FF_SN` for the target CS that resets inactive. This covers the mailbox request and acknowledge toggles, the TX-head acknowledge, and the target CS and partial-word flag into APB (BUG-033). A multi-bit value never crosses as independent bits: CTRL `{cpol, en, role}` goes to the serial engine as one mailbox bundle, re-sent whenever it changes, like the XIP profile (BUG-034, BUG-015). An indirect command stays in APB until the serial domain has acknowledged the newest CTRL value, so it never overtakes the CTRL write before it (BUG-052). The IP contains no latch (BUG-036).
 
 ### 7.3 Reset domains and sequencing
 
@@ -460,10 +464,16 @@ Every synchroniser in the IP is a library cell: `VLSIT_CELL_SYNC_2FF_RN`, or `VL
 |---|---|---|---|---|---|---|
 | RST-APB | `i_rst_n_apb` | Active-low | Asynchronous assertion; synchronous release to APB domain | APB decoder, generated CSR and APB-side FIFO logic | Synchronized to `i_clk_apb` | APB response inactive; CSR resets per workbook |
 | RST-AXI | `i_rst_n_axi` | Active-low | Asynchronous assertion; synchronous release to AXI domain | AXI adapter and AXI-side request/response queues | Synchronized to `i_clk_axi` | AXI VALID outputs inactive; an open burst or write is dropped without a response (in-flight rule below) |
-| RST-ALL | all reset inputs | Integration rule (BUG-016) | — | Whole IP | The SoC asserts `i_rst_n_apb`, `i_rst_n_axi` and `i_rst_n_serial` together; releases may differ. Resetting one domain alone while the others run is not supported, because mailboxes and FIFOs that cross domains would keep half of a transfer | — |
+| RST-ALL | all reset inputs | Integration rule (BUG-016) | — | Whole IP | The SoC asserts `i_rst_n_apb`, `i_rst_n_axi` and `i_rst_n_serial` together: all three are LOW at the same time for at least the minimum reset pulse width of the cell library. Releases may differ, in any order. Resetting one domain alone while the others run is not supported, because mailboxes and FIFOs that cross domains would keep half of a transfer | — |
 | RST-SERIAL/TARGET | `i_rst_n_serial` and `i_rst_n_apb` | Active-low | Asynchronous assertion; controller release synchronized to `i_clk_serial`; target release synchronized to `i_clk_apb` and shared by target sample/shift and FIFO domains | Controller engine and controller-side queues; target engine and target-side queues | Target reset is released by `m_vlsit_rst_sync` clocked from APB; it does not wait for external SCLK edges | Controller idle; CS inactive; IO output enables disabled; target outputs released; FIFO contents invalid |
 
 **In-flight rule.** Reset drops all work in progress: queued and running commands, open AXI bursts and writes, target frames, FIFO contents and sticky causes. The IP gives no response or event for dropped work after reset, so the SoC resets the APB and AXI requesters together with the IP (RST-ALL). CS goes inactive and all output enables go to 0 immediately, without the programmed CS hold time. The external flash is not reset: a program or erase operation it has already started continues, and firmware checks or resets the flash before the first command.
+
+**Start after reset.** Software may write CTRL and start an indirect command, or enable the target, before all resets are released:
+
+- An indirect command waits in APB until the serial domain is released and holds the newest CTRL value (BUG-052).
+- The target stays disabled until its reset is released and the synchronized CS is inactive. A frame that is already running is ignored: IO1 stays released and no word is stored (BUG-051).
+- XIP reads shall start only after all resets are released and the settings have settled (section 11.2). An AXI manager that boots from the XIP window shall be held until then.
 
 ### 7.4 Power intent (if applicable)
 
@@ -611,6 +621,8 @@ Workbook requirements:
 
 Software uses the names from the CSR workbook. Startup loads the chosen flash profile before enabling XIP; indirect program/erase uses the FIFO windows and command controls; role changes follow section 5.5. Firmware enters/exits QPI through indirect commands before selecting 4-4-4 framing. Detailed command sequences depend on the selected flash part.
 
+**XIP settling time.** CTRL and the XIP profile reach the AXI and serial domains through mailboxes, and an AXI read does not wait for them. After the last reset release and after each write to `qspi_ctrl`, `qspi_clkdiv`, `qspi_cs_cfg` or the XIP registers, software shall wait 12 `i_clk_apb` cycles plus 12 cycles of the slower of `i_clk_axi` and `i_clk_serial` before the next XIP read. An earlier read uses the previous profile, or returns SLVERR without a flash access when XIP is not yet enabled in both domains; such a read may be repeated. In simulation 8 cycles of each clock were always enough with a serial period of 0.6 to 8 times the APB period; the rest is margin for the synchronizers. Indirect commands need no wait (BUG-052).
+
 ### 11.3 CSR connection to the design
 
 
@@ -757,10 +769,10 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 
 **Evidence today.** Two suites run with Icarus Verilog.
 
-- Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-016 of section 15.2 with the checkers and coverage of section 15.3 in five configurations. The run of 2026-12-23 passed all 117 runs. The first runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. The checkers found no violation in 13,763 AXI read beats, 284,677 APB transfers and 5,335 serial commands. 875 of 875 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-23/summary.txt`.
-- Bug tests: `verification/tests/run_bug_tests.sh` runs 44 testcases for the fixed defects, with structural checks for CDC cells, latches, scan control, SDC and timing. All 44 pass.
+- Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-016 of section 15.2 with the checkers and coverage of section 15.3 in five configurations. The runs of 2026-12-23 and 2026-12-24 (after BUG-051 and BUG-052) passed all 117 runs. The first runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. The checkers found no violation in 13,763 AXI read beats, 284,677 APB transfers and 5,335 serial commands. 875 of 875 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-24/summary.txt`.
+- Bug tests: `verification/tests/run_bug_tests.sh` runs 46 testcases for the fixed defects, with structural checks for CDC cells, latches, scan control, SDC and timing. All 46 pass.
 
-Not done: formal proofs, a run with a commercial simulator, code coverage, gate-level simulation and an RDC review.
+Not done: formal proofs, a run with a commercial simulator, code coverage and gate-level simulation.
 
 **Method.** The bench is written from this specification: APB4 and AXI4 drivers, a generic serial device for every format and word length, a NOR-flash model with 24-bit and 32-bit addresses and QPI, and an external controller for target role. Random stimulus uses a seed argument. The five configurations vary the bus widths, FIFO depth, chip selects, burst limit and XIP window, and the clock ratios, including all three clocks near 600 MHz with drifting phases. Emulation and silicon validation depend on the SoC project. Every random test shall log its seed and accept it as an argument; the log shall name the tool version and the commit.
 
@@ -807,7 +819,9 @@ The SVA properties are clocked checks in plain SystemVerilog, because Icarus Ver
 | Formal | AXI/APB handshakes, response ordering, engine ownership and FIFO pointer safety | Protocol-compliant requesters; implementation assumptions tied to selected bus profile | Property proof with bounded/unbounded methods selected by the SoC verification flow |
 | CDC / RDC | Every APB/AXI/serial/target clock crossing and every reset release path | Clock/reset relationships from sections 7.1 to 7.3; no unmodeled asynchronous crossing | CDC/RDC tool reports reviewed and waived only with documented structural evidence |
 
-Status 2026-12-23: the CDC review `review/cdc_2026-12-23_r2/` lists every crossing found in the netlist and has two findings, both waived by the engineer: F-01 (status bits synchronised twice) and F-02, on the condition that the external controller keeps the CS-to-SCLK time of section 6.6. No commercial CDC tool was run. Formal proofs and the RDC review are not done.
+Status 2026-12-23: the CDC review `review/cdc_2026-12-23_r2/` lists every crossing found in the netlist and has two findings, both waived by the engineer: F-01 (status bits synchronised twice) and F-02, on the condition that the external controller keeps the CS-to-SCLK time of section 6.6. No commercial CDC tool was run. Formal proofs are not done.
+
+Status 2026-12-24: the RDC review `review/rdc_2026-12-23/` lists 23 reset-domain crossings and has seven findings, all decided by the engineer. F-01 and F-02 are fixed in the RTL (BUG-051, BUG-052), F-04 and F-05 in the SDC. F-03 and F-06 are waived on the conditions of section 7.3. F-07 (FIFO storage without reset) needs no action. No commercial RDC tool was run, and recovery and removal need layout STA.
 
 ## 16. DFT and testability
 
@@ -874,9 +888,11 @@ All exceptions are in `constraints/m_qspi.sdc`. The clock sets are APB, AXI, SER
 | EXC-001 | `set_max_delay -datapath_only` | Each clock set → each other set (12 pairs) | One destination period; half an SCLK period into TARGET | The crossings use synchronizers, mailboxes and gray pointers (section 7.2). The bound limits the skew of bundled data and gray bits, which a plain asynchronous clock group would not |
 | EXC-002 | `set_false_path -hold` | The same 12 pairs | No hold check | The clocks have no phase relation |
 | EXC-003 | `set_max_delay -datapath_only` | CLK_TGT_CS → sample and shift clocks | Half an SCLK period | The TX-head flops change at CS fall and are read from the first SCLK edge (CDC-005) |
-| EXC-004 | `set_false_path -hold` | The same paths as EXC-003 | No hold check | CS and SCLK have no fixed phase |
+| EXC-004 | `set_min_delay` | The same paths as EXC-003 | Minus half an SCLK period | At CS rising the frame flops are cleared while the target clocks sample them. The external controller keeps half an SCLK period (section 6.6), so the CS path may be faster than the SCLK tree by at most that time. The path uses the asynchronous clear arc, which the STA tool has to enable |
 | EXC-005 | `set_false_path` | `i_spi_cs_tgt_n` → D pin of its synchronizer cells | Not timed | Asynchronous input of a two-flop synchronizer (BUG-033) |
 | EXC-006 | `set_clock_groups -logically_exclusive` | Rising versus falling version of CLK-TGT-SAMPLE, and of CLK-TGT-SHIFT | — | Only one multiplexer input is selected, and the selection is static while the target is enabled |
+| EXC-007 | `set_false_path` | `i_rst_n_apb`, `i_rst_n_axi`, `i_rst_n_serial` → all | Not timed | The raw pins drive only the asynchronous pins of the reset synchronizers |
+| EXC-008 | `set_false_path -through` | Target reset → TARGET clocks | Not timed | The release is on `i_clk_apb` while the target enable is 0, so no SCLK-clocked flop changes (BUG-051); the two CS-clocked flops settle before the first SCLK edge (CDC-005) |
 
 `set_case_analysis 0` on `i_scan_mode` selects functional mode; it is a mode setting, not an exception. There is no multicycle path. An integrator who adds an exception shall record its rationale and review it against the CDC/RDC analysis.
 

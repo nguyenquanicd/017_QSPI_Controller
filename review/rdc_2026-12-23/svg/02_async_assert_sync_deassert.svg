@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1095" height="607" viewBox="15 -1 1095 607" font-family="Arial, Helvetica, sans-serif" font-size="18">
+<rect x="15" y="-1" width="1095" height="607" fill="#FFFFFF"/>
+<rect x="180" y="165" width="330" height="90" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+<text x="345" y="217" text-anchor="middle">reset synchroniser module</text>
+<rect x="630" y="300" width="180" height="90" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+<text x="720" y="352" text-anchor="middle">domain A flops</text>
+<rect x="900" y="300" width="180" height="90" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+<text x="990" y="352" text-anchor="middle">domain B flops</text>
+<text x="49" y="50" text-anchor="start">Reset mechanism: async_assert_sync_deassert</text>
+<text x="49" y="83" text-anchor="start">crossings: R-17, R-18, R-19</text>
+<text x="229" y="149" text-anchor="start">reset in</text>
+<text x="529" y="254" text-anchor="start">o_rst_sync to both domains</text>
+<text x="49" y="479" text-anchor="start">one synchronised reset feeds both domains, so both leave reset on the same edge</text>
+<text x="49" y="569" text-anchor="start">evidence: m_qspi_reset_sync.sv:39, m_qspi_reset_sync.sv:60</text>
+<path d="M 120 210 L 180 210" fill="none" stroke="#000000" stroke-width="2.0"/>
+<polygon points="180,210 168,216 168,204" fill="#000000" stroke="#000000" stroke-width="1"/>
+<path d="M 510 210 L 630 210" fill="none" stroke="#000000" stroke-width="2.0"/>
+<polygon points="630,210 618,216 618,204" fill="#000000" stroke="#000000" stroke-width="1"/>
+<path d="M 720 210 L 720 300" fill="none" stroke="#000000" stroke-width="2.0"/>
+<polygon points="720,300 714,288 726,288" fill="#000000" stroke="#000000" stroke-width="1"/>
+<path d="M 990 210 L 990 300" fill="none" stroke="#000000" stroke-width="2.0"/>
+<polygon points="990,300 984,288 996,288" fill="#000000" stroke="#000000" stroke-width="1"/>
+</svg>

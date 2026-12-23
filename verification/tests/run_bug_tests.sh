@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the BUG-001..BUG-041 testcases with Icarus Verilog (iverilog/vvp in PATH).
+# Run the BUG-001..BUG-052 testcases with Icarus Verilog (iverilog/vvp in PATH).
 # usage: sh run_bug_tests.sh [TC ...] [-o <output dir>] [-r <rtl dir> -old]
 #   default: all testcases on ../../rtl, output ./out
 #   -r <dir>  take the m_qspi*.sv files from <dir> (for example an unmodified copy)
@@ -10,6 +10,7 @@
 # Top bench: TC_TOP_FLUSH TC_TOP_ERR_CLASS TC_TOP_ROLE_VETO TC_TOP_XIP_EVENTS TC_TOP_XIP_STALL
 #   TC_TOP_XIP_CFG TC_TOP_XIP_TGTCS TC_TOP_STATUS TC_TOP_TGT_ERR TC_TOP_TGT_EVENTS
 #   TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM (expects an elaboration error)
+#   TC_TOP_TGT_LATE_RST TC_TOP_CMD_ORDER
 #   TC_TOP_XIP_CDC TC_TOP_CTRL_CDC (built with cdc_jitter_cells.sv in place of VLSIT_CELL_SYNC_2FF_RN)
 # Structural checks: TC_CDC_SYNC_CELLS (no plain-flop synchroniser), TC_NO_LATCH (no latch),
 #   TC_TIMING_600 (syn/run_syn.sh: 600 MHz and 15 cells per path, needs yosys and Python),
@@ -37,7 +38,7 @@ TGT_TCS="TC_TGT_TX_ORDER TC_TGT_FALSE_TXERR TC_TGT_PARTIAL TC_TGT_EVENTS"
 TOP_TCS="TC_TOP_FLUSH TC_TOP_ERR_CLASS TC_TOP_ROLE_VETO TC_TOP_XIP_EVENTS TC_TOP_XIP_STALL \
  TC_TOP_XIP_CFG TC_TOP_XIP_TGTCS TC_TOP_STATUS TC_TOP_TGT_ERR TC_TOP_TGT_EVENTS \
  TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM TC_TOP_XIP_CDC TC_TOP_CTRL_CDC TC_TOP_SCAN \
- TC_TOP_ID TC_TOP_BUSY TC_TOP_XIP_ABYTES TC_TOP_IRQ_INJ"
+ TC_TOP_ID TC_TOP_BUSY TC_TOP_XIP_ABYTES TC_TOP_IRQ_INJ TC_TOP_TGT_LATE_RST TC_TOP_CMD_ORDER"
 STRUCT_TCS="TC_CDC_SYNC_CELLS TC_NO_LATCH TC_SDC_PERIODS TC_AFIFO_PIN TC_FILELIST TC_SCAN_CONTROL \
  TC_TIMING_600"
 FIFO_TCS="TC_AFIFO_CONTRACT"

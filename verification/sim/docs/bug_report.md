@@ -4,8 +4,8 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.12 |
-| Date | 2026-12-23 |
+| Version | 0.14 |
+| Date | 2026-12-24 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
 
@@ -63,6 +63,8 @@
 | BUG-048 | XIP mode bits are taken from the wrong end of mode_value | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-049 | Refused partial-strobe CTRL write still sets fl_err | Low | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-050 | Workbook limits dummy cycles to reads, the RTL applies them to all commands | Low | Specification defect | Update specification | Update specification | Closed |
+| BUG-051 | Target can start inside an external frame when the serial reset is released late | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-052 | A command can overtake the CTRL value it depends on and is flushed | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
 
 ## 2. Summary
 
@@ -70,11 +72,11 @@
 |---|---|
 | Critical | 5 |
 | High | 23 |
-| Medium | 16 |
+| Medium | 18 |
 | Low | 6 |
 | Pending | 0 |
-| Confirmed | 50 |
-| Fixed - awaiting commit | 0 |
+| Confirmed | 52 |
+| Fixed - awaiting commit | 2 |
 | Fixed - awaiting CDC evidence | 0 |
 | Closed | 50 |
 
@@ -94,6 +96,8 @@ BUG-045..BUG-047 were found in phase 3; the user decided in chat on 2026-12-23 t
 BUG-048..BUG-050 were found in phase 4 by TEST-001..TEST-016.
 The user decided BUG-048 and BUG-049 in chat on 2026-12-23 ("fix BUG-048 and BUG-049"). and BUG-050 the same day
 ("fix BUG-050, update the workbook text").
+BUG-051 and BUG-052 come from the RDC review review/rdc_2026-12-23 (F-01, F-02).
+The user approved both fixes in chat on 2026-12-24 ("Approve all seven").
 
 ## 3. Bugs
 
@@ -1096,6 +1100,46 @@ The user decided BUG-048 and BUG-049 in chat on 2026-12-23 ("fix BUG-048 and BUG
 | Evidence | TC_WRITE_MODES PASS with dummy cycles in a 1-1-4 write. Regenerated with generator v3.3 (`2d651c0`): both CSR `.sv` files are identical |
 | Resolution | `spec/qspi_CSR_Specification_RTL.xlsx`: description, usage and unit of `qspi_cmd.dummy_cyc`; `spec/csr/debug.json` and the recorded workbook hash updated; branch `fix/600mhz-findings`; commit 92b68ae |
 | Status | Closed |
+
+### BUG-051 Target can start inside an external frame when the serial reset is released late
+
+| Field | Value |
+|---|---|
+| ID | BUG-051 |
+| Title | Target can start inside an external frame when the serial reset is released late |
+| Review ID | review/rdc_2026-12-23 F-01 |
+| Testcase | TC_TOP_TGT_LATE_RST |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_TGT_LATE_RST` |
+| Symptom | Software enables the target while `i_rst_n_serial` is still asserted. When it is released during an external frame, IO1 starts to drive in the middle of the frame (40 of 40 frames) and wrong words enter the RX FIFO (32 of 40 frames) |
+| Expected | A frame that is already running at the target reset release is ignored; the next frame is received correctly (spec 7.3 allows different release times) |
+| Root-cause analysis | The target reset needs both the APB and the serial reset, but `p_ff_tgt_frame_cfg` (`rtl/m_qspi.sv:974`), which holds the target enable, uses the APB reset only. In silicon the frame flops can also go metastable at the release |
+| Classification | RTL defect |
+| Proposed action | (a) Fix RTL: reset `p_ff_tgt_frame_cfg` with `w_rst_n_target`. (b) Keep the RTL and add to spec 7.3 that software enables the target only after `i_rst_n_serial` is released |
+| Engineer Confirmation | Fix RTL |
+| Evidence | `TC_TOP_TGT_LATE_RST` moves the release through 48 points of a frame. Before: FAIL, IO1 driven inside the frame at 47 points and wrong RX words at 32. After: PASS. Full bug regression 46/46 PASS including TC_TIMING_600; specification regression 117/117 PASS; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged. Review evidence: `review/rdc_2026-12-23/sim/results.txt`; run IDs `BUG-051-TC_TOP_TGT_LATE_RST-before`, `BUG-051-TC_TOP_TGT_LATE_RST-after` in the session ledger |
+| Resolution | `m_qspi.sv`: `p_ff_tgt_frame_cfg` uses `w_rst_n_target`, which is released on the same clock. Spec v0.14 section 7.3; branch `fix/bug-051-052`; commit pending |
+| Status | Fixed - awaiting commit |
+
+### BUG-052 A command can overtake the CTRL value it depends on and is flushed
+
+| Field | Value |
+|---|---|
+| ID | BUG-052 |
+| Title | A command can overtake the CTRL value it depends on and is flushed |
+| Review ID | review/rdc_2026-12-23 F-02 |
+| Testcase | TC_TOP_CMD_ORDER |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_CMD_ORDER` |
+| Symptom | A legal command is dropped with `fl_err` and without `done`: 60 of 60 when it is started before the serial reset release; without any reset, after two CTRL writes, 25 of 30 at a serial period of 4 times the APB period and 30 of 30 at 8 times. None is lost at 2 times |
+| Expected | A command that software starts after it wrote `en = 1` runs with that CTRL value |
+| Root-cause analysis | CTRL and commands cross in two independent mailboxes (`rtl/m_qspi.sv:623`, `rtl/m_qspi_cdc.sv:77`). While an older CTRL value waits for its acknowledge, the newer one is held back, the command overtakes it, and `rtl/m_qspi_arbiter.sv:69` flushes it as disabled |
+| Classification | RTL defect |
+| Proposed action | (a) Fix RTL: hold the command in APB until the CTRL mailbox is idle (two gates). (b) Keep the RTL and add a waiting rule for software to the spec |
+| Engineer Confirmation | Fix RTL |
+| Evidence | `TC_TOP_CMD_ORDER` starts a command right after CTRL writes at serial periods of 2, 4, 8 and 16 times the APB period, and before the serial release. Before: FAIL, 16 of 20 commands flushed with `fl_err`. After: PASS, 20 of 20 done. XIP reads were checked for the same defect: they can get one SLVERR, a wait rule covers it (spec 11.2). Full bug regression 46/46 PASS including TC_TIMING_600; specification regression 117/117 PASS; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged. Review evidence: `review/rdc_2026-12-23/sim/results.txt`; run IDs `BUG-052-TC_TOP_CMD_ORDER-before`, `BUG-052-TC_TOP_CMD_ORDER-after` in the session ledger |
+| Resolution | `m_qspi.sv`: a command enters its mailbox only while `w_ctrl_mbx_idle` is 1. Spec v0.14 sections 7.2, 7.3 and 11.2; branch `fix/bug-051-052`; commit pending |
+| Status | Fixed - awaiting commit |
 
 ## 4. Closing rules
 

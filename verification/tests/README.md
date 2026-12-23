@@ -14,7 +14,7 @@ sh verification/tests/run_req_tests.sh -r /path/to/rtl     # an RTL copy
 ```
 
 The full set takes about 10 minutes with 10 parallel runs (`-j 10`). `summary.log` in the output folder names
-the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-23/summary.txt`.
+the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-24/summary.txt`.
 
 | Configuration | Parameters | Clocks APB / AXI / serial (ns) | Matrices |
 |---|---|---|---|
@@ -76,7 +76,7 @@ the target pins. Together they are the regression of the fixed bugs.
 | TC_TOP_CTRL_CDC | `tb_qspi_top_bugs.sv` + `cdc_jitter_cells.sv` | BUG-034 | CTRL alternates 0x1/0x6 with synchroniser jitter: the serial-domain `{cpol, en, role}` only holds programmed values |
 | TC_CDC_SYNC_CELLS | run script (grep) | BUG-033 | no synchroniser written as an RTL flop chain in `rtl/m_qspi*.sv` |
 | TC_NO_LATCH | run script (grep) | BUG-036 | no `VLSIT_CELL_LAT_*` and no `always_latch` in `rtl/m_qspi*.sv` |
-| TC_SDC_PERIODS | `sdc_check.tcl` (tclsh) | BUG-035 | `constraints/m_qspi.sdc` takes the four periods from `QSPI_*_PERIOD`, bounds every domain pair, loads with defaults |
+| TC_SDC_PERIODS | `sdc_check.tcl` (tclsh) | BUG-035 | `constraints/m_qspi.sdc` takes the four periods from `QSPI_*_PERIOD`, bounds every domain pair, constrains the reset paths and the CS-rise margin (RDC F-04, F-05), loads with defaults |
 | TC_AFIFO_CONTRACT | `tb_qspi_afifo_contract.sv` | BUG-037 | `m_qspi_async_fifo` on two unrelated clocks: reset state, underflow, show-ahead read, full/overflow, `o_rd_full`, order of 64 random entries |
 | TC_AFIFO_PIN | run script (git) | BUG-037 | the checked-out 001_AsyncGrayFIFO commit equals the `DEPENDENCY` pin in `rtl/filelist.f` |
 | TC_FILELIST | run script (Icarus) | BUG-042 | `rtl/filelist.f` alone elaborates `m_qspi`, with and without `VLSIT_SYNTHESIS` |
@@ -86,6 +86,8 @@ the target pins. Together they are the regression of the fixed bugs.
 | TC_TOP_BUSY | `tb_qspi_top_bugs.sv` | BUG-044 | `qspi_sts.busy` for each source listed in specification section 11.3 |
 | TC_TOP_XIP_ABYTES | `tb_qspi_top_bugs.sv` | BUG-045 | `qspi_xip_cfg.addr_bytes` 0 and 1 send three and four address bytes; 2 and 3 return SLVERR without a flash access |
 | TC_TOP_IRQ_INJ | `tb_qspi_top_bugs.sv` | BUG-046 | A 0 to 1 change of a `qspi_irq_inj` bit sets the raw cause once, and W1C clears it |
+| TC_TOP_TGT_LATE_RST | `tb_qspi_top_bugs.sv` | BUG-051 | target enabled before the serial reset is released at 48 points of an external frame: no output drive, no RX word, next frame complete |
+| TC_TOP_CMD_ORDER | `tb_qspi_top_bugs.sv` | BUG-052 | command right after CTRL writes, serial period 2 to 16 times the APB period, and before the serial reset release: always done, never flushed |
 | TC_TIMING_600 | `syn/run_syn.sh`, `syn/sta.py` | BUG-038..BUG-041 | no path over 1667 ps or 15 cells in three configurations |
 
 Run from any folder with Icarus Verilog in `PATH`; TC_TOP_PARAM, TC_SCAN_CONTROL and TC_TIMING_600 also need Yosys with the

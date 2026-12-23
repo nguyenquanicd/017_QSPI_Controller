@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-11-03
+ * Date         : 2026-12-23
  * Description  : Accepts one XIP burst command, arbitrates it as a controller request, and routes
  *                returned serial words into an asynchronous AXI-response FIFO.
  */
@@ -58,6 +58,11 @@ module m_qspi_xip_serial #(
   logic reg_xip_active;
   logic [16:0] reg_bytes_left;
   logic reg_err_marker_pending;
+  logic reg_last_word;
+  logic reg_rsp_full;
+  logic reg_rsp_push;
+  logic [LPARA_RSP_DATA_W-1:0] reg_rsp_data;
+  logic [LPARA_RSP_DATA_W-1:0] w_rsp_data;
   logic [16:0] w_req_total_bytes;
   logic [2:0] w_rsp_word_bytes;
   logic w_req_accept;
@@ -72,17 +77,34 @@ module m_qspi_xip_serial #(
     o_xip_cmd_data = i_req_data[LPARA_CMD_DATA_W-1:0];
     o_req_ready = ~reg_xip_active & i_xip_cmd_ready;
     w_req_accept = i_req_valid & o_req_ready;
-    w_rsp_word_bytes = (reg_bytes_left >= LPARA_BYTES_PER_WORD[16:0]) ?
-                       LPARA_BYTES_PER_WORD[2:0] : reg_bytes_left[2:0];
-    w_rx_word_accept = reg_xip_active & i_engine_rx_push & ~i_rsp_fifo_full;
-    w_err_marker_accept = reg_err_marker_pending & ~i_rsp_fifo_full &
+    w_rsp_word_bytes = reg_last_word ? reg_bytes_left[2:0] : LPARA_BYTES_PER_WORD[2:0];
+    w_rx_word_accept = reg_xip_active & i_engine_rx_push & ~reg_rsp_full;
+    w_err_marker_accept = reg_err_marker_pending & ~reg_rsp_full & ~reg_rsp_push &
                           ~i_engine_rx_push;
-    o_rsp_fifo_push = w_rx_word_accept | w_err_marker_accept;
-    o_rsp_fifo_data = {1'b0, w_rsp_word_bytes, i_engine_rx_data};
+    w_rsp_data = {1'b0, w_rsp_word_bytes, i_engine_rx_data};
     if (w_err_marker_accept)
-      o_rsp_fifo_data = {1'b1, 3'd0, 32'd0};
+      w_rsp_data = {1'b1, 3'd0, 32'd0};
+    o_rsp_fifo_push = reg_rsp_push;
+    o_rsp_fifo_data = reg_rsp_data;
     // The response FIFO applies backpressure by stalling SCLK, never by aborting (BUG-020).
     o_engine_rx_stall = reg_xip_active & i_rsp_fifo_afull;
+  end
+
+  // The response FIFO is written from registers and its full flag is registered (BUG-039). Words
+  // are at least 16 serial clocks apart, so the flag is current before the next word.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_xip_rsp_push
+    if (!i_rst_n_serial) begin
+      reg_last_word <= 1'b0;
+      reg_rsp_full <= 1'b0;
+      reg_rsp_push <= 1'b0;
+      reg_rsp_data <= '0;
+    end else begin
+      reg_last_word <= (reg_bytes_left <= LPARA_BYTES_PER_WORD[16:0]);
+      reg_rsp_full <= i_rsp_fifo_full;
+      reg_rsp_push <= w_rx_word_accept | w_err_marker_accept;
+      if (w_rx_word_accept || w_err_marker_accept)
+        reg_rsp_data <= w_rsp_data;
+    end
   end
 
   // Hold burst byte count and emit one error marker if serial execution aborts early.
@@ -98,7 +120,7 @@ module m_qspi_xip_serial #(
         reg_err_marker_pending <= 1'b0;
       end
       if (w_rx_word_accept) begin
-        if (reg_bytes_left > LPARA_BYTES_PER_WORD[16:0])
+        if (!reg_last_word)
           reg_bytes_left <= reg_bytes_left - LPARA_BYTES_PER_WORD[16:0];
         else
           reg_bytes_left <= 17'd0;

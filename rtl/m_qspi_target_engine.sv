@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-11-03
+ * Date         : 2026-12-23
  * Description  : Standard SPI target engine with independent sample-edge RX and shift-edge TX
  *                state (DEC-018). The final CPHA=1 sample needs no later SCLK edge.
  */
@@ -90,10 +90,6 @@ module m_qspi_target_engine #(
   logic reg_frame_done_pulse;
   logic reg_rx_partial_pulse;
   logic [31:0] w_rx_word_nxt;
-  logic [5:0] w_rx_word_bits;
-  logic [5:0] w_rx_frame_bits_cfg;
-  logic [5:0] w_rx_bit_count;
-  logic [5:0] w_tx_word_bits;
   logic w_tx_config_valid;
   logic w_rx_config_valid;
   logic w_rx_lsb_first;
@@ -106,19 +102,42 @@ module m_qspi_target_engine #(
   logic w_rst_n_rx_frame;
   logic w_rst_n_tx_frame;
   logic w_tx_first_bit;
-  logic [4:0] w_tx_first_bit_idx;
-  logic [4:0] w_tx_word_bit_idx;
+  // Quasi-static decode of the frame configuration, registered in APB (BUG-041).
+  logic reg_cfg_ok_apb;
+  logic [4:0] reg_first_idx_apb;
+  logic [4:0] reg_start_idx_apb;
+  // Look-ahead: the next sampled (shifted) bit is the last one of its word (BUG-041).
+  logic reg_rx_word_end;
+  logic reg_tx_word_end;
+  logic [4:0] reg_tx_sel;
+  logic [4:0] reg_tx_sel_first;
   logic w_head_available;
 
   // Word-length validation is shared by the independent RX and TX timing domains.
   always_comb begin : p_com_tgt_cfg
-    w_tx_word_bits = reg_tx_frame_active ? reg_tx_word_bits : i_word_bits_cfg;
-    w_tx_config_valid = (w_tx_word_bits >= LPARA_MIN_WORD_BITS[5:0]) &
-                        (w_tx_word_bits <= LPARA_MAX_WORD_BITS[5:0]);
-    w_rx_config_valid = (w_rx_frame_bits_cfg >= LPARA_MIN_WORD_BITS[5:0]) &
-                        (w_rx_frame_bits_cfg <= LPARA_MAX_WORD_BITS[5:0]);
+    w_tx_config_valid = reg_tx_frame_active | reg_cfg_ok_apb;
+    w_rx_config_valid = reg_rx_frame_active | reg_cfg_ok_apb;
     w_rx_lsb_first = reg_rx_frame_active ? reg_rx_lsb_first : i_lsb_first_cfg;
     w_head_available = i_head_valid & (i_head_token != reg_head_token_seen);
+  end
+
+  // The word length check and the output bit index of a frame start are settled in APB before CS
+  // falls: the configuration inputs are APB flops that hold while the target CS is active.
+  always_ff @(posedge i_clk_apb, negedge i_rst_n_apb) begin : p_ff_apb_cfg_decode
+    if (!i_rst_n_apb) begin
+      reg_cfg_ok_apb <= 1'b0;
+      reg_first_idx_apb <= 5'd0;
+      reg_start_idx_apb <= 5'd0;
+    end else begin
+      reg_cfg_ok_apb <= (i_word_bits_cfg >= LPARA_MIN_WORD_BITS[5:0]) &
+                        (i_word_bits_cfg <= LPARA_MAX_WORD_BITS[5:0]);
+      reg_first_idx_apb <= i_lsb_first_cfg ? 5'd0 : (i_word_bits_cfg[4:0] - 5'd1);
+      // In CPHA=0 the first bit is on the pad before the first shift edge.
+      if (i_lsb_first_cfg)
+        reg_start_idx_apb <= i_cpha_cfg ? 5'd0 : 5'd1;
+      else
+        reg_start_idx_apb <= i_word_bits_cfg[4:0] - (i_cpha_cfg ? 5'd1 : 5'd2);
+    end
   end
 
   // Remember each accepted APB head token so a fast second word cannot acknowledge it twice.
@@ -135,16 +154,13 @@ module m_qspi_target_engine #(
 
   // Build the receive word including the bit sampled at the current sample-clock edge.
   always_comb begin : p_com_tgt_rx_word
-    w_rx_word_bits = reg_rx_frame_active ? reg_rx_word_bits : i_word_bits_cfg;
-    w_rx_frame_bits_cfg = reg_rx_frame_active ? reg_rx_word_bits : i_word_bits_cfg;
-    w_rx_bit_count = reg_rx_frame_active ? reg_rx_bit_count : 6'd0;
-    w_rx_word_nxt = reg_rx_frame_active ? reg_rx_word : 32'd0;
+    // The word and the bit count are cleared by CS, so a new frame starts from zero.
+    w_rx_word_nxt = reg_rx_word;
     if (w_rx_lsb_first)
-      w_rx_word_nxt[w_rx_bit_count[4:0]] = i_spi_io_i[0];
+      w_rx_word_nxt[reg_rx_bit_count[4:0]] = i_spi_io_i[0];
     else
-      w_rx_word_nxt = {w_rx_word_nxt[30:0], i_spi_io_i[0]};
-    w_rx_word_complete = ~i_spi_cs_tgt_n & i_target_en & w_rx_config_valid &
-                         ((w_rx_bit_count + 6'd1) >= w_rx_word_bits);
+      w_rx_word_nxt = {reg_rx_word[30:0], i_spi_io_i[0]};
+    w_rx_word_complete = ~i_spi_cs_tgt_n & i_target_en & reg_rx_word_end;
     o_rx_push = w_rx_word_complete & ~i_rx_full;
     o_rx_data = w_rx_word_nxt;
     w_rx_full_event = w_rx_word_complete & i_rx_full;
@@ -158,7 +174,11 @@ module m_qspi_target_engine #(
       reg_rx_bit_count <= 6'd0;
       reg_rx_frame_active <= 1'b0;
       reg_rx_lsb_first <= 1'b0;
+      reg_rx_word_end <= 1'b0;
     end else if (i_target_en && w_rx_config_valid) begin
+      // A word has at least four bits, so neither the first bit of a frame nor of a word ends it.
+      reg_rx_word_end <= reg_rx_frame_active & ~reg_rx_word_end &
+                         ((reg_rx_bit_count + 6'd2) >= reg_rx_word_bits);
       if (!reg_rx_frame_active) begin
         reg_rx_frame_active <= 1'b1;
         reg_rx_word_bits <= i_word_bits_cfg;
@@ -169,7 +189,7 @@ module m_qspi_target_engine #(
         reg_rx_bit_count <= 6'd0;
       end else begin
         reg_rx_word <= w_rx_word_nxt;
-        reg_rx_bit_count <= w_rx_bit_count + 6'd1;
+        reg_rx_bit_count <= reg_rx_bit_count + 6'd1;
       end
     end
   end
@@ -230,15 +250,21 @@ module m_qspi_target_engine #(
       reg_tx_lsb_first <= 1'b0;
       reg_tx_commit_pending <= 1'b0;
       reg_tx_commit_prefetch <= 1'b0;
+      reg_tx_word_end <= 1'b0;
+      reg_tx_sel <= 5'd0;
+      reg_tx_sel_first <= 5'd0;
     end else if (i_target_en && w_tx_config_valid) begin
       if (reg_tx_commit_pending)
         reg_tx_commit_pending <= 1'b0;
       casez ({reg_tx_frame_active, w_tx_word_wrap})
         2'b0?: begin
         reg_tx_frame_active <= 1'b1;
-        reg_tx_word_bits <= w_tx_word_bits;
+        reg_tx_word_bits <= i_word_bits_cfg;
         reg_tx_lsb_first <= i_lsb_first_cfg;
         reg_tx_bit_idx <= i_cpha_cfg ? 6'd0 : 6'd1;
+        reg_tx_word_end <= 1'b0;
+        reg_tx_sel <= reg_start_idx_apb;
+        reg_tx_sel_first <= reg_first_idx_apb;
         if (w_head_available) begin
           reg_tx_word <= i_head_data;
           reg_tx_word_valid <= 1'b1;
@@ -252,6 +278,8 @@ module m_qspi_target_engine #(
         end
         2'b11: begin
         reg_tx_bit_idx <= 6'd0;
+        reg_tx_word_end <= 1'b0;
+        reg_tx_sel <= reg_tx_sel_first;
         // CPHA=0: this trailing edge can be the last edge of the frame, so the new word is
         // committed only at the next shift edge inside the frame (BUG-006, BUG-018).
         reg_tx_commit_pending <= ~i_cpha_cfg;
@@ -265,8 +293,9 @@ module m_qspi_target_engine #(
         end
         end
         2'b10: begin
-          if (reg_tx_bit_idx < (reg_tx_word_bits - 6'd1))
-            reg_tx_bit_idx <= reg_tx_bit_idx + 6'd1;
+          reg_tx_bit_idx <= reg_tx_bit_idx + 6'd1;
+          reg_tx_word_end <= ((reg_tx_bit_idx + 6'd2) == reg_tx_word_bits);
+          reg_tx_sel <= reg_tx_lsb_first ? (reg_tx_sel + 5'd1) : (reg_tx_sel - 5'd1);
         end
         default: begin
           reg_tx_bit_idx <= reg_tx_bit_idx;
@@ -338,17 +367,10 @@ module m_qspi_target_engine #(
   // Output the first target word from the APB head before the first SCLK edge.
   always_comb begin : p_com_tgt_pads
     w_tx_first_bit = 1'b1;
-    w_tx_first_bit_idx = i_word_bits_cfg[4:0] - 5'd1;
-    w_tx_word_bit_idx = reg_tx_word_bits[4:0] - 5'd1 - reg_tx_bit_idx[4:0];
-    if (i_lsb_first_cfg && w_tx_config_valid)
-      w_tx_first_bit = w_head_available ? i_head_data[0] :
-                       (reg_tx_prefetch_valid ? reg_tx_prefetch_data[0] : 1'b1);
-    else if (w_tx_config_valid)
-      w_tx_first_bit = w_head_available ? i_head_data[w_tx_first_bit_idx] :
-                       (reg_tx_prefetch_valid ? reg_tx_prefetch_data[w_tx_first_bit_idx] : 1'b1);
-
-    w_tx_word_wrap = reg_tx_frame_active &
-                     (reg_tx_bit_idx == (reg_tx_word_bits - 6'd1));
+    if (w_tx_config_valid)
+      w_tx_first_bit = w_head_available ? i_head_data[reg_first_idx_apb] :
+                       (reg_tx_prefetch_valid ? reg_tx_prefetch_data[reg_first_idx_apb] : 1'b1);
+    w_tx_word_wrap = reg_tx_frame_active & reg_tx_word_end;
     w_tx_prefetch_consume = ~reg_tx_frame_active & ~w_head_available &
                             reg_tx_prefetch_valid & ~i_spi_cs_tgt_n & i_target_en;
     w_tx_prefetch_retire = reg_tx_prefetch_valid &
@@ -365,11 +387,10 @@ module m_qspi_target_engine #(
     o_spi_io_o = 4'b0000;
     o_spi_io_oe = 4'b0000;
     if (i_rst_n_tgt && !i_spi_cs_tgt_n && i_target_en) begin
-      casez ({reg_tx_frame_active, reg_tx_word_valid, reg_tx_lsb_first})
-        3'b0??: o_spi_io_o[1] = w_tx_first_bit;
-        3'b11? : o_spi_io_o[1] = reg_tx_word[reg_tx_lsb_first ? reg_tx_bit_idx[4:0] :
-                                               w_tx_word_bit_idx];
-        default: o_spi_io_o[1] = 1'b1;
+      case ({reg_tx_frame_active, reg_tx_word_valid})
+        2'b00, 2'b01: o_spi_io_o[1] = w_tx_first_bit;
+        2'b11:        o_spi_io_o[1] = reg_tx_word[reg_tx_sel];
+        default:      o_spi_io_o[1] = 1'b1;
       endcase
       o_spi_io_oe[1] = 1'b1;
     end

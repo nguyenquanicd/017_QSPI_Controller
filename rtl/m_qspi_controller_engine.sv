@@ -3,13 +3,15 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-11-02
+ * Date         : 2026-12-23
  * Description  : Controller timing engine for Standard, Dual, Quad and QPI command phases.
  *                It serializes opcode/address/data, applies programmed SCLK and CS timing, and
  *                reports TX/RX FIFO faults without claiming flash-internal operation status.
  *                Every phase ends on the shift edge after its last sample edge, so IO and OE
  *                change only on shift edges (BUG-009). Standard format supports 4-32-bit words
- *                (BUG-010).
+ *                (BUG-010). Divider ticks, last-group flags, lane selects and the next phase are
+ *                registered one cycle ahead of their use, so no path needs the divider compare,
+ *                the phase end and the shifter in one clock (BUG-038).
  */
 `timescale 1ns/1ps
 
@@ -18,7 +20,6 @@ module m_qspi_controller_engine #(
   // Parameter values: 1 through 16; default is 1.
   // Parameter unit: count
   parameter logic [31:0] PARA_NUM_CS = 32'd1,
-  localparam logic [31:0] LPARA_CS_IDX_W = (PARA_NUM_CS > 32'd1) ? $clog2(PARA_NUM_CS) : 32'd1,
   localparam logic [31:0] LPARA_FMT_STD = 32'd0,
   localparam logic [31:0] LPARA_FMT_112 = 32'd1,
   localparam logic [31:0] LPARA_FMT_122 = 32'd2,
@@ -90,7 +91,8 @@ module m_qspi_controller_engine #(
 );
 
   // FSM states: each command phase is separated so CS remains asserted across the full request.
-  // LOAD settles SCLK at the command CPOL while CS is still high (BUG-023).
+  // CHECK tests the captured command (BUG-038); LOAD settles SCLK at the command CPOL while CS
+  // is still high (BUG-023).
   typedef enum logic [3:0] {
     ENUM_ST_IDLE   = 4'b0000,
     ENUM_ST_SETUP  = 4'b0001,
@@ -102,20 +104,23 @@ module m_qspi_controller_engine #(
     ENUM_ST_HOLD   = 4'b0111,
     ENUM_ST_DONE   = 4'b1000,
     ENUM_ST_HIGH   = 4'b1001,
-    ENUM_ST_LOAD   = 4'b1010
+    ENUM_ST_LOAD   = 4'b1010,
+    ENUM_ST_CHECK  = 4'b1011
   } ctrl_state_type_def;
 
-  // Internal state and transfer registers.
   ctrl_state_type_def reg_fsm_ctrl_current_state;
   ctrl_state_type_def w_fsm_ctrl_nxt_state;
   ctrl_state_type_def w_seq_nxt_state;
-  logic [15:0] reg_div_count;
+  ctrl_state_type_def reg_seq_nxt_state;
+  logic        reg_enter_data;
+  logic        reg_enter_hold;
+  logic        reg_enter_underflow;
+
+  // Captured command.
   logic [15:0] reg_clk_divisor;
-  logic [7:0]  reg_delay_left;
+  logic [7:0]  reg_cs_setup;
   logic [7:0]  reg_cs_hold;
   logic [7:0]  reg_cs_high;
-  logic [7:0]  reg_cs_high_left;
-  logic [7:0]  reg_dummy_left;
   logic [2:0]  reg_format;
   logic        reg_cpol;
   logic        reg_cpha;
@@ -127,16 +132,63 @@ module m_qspi_controller_engine #(
   logic [1:0]  reg_addr_bytes;
   logic [7:0]  reg_mode_value;
   logic [4:0]  reg_mode_count;
+  logic [5:0]  reg_word_len_m1;
+  logic        reg_target_role;
+
+  // Flags derived from the captured command; stable from the LOAD state on.
   logic        reg_word_mode;
   logic [5:0]  reg_unit_bits;
-  logic [15:0] reg_units_left;
-  logic [5:0]  reg_unit_cnt;
+  logic        reg_has_addr;
+  logic        reg_has_mode;
+  logic        reg_has_dummy;
+  logic        reg_has_data;
+  logic        reg_mode_last;
+  logic        reg_div_zero;
+  logic [2:0]  reg_opcode_lanes;
+  logic [2:0]  reg_addr_lanes;
+  logic [2:0]  reg_data_lanes;
+  logic [PARA_NUM_CS-1:0] reg_cs_onehot_n;
+
+  // Divider and edge look-ahead.
+  logic [15:0] reg_div_left;
+  logic        reg_tick;
+  logic        reg_edge_sample;
+  logic        reg_edge_lead;
+  logic        reg_serial_phase;
+  logic        reg_rx_stall;
+  logic        reg_rx_word_start;
+  logic        reg_rx_full;
+  logic        reg_tx_empty;
+
+  // Phase, unit and word accounting.
+  logic [2:0]  reg_lanes;
+  logic [3:0]  reg_oe;
+  logic        reg_in_cmd;
+  logic        reg_in_data;
+  logic [7:0]  reg_delay_left;
+  logic [7:0]  reg_cs_high_left;
+  logic [7:0]  reg_dummy_left;
+  logic        reg_dummy_last;
   logic [5:0]  reg_bits_left;
+  logic        reg_bits_last;
+  logic [31:0] reg_phase_load;
+  logic [5:0]  reg_phase_load_bits;
+  logic        reg_phase_load_last;
+  logic [15:0] reg_units_left;
+  logic [15:0] reg_units_left_m1;
+  logic        reg_units_last;
+  logic [5:0]  reg_unit_cnt;
+  logic        reg_unit_end;
   logic [31:0] reg_phase_shift;
+  logic [31:0] reg_tx_load;
   logic [31:0] reg_tx_shift;
   logic        reg_tx_word_valid;
   logic [5:0]  reg_tx_word_bits_left;
+  logic        reg_tx_word_last;
   logic [31:0] reg_rx_acc;
+  logic        reg_rx_fin;
+  logic        reg_rx_fin_push;
+  logic        reg_rx_push_due;
   logic [31:0] reg_rx_word;
   logic [1:0]  reg_rx_byte_idx;
   logic [31:0] reg_rx_data;
@@ -146,7 +198,6 @@ module m_qspi_controller_engine #(
   logic        reg_first_shift;
   logic        reg_sclk;
   logic [PARA_NUM_CS-1:0] reg_cs_n;
-  logic [PARA_NUM_CS-1:0] w_cs_n_nxt;
   logic        reg_busy;
   logic        reg_done_pulse;
   logic        reg_fl_err_pulse;
@@ -154,39 +205,28 @@ module m_qspi_controller_engine #(
   logic        reg_rx_err_pulse;
 
   // Combinational decode.
-  logic [2:0]  w_lane_count;
-  logic [5:0]  w_lane_count_6;
   logic [2:0]  w_mode_lanes;
   logic        w_cmd_invalid;
   logic        w_cmd_accept;
-  logic [LPARA_CS_IDX_W-1:0] w_cs_idx;
-  logic        w_cs_valid;
-  logic        w_serial_phase;
-  logic        w_half_tick_raw;
+  logic        w_stall;
   logic        w_half_tick;
-  logic        w_sample_edge;
-  logic        w_shift_edge;
   logic        w_phase_sample;
   logic        w_phase_shift;
-  logic        w_stall;
-  logic        w_data_wr;
-  logic        w_data_rd;
   logic        w_unit_done;
-  logic        w_unit_last;
+  logic        w_rx_unit_push;
   logic        w_tx_word_end;
   logic        w_tx_underflow_word;
-  logic        w_enter_data;
-  logic        w_tx_underflow_entry;
-  logic        w_rx_push_due;
+  logic        w_phase_exit;
+  logic        w_shift_raw;
   logic        w_to_hold;
-  logic        w_sclk_toggle;
+  logic        w_delay_done;
+  logic        w_tx_pop;
+  logic        reg_tx_pop;
   logic [3:0]  w_in_bits;
   logic [31:0] w_rx_acc_nxt;
+  logic [31:0] w_rx_unit;
   logic [31:0] w_rx_word_nxt;
-  logic [31:0] w_tx_load_data;
-  logic [5:0]  w_tx_word_bits;
   logic [31:0] w_out_shift;
-  logic [3:0]  w_lane_oe;
 
   // The current-state register is isolated for FSM extraction and recoding.
   always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_fsm_ctrl
@@ -196,169 +236,178 @@ module m_qspi_controller_engine #(
       reg_fsm_ctrl_current_state <= w_fsm_ctrl_nxt_state;
   end
 
-  // CS is decoded from the next state and registered, so it changes on the same edge as the
-  // state and never passes through an intermediate state code at the pad (BUG-032).
-  always_comb begin : p_com_cs_nxt
-    w_cs_n_nxt = '1;
-    if ((w_fsm_ctrl_nxt_state != ENUM_ST_IDLE) &&
-        (w_fsm_ctrl_nxt_state != ENUM_ST_LOAD) &&
-        (w_fsm_ctrl_nxt_state != ENUM_ST_DONE) &&
-        (w_fsm_ctrl_nxt_state != ENUM_ST_HIGH) && w_cs_valid)
-      w_cs_n_nxt[w_cs_idx] = 1'b0;
-  end
-
-  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_cs
-    if (!i_rst_n_serial)
-      reg_cs_n <= '1;
-    else
-      reg_cs_n <= w_cs_n_nxt;
-  end
-
-  // Select lane width for the active command phase from the programmed flash format.
-  always_comb begin : p_com_lane_count
-    w_lane_count = LPARA_LANES_1[2:0];
-    case (reg_fsm_ctrl_current_state)
-      ENUM_ST_OPCODE: begin
-        if (reg_format == LPARA_FMT_QPI[2:0])
-          w_lane_count = LPARA_LANES_4[2:0];
-      end
-      ENUM_ST_ADDR, ENUM_ST_MODE: begin
-        case (reg_format)
-          LPARA_FMT_122[2:0]: w_lane_count = LPARA_LANES_2[2:0];
-          LPARA_FMT_144[2:0], LPARA_FMT_QPI[2:0]: w_lane_count = LPARA_LANES_4[2:0];
-          default: w_lane_count = LPARA_LANES_1[2:0];
-        endcase
-      end
-      ENUM_ST_DATA: begin
-        case (reg_format)
-          LPARA_FMT_112[2:0], LPARA_FMT_122[2:0]: w_lane_count = LPARA_LANES_2[2:0];
-          LPARA_FMT_114[2:0], LPARA_FMT_144[2:0], LPARA_FMT_QPI[2:0]: w_lane_count = LPARA_LANES_4[2:0];
-          default: w_lane_count = LPARA_LANES_1[2:0];
-        endcase
-      end
-      default: w_lane_count = LPARA_LANES_1[2:0];
-    endcase
-    w_lane_count_6 = {3'd0, w_lane_count};
-  end
-
-  // Command legality is decoded once so the FSM never leaves IDLE for a rejected command.
+  // Command legality is decoded from the captured command in CHECK, before CS or SCLK can move.
   // Mode bits must fill whole lane groups and the word length must be legal (BUG-030, BUG-010).
   always_comb begin : p_com_cmd_check
-    case (i_cmd_format)
+    case (reg_format)
       LPARA_FMT_122[2:0]: w_mode_lanes = LPARA_LANES_2[2:0];
       LPARA_FMT_144[2:0], LPARA_FMT_QPI[2:0]: w_mode_lanes = LPARA_LANES_4[2:0];
       default: w_mode_lanes = LPARA_LANES_1[2:0];
     endcase
-    w_cmd_invalid = (i_cmd_format > LPARA_FMT_QPI[2:0]) ||
-                    ((i_cmd_format != LPARA_FMT_STD[2:0]) && i_target_role) ||
-                    ({1'b0, i_cs_sel} >= PARA_NUM_CS[4:0]) || (i_cmd_addr_bytes == 2'b11) ||
-                    ({27'd0, i_cmd_mode_count} > LPARA_MODE_BITS_MAX) ||
-                    ((w_mode_lanes == LPARA_LANES_2[2:0]) && i_cmd_mode_count[0]) ||
-                    ((w_mode_lanes == LPARA_LANES_4[2:0]) && (i_cmd_mode_count[1:0] != 2'd0)) ||
-                    (i_cmd_word_len_m1 < LPARA_WORD_LEN_M1_MIN[5:0]) ||
-                    (i_cmd_word_len_m1 > LPARA_WORD_LEN_M1_MAX[5:0]) ||
-                    ((i_cmd_word_len_m1 != LPARA_WORD_LEN_M1_BYTE[5:0]) &&
-                     (i_cmd_format != LPARA_FMT_STD[2:0]));
+    w_cmd_invalid = (reg_format > LPARA_FMT_QPI[2:0]) ||
+                    ((reg_format != LPARA_FMT_STD[2:0]) && reg_target_role) ||
+                    ({1'b0, reg_cs_sel} >= PARA_NUM_CS[4:0]) || (reg_addr_bytes == 2'b11) ||
+                    ({27'd0, reg_mode_count} > LPARA_MODE_BITS_MAX) ||
+                    (w_mode_lanes[1] && reg_mode_count[0]) ||
+                    (w_mode_lanes[2] && (reg_mode_count[1:0] != 2'd0)) ||
+                    (reg_word_len_m1 < LPARA_WORD_LEN_M1_MIN[5:0]) ||
+                    (reg_word_len_m1 > LPARA_WORD_LEN_M1_MAX[5:0]) ||
+                    ((reg_word_len_m1 != LPARA_WORD_LEN_M1_BYTE[5:0]) &&
+                     (reg_format != LPARA_FMT_STD[2:0]));
     w_cmd_accept = i_cmd_valid & o_cmd_ready;
   end
 
-  // Edge and phase events are derived from the registered SCLK level and divider state.
-  always_comb begin : p_com_serial_events
-    w_cs_idx = reg_cs_sel[LPARA_CS_IDX_W-1:0];
-    w_cs_valid = ({1'b0, reg_cs_sel} < PARA_NUM_CS[4:0]);
-    w_serial_phase = (reg_fsm_ctrl_current_state == ENUM_ST_OPCODE) ||
-                     (reg_fsm_ctrl_current_state == ENUM_ST_ADDR) ||
-                     (reg_fsm_ctrl_current_state == ENUM_ST_MODE) ||
-                     (reg_fsm_ctrl_current_state == ENUM_ST_DUMMY) ||
-                     (reg_fsm_ctrl_current_state == ENUM_ST_DATA);
-    w_data_wr = (reg_fsm_ctrl_current_state == ENUM_ST_DATA) & ~reg_cmd_rd;
-    w_data_rd = (reg_fsm_ctrl_current_state == ENUM_ST_DATA) & reg_cmd_rd;
-    w_half_tick_raw = w_serial_phase & (reg_div_count == reg_clk_divisor);
-    w_sample_edge = ((reg_sclk == reg_cpol) & ~reg_cpha) |
-                    ((reg_sclk != reg_cpol) & reg_cpha);
-    w_shift_edge = ~w_sample_edge;
-    // XIP response backpressure holds SCLK idle before the first edge of a new RX word (BUG-020).
-    w_stall = w_data_rd & i_rx_stall & (reg_sclk == reg_cpol) & (reg_unit_cnt == 6'd0) &
-              (reg_word_mode | (reg_rx_byte_idx == 2'd0)) & (reg_units_left != 16'd0) &
-              ~reg_abort & ~reg_phase_complete;
-    w_half_tick = w_half_tick_raw & ~w_stall;
-    w_phase_sample = w_half_tick & w_sample_edge;
-    w_phase_shift = w_half_tick & w_shift_edge;
-    // Data-unit accounting: a unit is a byte, or a word of reg_unit_bits in word mode.
-    w_unit_done = (reg_fsm_ctrl_current_state == ENUM_ST_DATA) & w_phase_sample &
-                  ((reg_unit_cnt + w_lane_count_6) >= reg_unit_bits);
-    w_unit_last = w_unit_done & (reg_units_left == 16'd1);
-    // TX word end is seen on the shift edge after its last sampled bit (BUG-012).
-    w_tx_word_end = w_data_wr & w_phase_shift & reg_tx_word_valid &
-                    (reg_tx_word_bits_left <= w_lane_count_6) & (reg_units_left != 16'd0);
-    w_tx_underflow_word = w_tx_word_end & i_tx_empty;
-    w_rx_push_due = reg_word_mode | (reg_rx_byte_idx == LPARA_BYTE_LAST_IDX[1:0]) |
-                    (reg_units_left == 16'd1);
+  // Capture the whole command at the handshake; nothing is decoded in that cycle.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_cmd
+    if (!i_rst_n_serial) begin
+      reg_clk_divisor <= 16'd0;
+      reg_cs_setup <= 8'd0;
+      reg_cs_hold <= 8'd0;
+      reg_cs_high <= 8'd0;
+      reg_format <= LPARA_FMT_STD[2:0];
+      reg_cpol <= 1'b0;
+      reg_cpha <= 1'b0;
+      reg_lsb_first <= 1'b0;
+      reg_cmd_rd <= 1'b0;
+      reg_cs_sel <= 4'd0;
+      reg_opcode <= 8'd0;
+      reg_addr <= 32'd0;
+      reg_addr_bytes <= 2'd0;
+      reg_mode_value <= 8'd0;
+      reg_mode_count <= 5'd0;
+      reg_word_len_m1 <= LPARA_WORD_LEN_M1_BYTE[5:0];
+      reg_target_role <= 1'b0;
+    end else if (w_cmd_accept) begin
+      reg_clk_divisor <= i_clk_divisor;
+      reg_cs_setup <= i_cs_setup;
+      reg_cs_hold <= i_cs_hold;
+      reg_cs_high <= i_cs_high;
+      reg_format <= i_cmd_format;
+      reg_cpol <= i_cpol;
+      reg_cpha <= i_cpha;
+      reg_lsb_first <= i_lsb_first;
+      reg_cmd_rd <= i_cmd_rd;
+      reg_cs_sel <= i_cs_sel;
+      reg_opcode <= i_cmd_opcode;
+      reg_addr <= i_cmd_addr;
+      reg_addr_bytes <= i_cmd_addr_bytes;
+      reg_mode_value <= i_cmd_mode_value;
+      reg_mode_count <= i_cmd_mode_count;
+      reg_word_len_m1 <= i_cmd_word_len_m1;
+      reg_target_role <= i_target_role;
+    end
   end
 
-  // Next phase after a completed phase, in the fixed command order.
+  // Static decodes of the captured command, registered in CHECK and used from LOAD on. The lane
+  // selects are one-hot {4, 2, 1} lanes.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_cmd_flags
+    if (!i_rst_n_serial) begin
+      reg_word_mode <= 1'b0;
+      reg_unit_bits <= LPARA_BITS_PER_BYTE[5:0];
+      reg_has_addr <= 1'b0;
+      reg_has_mode <= 1'b0;
+      reg_has_dummy <= 1'b0;
+      reg_has_data <= 1'b0;
+      reg_mode_last <= 1'b0;
+      reg_div_zero <= 1'b0;
+      reg_opcode_lanes <= LPARA_LANES_1[2:0];
+      reg_addr_lanes <= LPARA_LANES_1[2:0];
+      reg_data_lanes <= LPARA_LANES_1[2:0];
+      reg_cs_onehot_n <= '1;
+    end else if (reg_fsm_ctrl_current_state == ENUM_ST_CHECK) begin
+      reg_word_mode <= (reg_word_len_m1 != LPARA_WORD_LEN_M1_BYTE[5:0]);
+      reg_unit_bits <= reg_word_len_m1 + 6'd1;
+      reg_has_addr <= (reg_addr_bytes != 2'd0);
+      reg_has_mode <= (reg_mode_count != 5'd0);
+      reg_has_dummy <= (reg_dummy_left != 8'd0);
+      reg_has_data <= (reg_units_left != 16'd0);
+      reg_mode_last <= (reg_mode_count <= {2'd0, w_mode_lanes});
+      reg_div_zero <= (reg_clk_divisor == 16'd0);
+      reg_opcode_lanes <= (reg_format == LPARA_FMT_QPI[2:0]) ? LPARA_LANES_4[2:0] :
+                                                               LPARA_LANES_1[2:0];
+      reg_addr_lanes <= w_mode_lanes;
+      case (reg_format)
+        LPARA_FMT_112[2:0], LPARA_FMT_122[2:0]: reg_data_lanes <= LPARA_LANES_2[2:0];
+        LPARA_FMT_114[2:0], LPARA_FMT_144[2:0], LPARA_FMT_QPI[2:0]:
+          reg_data_lanes <= LPARA_LANES_4[2:0];
+        default: reg_data_lanes <= LPARA_LANES_1[2:0];
+      endcase
+      for (int idx = 0; idx < PARA_NUM_CS; idx++)
+        reg_cs_onehot_n[idx] <= (reg_cs_sel != idx[3:0]);
+    end
+  end
+
+  // Edge and phase events come from registered look-ahead flags only.
+  always_comb begin : p_com_serial_events
+    // XIP response backpressure holds SCLK idle before the first edge of a new RX word (BUG-020).
+    w_stall = reg_rx_word_start & reg_edge_lead & reg_rx_stall;
+    w_half_tick = reg_tick & reg_serial_phase & ~w_stall;
+    w_phase_sample = w_half_tick & reg_edge_sample;
+    w_phase_shift = w_half_tick & ~reg_edge_sample;
+    // A stall never falls on a phase end or a TX edge, so those decisions leave it out.
+    w_shift_raw = reg_tick & reg_serial_phase & ~reg_edge_sample;
+    // Data-unit accounting: a unit is a byte, or a word of reg_unit_bits in word mode.
+    w_unit_done = reg_in_data & w_phase_sample & reg_unit_end;
+    w_rx_unit_push = w_unit_done & reg_cmd_rd & reg_rx_push_due;
+    // TX word end is seen on the shift edge after its last sampled bit (BUG-012).
+    w_tx_word_end = w_shift_raw & reg_in_data & ~reg_cmd_rd & reg_tx_word_valid &
+                    reg_tx_word_last & ~reg_phase_complete;
+    w_tx_underflow_word = w_tx_word_end & reg_tx_empty;
+    // A write that finds no TX word at DATA entry ends there without clocking a bit.
+    w_phase_exit = w_shift_raw & ~reg_in_data & reg_phase_complete;
+    w_to_hold = (w_phase_exit & reg_enter_hold) |
+                (w_shift_raw & reg_in_data & (reg_phase_complete | reg_abort)) |
+                w_tx_underflow_word;
+    w_delay_done = (reg_delay_left == 8'd0);
+    // A TX word is popped when DATA starts and when the previous word ends with units left.
+    w_tx_pop = (w_phase_exit & reg_enter_data & ~reg_cmd_rd) | (w_tx_word_end & ~reg_tx_empty);
+  end
+
+  // Next phase after the current one, in the fixed command order. It is registered in the first
+  // cycle of a phase; a phase lasts at least two cycles, so it is ready at the phase end.
   always_comb begin : p_com_seq_nxt
     w_seq_nxt_state = ENUM_ST_HOLD;
-    case (reg_fsm_ctrl_current_state)
-      ENUM_ST_OPCODE: begin
-        if (reg_addr_bytes != 2'd0)       w_seq_nxt_state = ENUM_ST_ADDR;
-        else if (reg_mode_count != 5'd0)  w_seq_nxt_state = ENUM_ST_MODE;
-        else if (reg_dummy_left != 8'd0)  w_seq_nxt_state = ENUM_ST_DUMMY;
-        else if (reg_units_left != 16'd0) w_seq_nxt_state = ENUM_ST_DATA;
-        else                              w_seq_nxt_state = ENUM_ST_HOLD;
-      end
-      ENUM_ST_ADDR: begin
-        if (reg_mode_count != 5'd0)       w_seq_nxt_state = ENUM_ST_MODE;
-        else if (reg_dummy_left != 8'd0)  w_seq_nxt_state = ENUM_ST_DUMMY;
-        else if (reg_units_left != 16'd0) w_seq_nxt_state = ENUM_ST_DATA;
-        else                              w_seq_nxt_state = ENUM_ST_HOLD;
-      end
-      ENUM_ST_MODE: begin
-        if (reg_dummy_left != 8'd0)       w_seq_nxt_state = ENUM_ST_DUMMY;
-        else if (reg_units_left != 16'd0) w_seq_nxt_state = ENUM_ST_DATA;
-        else                              w_seq_nxt_state = ENUM_ST_HOLD;
-      end
-      ENUM_ST_DUMMY: begin
-        if (reg_units_left != 16'd0)      w_seq_nxt_state = ENUM_ST_DATA;
-        else                              w_seq_nxt_state = ENUM_ST_HOLD;
-      end
-      default: w_seq_nxt_state = ENUM_ST_HOLD;
-    endcase
-    // A write that finds no TX word at DATA entry ends there without clocking a bit.
-    w_tx_underflow_entry = (w_seq_nxt_state == ENUM_ST_DATA) & ~reg_cmd_rd & i_tx_empty;
-    w_enter_data = (w_seq_nxt_state == ENUM_ST_DATA) & ~w_tx_underflow_entry;
+    if (reg_has_data)
+      w_seq_nxt_state = ENUM_ST_DATA;
+    if (reg_has_dummy && (reg_fsm_ctrl_current_state != ENUM_ST_DUMMY))
+      w_seq_nxt_state = ENUM_ST_DUMMY;
+    if (reg_has_mode && ((reg_fsm_ctrl_current_state == ENUM_ST_OPCODE) ||
+                         (reg_fsm_ctrl_current_state == ENUM_ST_ADDR)))
+      w_seq_nxt_state = ENUM_ST_MODE;
+    if (reg_has_addr && (reg_fsm_ctrl_current_state == ENUM_ST_OPCODE))
+      w_seq_nxt_state = ENUM_ST_ADDR;
   end
 
   // Next-state logic: every serial phase ends on the shift edge after its last sample edge.
   always_comb begin : p_com_fsm_nxt
     w_fsm_ctrl_nxt_state = reg_fsm_ctrl_current_state;
-    w_to_hold = 1'b0;
     case (reg_fsm_ctrl_current_state)
       ENUM_ST_IDLE: begin
-        if (w_cmd_accept && !w_cmd_invalid)
-          w_fsm_ctrl_nxt_state = ENUM_ST_LOAD;
+        if (w_cmd_accept)
+          w_fsm_ctrl_nxt_state = ENUM_ST_CHECK;
+      end
+      ENUM_ST_CHECK: begin
+        w_fsm_ctrl_nxt_state = ENUM_ST_LOAD;
+        if (w_cmd_invalid)
+          w_fsm_ctrl_nxt_state = ENUM_ST_IDLE;
       end
       ENUM_ST_LOAD: w_fsm_ctrl_nxt_state = ENUM_ST_SETUP;
       ENUM_ST_SETUP: begin
-        if (reg_delay_left == 8'd0)
+        if (w_delay_done)
           w_fsm_ctrl_nxt_state = ENUM_ST_OPCODE;
       end
       ENUM_ST_OPCODE, ENUM_ST_ADDR, ENUM_ST_MODE, ENUM_ST_DUMMY: begin
-        if (w_phase_shift && reg_phase_complete) begin
-          if (w_enter_data)
-            w_fsm_ctrl_nxt_state = ENUM_ST_DATA;
-          else if (w_seq_nxt_state == ENUM_ST_DATA)
-            w_fsm_ctrl_nxt_state = ENUM_ST_HOLD;
-          else
-            w_fsm_ctrl_nxt_state = w_seq_nxt_state;
-        end
+        if (w_to_hold)
+          w_fsm_ctrl_nxt_state = ENUM_ST_HOLD;
+        else if (w_phase_exit)
+          w_fsm_ctrl_nxt_state = reg_seq_nxt_state;
       end
       ENUM_ST_DATA: begin
-        if (w_phase_shift && (reg_phase_complete || reg_abort || w_tx_underflow_word))
+        if (w_to_hold)
           w_fsm_ctrl_nxt_state = ENUM_ST_HOLD;
       end
       ENUM_ST_HOLD: begin
-        if (reg_delay_left == 8'd0)
+        if (w_delay_done)
           w_fsm_ctrl_nxt_state = ENUM_ST_DONE;
       end
       ENUM_ST_DONE: w_fsm_ctrl_nxt_state = ENUM_ST_HIGH;
@@ -368,55 +417,393 @@ module m_qspi_controller_engine #(
       end
       default: w_fsm_ctrl_nxt_state = ENUM_ST_IDLE;
     endcase
-    if ((w_fsm_ctrl_nxt_state == ENUM_ST_HOLD) && (reg_fsm_ctrl_current_state != ENUM_ST_HOLD))
-      w_to_hold = 1'b1;
-    // In CPHA=1 the shift edge is a leading edge: it is produced only when another bit follows,
-    // so SCLK is already idle on HOLD entry and before CS rises (BUG-021).
-    w_sclk_toggle = w_half_tick & ~(w_to_hold & reg_cpha);
   end
 
-  // Map received lanes, TX words and the phase shifter to the physical IO ordering.
-  always_comb begin : p_com_data_map
-    case (w_lane_count)
+  // CS is a registered output that changes on the same edge as the state: it falls on SETUP entry
+  // and rises on HOLD exit (BUG-032).
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_cs
+    if (!i_rst_n_serial)
+      reg_cs_n <= '1;
+    else if (reg_fsm_ctrl_current_state == ENUM_ST_LOAD)
+      reg_cs_n <= reg_cs_onehot_n;
+    else if ((reg_fsm_ctrl_current_state == ENUM_ST_HOLD) && w_delay_done)
+      reg_cs_n <= '1;
+  end
+
+  // Divider: reg_tick is high in the last cycle of each half period, one cycle for divisor 0.
+  // reg_edge_sample tells which edge the next tick makes; reg_edge_lead is high while SCLK idles
+  // at CPOL. All three rest in their phase-start value outside the serial phases.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_divider
+    if (!i_rst_n_serial) begin
+      reg_div_left <= 16'd0;
+      reg_tick <= 1'b0;
+      reg_edge_sample <= 1'b1;
+      reg_edge_lead <= 1'b1;
+    end else if (!reg_serial_phase) begin
+      reg_div_left <= reg_clk_divisor;
+      reg_tick <= reg_div_zero;
+      reg_edge_sample <= ~reg_cpha;
+      reg_edge_lead <= 1'b1;
+    end else if (w_half_tick) begin
+      reg_div_left <= reg_clk_divisor;
+      reg_tick <= reg_div_zero;
+      reg_edge_sample <= ~reg_edge_sample;
+      reg_edge_lead <= ~reg_edge_lead;
+    end else if (!reg_tick) begin
+      reg_div_left <= reg_div_left - 16'd1;
+      reg_tick <= (reg_div_left == 16'd1);
+    end
+  end
+
+  // Serial clock. In CPHA=1 the shift edge is a leading edge: it is produced only when another bit
+  // follows, so SCLK is already idle on HOLD entry and before CS rises (BUG-021).
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_sclk
+    if (!i_rst_n_serial) begin
+      reg_sclk <= 1'b0;
+    end else begin
+      case (reg_fsm_ctrl_current_state)
+        // Between commands SCLK rests at the programmed CSR polarity (BUG-023).
+        ENUM_ST_IDLE: reg_sclk <= i_idle_cpol;
+        // SCLK moves to the command polarity one cycle before CS falls (BUG-023).
+        ENUM_ST_CHECK: reg_sclk <= w_cmd_invalid ? i_idle_cpol : reg_cpol;
+        ENUM_ST_DONE: reg_sclk <= reg_cpol;
+        default: begin
+          if (w_half_tick && !(w_to_hold && reg_cpha))
+            reg_sclk <= ~reg_sclk;
+        end
+      endcase
+    end
+  end
+
+  // Phase-dependent selects are loaded together with the state, so the pads and the counters see
+  // registered one-hot lane selects and output enables.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_phase_sel
+    if (!i_rst_n_serial) begin
+      reg_seq_nxt_state <= ENUM_ST_HOLD;
+      reg_enter_data <= 1'b0;
+      reg_enter_hold <= 1'b0;
+      reg_enter_underflow <= 1'b0;
+      reg_serial_phase <= 1'b0;
+      reg_in_cmd <= 1'b0;
+      reg_in_data <= 1'b0;
+      reg_lanes <= LPARA_LANES_1[2:0];
+      reg_oe <= 4'b0000;
+      reg_phase_load <= 32'd0;
+      reg_phase_load_bits <= 6'd0;
+      reg_phase_load_last <= 1'b0;
+    end else begin
+      reg_seq_nxt_state <= w_seq_nxt_state;
+      reg_enter_data <= (w_seq_nxt_state == ENUM_ST_DATA) & (reg_cmd_rd | ~i_tx_empty);
+      reg_enter_hold <= (w_seq_nxt_state == ENUM_ST_HOLD) |
+                        ((w_seq_nxt_state == ENUM_ST_DATA) & ~reg_cmd_rd & i_tx_empty);
+      reg_enter_underflow <= (w_seq_nxt_state == ENUM_ST_DATA) & ~reg_cmd_rd & i_tx_empty;
+      // Payload of the next command phase: the address after OPCODE, the mode bits otherwise.
+      if ((reg_fsm_ctrl_current_state == ENUM_ST_OPCODE) && reg_has_addr) begin
+        if (reg_addr_bytes == 2'd1) begin
+          reg_phase_load <= reg_lsb_first ? {8'd0, reg_addr[23:0]} : {reg_addr[23:0], 8'd0};
+          reg_phase_load_bits <= LPARA_ADDR_3BYTE_BITS[5:0];
+        end else begin
+          reg_phase_load <= reg_addr;
+          reg_phase_load_bits <= LPARA_ADDR_4BYTE_BITS[5:0];
+        end
+        reg_phase_load_last <= 1'b0;
+      end else begin
+        reg_phase_load <= reg_lsb_first ? {24'd0, reg_mode_value} : {reg_mode_value, 24'd0};
+        reg_phase_load_bits <= {1'b0, reg_mode_count};
+        reg_phase_load_last <= reg_mode_last;
+      end
+      if ((reg_fsm_ctrl_current_state == ENUM_ST_SETUP) && w_delay_done) begin
+        reg_serial_phase <= 1'b1;
+        reg_in_cmd <= 1'b1;
+        reg_lanes <= reg_opcode_lanes;
+        reg_oe <= {{2{reg_opcode_lanes[2]}}, ~reg_opcode_lanes[0], 1'b1};
+      end else if (w_to_hold) begin
+        reg_serial_phase <= 1'b0;
+        reg_in_cmd <= 1'b0;
+        reg_in_data <= 1'b0;
+        reg_lanes <= LPARA_LANES_1[2:0];
+        reg_oe <= 4'b0000;
+      end else if (w_phase_exit) begin
+        reg_in_cmd <= (reg_seq_nxt_state == ENUM_ST_ADDR) || (reg_seq_nxt_state == ENUM_ST_MODE);
+        reg_in_data <= (reg_seq_nxt_state == ENUM_ST_DATA);
+        case (reg_seq_nxt_state)
+          ENUM_ST_DATA: begin
+            reg_lanes <= reg_data_lanes;
+            reg_oe <= reg_cmd_rd ? 4'b0000 :
+                      {{2{reg_data_lanes[2]}}, ~reg_data_lanes[0], 1'b1};
+          end
+          ENUM_ST_DUMMY: begin
+            reg_lanes <= LPARA_LANES_1[2:0];
+            reg_oe <= 4'b0000;
+          end
+          default: begin
+            reg_lanes <= reg_addr_lanes;
+            reg_oe <= {{2{reg_addr_lanes[2]}}, ~reg_addr_lanes[0], 1'b1};
+          end
+        endcase
+      end
+    end
+  end
+
+  // Opcode, address, mode and dummy phases: count on sample edges, shift on shift edges. A counter
+  // changes at most every second cycle, so its registered last flag is ready for the next use.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_cmd_phase
+    if (!i_rst_n_serial) begin
+      reg_phase_shift <= 32'd0;
+      reg_bits_left <= 6'd0;
+      reg_bits_last <= 1'b0;
+      reg_first_shift <= 1'b0;
+      reg_dummy_left <= 8'd0;
+      reg_dummy_last <= 1'b0;
+    end else begin
+      reg_bits_last <= (reg_bits_left <= {3'd0, reg_lanes});
+      reg_dummy_last <= (reg_dummy_left <= 8'd1);
+      if (w_cmd_accept)
+        reg_dummy_left <= i_cmd_dummy_cycles;
+      else if ((reg_fsm_ctrl_current_state == ENUM_ST_DUMMY) && w_phase_sample)
+        reg_dummy_left <= reg_dummy_left - 8'd1;
+      if (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) begin
+        // The opcode phase is loaded at SETUP exit; in CPHA=1 its first edge must not shift.
+        reg_phase_shift <= reg_lsb_first ? {24'd0, reg_opcode} : {reg_opcode, 24'd0};
+        reg_bits_left <= LPARA_BITS_PER_BYTE[5:0];
+        reg_bits_last <= 1'b0;
+        reg_first_shift <= reg_cpha;
+      end else if (w_phase_exit) begin
+        reg_phase_shift <= reg_phase_load;
+        reg_bits_left <= reg_phase_load_bits;
+        reg_bits_last <= reg_phase_load_last;
+        reg_first_shift <= 1'b0;
+      end else if (reg_in_cmd) begin
+        if (w_phase_sample)
+          reg_bits_left <= reg_bits_left - {3'd0, reg_lanes};
+        if (w_phase_shift) begin
+          reg_first_shift <= 1'b0;
+          if (!reg_first_shift) begin
+            case (reg_lanes)
+              LPARA_LANES_4[2:0]: reg_phase_shift <= reg_lsb_first ? (reg_phase_shift >> 4) :
+                                                                     (reg_phase_shift << 4);
+              LPARA_LANES_2[2:0]: reg_phase_shift <= reg_lsb_first ? (reg_phase_shift >> 2) :
+                                                                     (reg_phase_shift << 2);
+              default:            reg_phase_shift <= reg_lsb_first ? (reg_phase_shift >> 1) :
+                                                                     (reg_phase_shift << 1);
+            endcase
+          end
+        end
+      end
+    end
+  end
+
+  // Data units are counted on sample edges for reads and writes; phase_complete marks the last
+  // sample edge of every serial phase.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_units
+    if (!i_rst_n_serial) begin
+      reg_units_left <= 16'd0;
+      reg_units_left_m1 <= 16'd0;
+      reg_units_last <= 1'b0;
+      reg_unit_cnt <= 6'd0;
+      reg_unit_end <= 1'b0;
+      reg_phase_complete <= 1'b0;
+      reg_abort <= 1'b0;
+      reg_rx_word_start <= 1'b0;
+    end else begin
+      reg_units_last <= (reg_units_left == 16'd1);
+      // Units are at least four cycles apart, so the decremented value is ready for each one.
+      reg_units_left_m1 <= reg_units_left - 16'd1;
+      if (w_cmd_accept)
+        reg_units_left <= i_cmd_byte_count;
+      else if (w_unit_done)
+        reg_units_left <= reg_units_left_m1;
+
+      if (!reg_in_data || w_unit_done) begin
+        reg_unit_cnt <= 6'd0;
+        reg_unit_end <= 1'b0;
+      end else begin
+        reg_unit_end <= ((reg_unit_cnt + {3'd0, reg_lanes}) >= reg_unit_bits);
+        if (w_phase_sample)
+          reg_unit_cnt <= reg_unit_cnt + {3'd0, reg_lanes};
+      end
+
+      if (!reg_serial_phase || w_phase_exit)
+        reg_phase_complete <= 1'b0;
+      else if (w_phase_sample && ((reg_in_cmd && reg_bits_last) ||
+               (reg_in_data && reg_unit_end && reg_units_last) ||
+               (!reg_in_cmd && !reg_in_data && reg_dummy_last)))
+        reg_phase_complete <= 1'b1;
+
+      // RX overflow finishes the unit and stops at the next shift edge (BUG-011); a missing TX word
+      // stops at once.
+      if (w_cmd_accept)
+        reg_abort <= 1'b0;
+      else if ((w_rx_unit_push && reg_rx_full) || w_tx_underflow_word ||
+               (w_phase_exit && reg_enter_underflow))
+        reg_abort <= 1'b1;
+
+      // High while the next leading edge starts a new RX word: the only place SCLK may stall.
+      if (!reg_in_data)
+        reg_rx_word_start <= w_phase_exit & reg_enter_data & reg_cmd_rd;
+      else if (w_rx_unit_push)
+        reg_rx_word_start <= ~reg_units_last & ~reg_rx_full;
+      else if (w_phase_sample)
+        reg_rx_word_start <= 1'b0;
+    end
+  end
+
+  // FIFO status is registered before use. A word lasts at least eight cycles, so the flags have
+  // settled after a push or pop before they are used again.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_fifo_sts
+    if (!i_rst_n_serial) begin
+      reg_rx_stall <= 1'b0;
+      reg_rx_full <= 1'b0;
+      reg_tx_empty <= 1'b1;
+      reg_tx_load <= 32'd0;
+    end else begin
+      reg_rx_stall <= i_rx_stall;
+      reg_rx_full <= i_rx_full;
+      reg_tx_empty <= i_tx_empty;
+      // Byte mode keeps the little-endian byte order; word mode sends one right-aligned word.
+      if (reg_lsb_first)
+        reg_tx_load <= i_tx_data;
+      else if (reg_word_mode)
+        reg_tx_load <= i_tx_data << (~reg_word_len_m1[4:0]);
+      else
+        reg_tx_load <= {i_tx_data[7:0], i_tx_data[15:8], i_tx_data[23:16], i_tx_data[31:24]};
+    end
+  end
+
+  // TX words shift on shift edges; the next word is loaded on the edge that ends one.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_tx
+    if (!i_rst_n_serial) begin
+      reg_tx_shift <= 32'd0;
+      reg_tx_word_valid <= 1'b0;
+      reg_tx_word_bits_left <= 6'd0;
+      reg_tx_word_last <= 1'b0;
+      reg_tx_pop <= 1'b0;
+    end else begin
+      // The FIFO pops one cycle after the word was taken; the next word is needed much later.
+      reg_tx_pop <= w_tx_pop;
+      if (w_cmd_accept || w_tx_underflow_word)
+        reg_tx_word_valid <= 1'b0;
+      else if (w_tx_pop)
+        reg_tx_word_valid <= 1'b1;
+      if (w_tx_pop) begin
+        reg_tx_shift <= reg_tx_load;
+        reg_tx_word_bits_left <= reg_word_mode ? reg_unit_bits : LPARA_TX_WORD_BITS[5:0];
+        reg_tx_word_last <= 1'b0;
+      end else begin
+        reg_tx_word_last <= (reg_tx_word_bits_left <= {3'd0, reg_lanes});
+        if (reg_in_data && w_shift_raw) begin
+          case (reg_lanes)
+            LPARA_LANES_4[2:0]: reg_tx_shift <= reg_lsb_first ? (reg_tx_shift >> 4) :
+                                                                (reg_tx_shift << 4);
+            LPARA_LANES_2[2:0]: reg_tx_shift <= reg_lsb_first ? (reg_tx_shift >> 2) :
+                                                                (reg_tx_shift << 2);
+            default:            reg_tx_shift <= reg_lsb_first ? (reg_tx_shift >> 1) :
+                                                                (reg_tx_shift << 1);
+          endcase
+          reg_tx_word_bits_left <= reg_tx_word_bits_left - {3'd0, reg_lanes};
+        end
+      end
+    end
+  end
+
+  // RX bits shift in on sample edges, from the right for MSB first and from the left for LSB
+  // first. The finished unit is aligned and packed in the next cycle, before the next sample edge.
+  always_comb begin : p_com_rx_map
+    case (reg_lanes)
       LPARA_LANES_2[2:0]: w_in_bits = {2'b00, i_spi_io_i[1:0]};
       LPARA_LANES_4[2:0]: w_in_bits = i_spi_io_i;
       default:            w_in_bits = {3'b000, i_spi_io_i[1]};
     endcase
-    if (reg_lsb_first)
-      w_rx_acc_nxt = reg_rx_acc | ({28'd0, w_in_bits} << reg_unit_cnt[4:0]);
-    else
-      w_rx_acc_nxt = (reg_rx_acc << w_lane_count) | {28'd0, w_in_bits};
+    case (reg_lanes)
+      LPARA_LANES_2[2:0]: w_rx_acc_nxt = reg_lsb_first ? {w_in_bits[1:0], reg_rx_acc[31:2]} :
+                                                         {reg_rx_acc[29:0], w_in_bits[1:0]};
+      LPARA_LANES_4[2:0]: w_rx_acc_nxt = reg_lsb_first ? {w_in_bits, reg_rx_acc[31:4]} :
+                                                         {reg_rx_acc[27:0], w_in_bits};
+      default:            w_rx_acc_nxt = reg_lsb_first ? {w_in_bits[0], reg_rx_acc[31:1]} :
+                                                         {reg_rx_acc[30:0], w_in_bits[0]};
+    endcase
+    w_rx_unit = reg_lsb_first ? (reg_rx_acc >> (~reg_word_len_m1[4:0])) : reg_rx_acc;
     w_rx_word_nxt = reg_rx_word;
     w_rx_word_nxt[(reg_rx_byte_idx * LPARA_BITS_PER_BYTE) +: LPARA_BITS_PER_BYTE] =
-      w_rx_acc_nxt[7:0];
-    // Byte mode keeps the little-endian byte order; word mode sends one right-aligned word.
-    w_tx_word_bits = reg_word_mode ? reg_unit_bits : LPARA_TX_WORD_BITS[5:0];
-    if (reg_word_mode)
-      w_tx_load_data = reg_lsb_first ? i_tx_data : (i_tx_data << (6'd32 - reg_unit_bits));
-    else
-      w_tx_load_data = reg_lsb_first ? i_tx_data :
-                       {i_tx_data[7:0], i_tx_data[15:8], i_tx_data[23:16], i_tx_data[31:24]};
-    w_out_shift = reg_phase_shift;
-    if (reg_fsm_ctrl_current_state == ENUM_ST_DATA)
-      w_out_shift = reg_tx_word_valid ? reg_tx_shift : 32'd0;
+      w_rx_unit[7:0];
+  end
+
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_rx
+    if (!i_rst_n_serial) begin
+      reg_rx_acc <= 32'd0;
+      reg_rx_fin <= 1'b0;
+      reg_rx_fin_push <= 1'b0;
+      reg_rx_push_due <= 1'b0;
+      reg_rx_word <= 32'd0;
+      reg_rx_byte_idx <= 2'd0;
+      reg_rx_data <= 32'd0;
+      reg_rx_push_pulse <= 1'b0;
+    end else begin
+      reg_rx_fin <= w_unit_done & reg_cmd_rd;
+      reg_rx_fin_push <= w_rx_unit_push & ~reg_rx_full;
+      reg_rx_push_pulse <= reg_rx_fin_push;
+      reg_rx_push_due <= reg_word_mode | (reg_rx_byte_idx == LPARA_BYTE_LAST_IDX[1:0]) |
+                         (reg_units_left == 16'd1);
+      if (!reg_in_data || reg_rx_fin)
+        reg_rx_acc <= 32'd0;
+      else if (w_phase_sample)
+        reg_rx_acc <= w_rx_acc_nxt;
+      if (reg_rx_fin_push)
+        reg_rx_data <= reg_word_mode ? w_rx_unit : w_rx_word_nxt;
+      if (w_cmd_accept || reg_rx_fin_push) begin
+        reg_rx_word <= 32'd0;
+        reg_rx_byte_idx <= 2'd0;
+      end else if (reg_rx_fin) begin
+        reg_rx_word <= w_rx_word_nxt;
+        reg_rx_byte_idx <= reg_rx_byte_idx + 2'd1;
+      end
+    end
+  end
+
+  // CS setup, hold and inactive delays, and the status pulses.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_ctrl_sts
+    if (!i_rst_n_serial) begin
+      reg_delay_left <= 8'd0;
+      reg_cs_high_left <= 8'd0;
+      reg_busy <= 1'b0;
+      reg_done_pulse <= 1'b0;
+      reg_fl_err_pulse <= 1'b0;
+      reg_tx_err_pulse <= 1'b0;
+      reg_rx_err_pulse <= 1'b0;
+    end else begin
+      // Every path into HOLD applies the programmed CS hold.
+      if (reg_fsm_ctrl_current_state == ENUM_ST_LOAD)
+        reg_delay_left <= reg_cs_setup;
+      else if (w_to_hold)
+        reg_delay_left <= reg_cs_hold;
+      else if (!w_delay_done)
+        reg_delay_left <= reg_delay_left - 8'd1;
+      if (reg_fsm_ctrl_current_state == ENUM_ST_DONE)
+        reg_cs_high_left <= reg_cs_high;
+      else if (reg_cs_high_left != 8'd0)
+        reg_cs_high_left <= reg_cs_high_left - 8'd1;
+      // A rejected command never raises busy; done is reported only without an error.
+      if (reg_fsm_ctrl_current_state == ENUM_ST_CHECK)
+        reg_busy <= ~w_cmd_invalid;
+      else if ((reg_fsm_ctrl_current_state == ENUM_ST_HIGH) && (reg_cs_high_left == 8'd0))
+        reg_busy <= 1'b0;
+      reg_done_pulse <= (reg_fsm_ctrl_current_state == ENUM_ST_HOLD) & w_delay_done & ~reg_abort;
+      reg_fl_err_pulse <= (reg_fsm_ctrl_current_state == ENUM_ST_CHECK) & w_cmd_invalid;
+      reg_tx_err_pulse <= w_tx_underflow_word | (w_phase_exit & reg_enter_underflow);
+      reg_rx_err_pulse <= w_rx_unit_push & reg_rx_full;
+    end
   end
 
   // Drive the current phase's active lanes. The receiver owns IO1 for standard reads.
   always_comb begin : p_com_serial_pads
     o_clk_spi_ctrl = reg_sclk;
     o_spi_cs_ctrl_n = reg_cs_n;
-    case (w_lane_count)
-      LPARA_LANES_2[2:0]: w_lane_oe = 4'b0011;
-      LPARA_LANES_4[2:0]: w_lane_oe = 4'b1111;
-      default:            w_lane_oe = 4'b0001;
-    endcase
-    o_spi_io_oe = 4'b0000;
-    if ((reg_fsm_ctrl_current_state == ENUM_ST_OPCODE) ||
-        (reg_fsm_ctrl_current_state == ENUM_ST_ADDR) ||
-        (reg_fsm_ctrl_current_state == ENUM_ST_MODE) || w_data_wr)
-      o_spi_io_oe = w_lane_oe;
+    o_spi_io_oe = reg_oe;
+    w_out_shift = reg_phase_shift;
+    if (reg_in_data)
+      w_out_shift = reg_tx_word_valid ? reg_tx_shift : 32'd0;
     o_spi_io_o = 4'b0000;
-    case (w_lane_count)
+    case (reg_lanes)
       LPARA_LANES_2[2:0]: o_spi_io_o[1:0] = reg_lsb_first ? w_out_shift[1:0] : w_out_shift[31:30];
       LPARA_LANES_4[2:0]: o_spi_io_o[3:0] = reg_lsb_first ? w_out_shift[3:0] : w_out_shift[31:28];
       default:            o_spi_io_o[0]   = reg_lsb_first ? w_out_shift[0] : w_out_shift[31];
@@ -431,260 +818,9 @@ module m_qspi_controller_engine #(
     o_fl_err = reg_fl_err_pulse;
     o_tx_err = reg_tx_err_pulse;
     o_rx_err = reg_rx_err_pulse;
-    // A TX word is popped when DATA starts and when the previous word ends with units left.
-    o_tx_pop = ((reg_fsm_ctrl_current_state != ENUM_ST_DATA) && w_phase_shift &&
-                reg_phase_complete && w_enter_data && !reg_cmd_rd) ||
-               (w_tx_word_end & ~i_tx_empty);
+    o_tx_pop = reg_tx_pop;
     o_rx_push = reg_rx_push_pulse;
     o_rx_data = reg_rx_data;
-  end
-
-  // Transfer and timing state is separate from the FSM state register.
-  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_ctrl_data
-    if (!i_rst_n_serial) begin
-      reg_div_count <= 16'd0;
-      reg_clk_divisor <= 16'd0;
-      reg_delay_left <= 8'd0;
-      reg_cs_hold <= 8'd0;
-      reg_cs_high <= 8'd0;
-      reg_cs_high_left <= 8'd0;
-      reg_dummy_left <= 8'd0;
-      reg_format <= LPARA_FMT_STD[2:0];
-      reg_cpol <= 1'b0;
-      reg_cpha <= 1'b0;
-      reg_lsb_first <= 1'b0;
-      reg_cmd_rd <= 1'b0;
-      reg_cs_sel <= 4'd0;
-      reg_opcode <= 8'd0;
-      reg_addr <= 32'd0;
-      reg_addr_bytes <= 2'd0;
-      reg_mode_value <= 8'd0;
-      reg_mode_count <= 5'd0;
-      reg_word_mode <= 1'b0;
-      reg_unit_bits <= LPARA_BITS_PER_BYTE[5:0];
-      reg_units_left <= 16'd0;
-      reg_unit_cnt <= 6'd0;
-      reg_bits_left <= 6'd0;
-      reg_phase_shift <= 32'd0;
-      reg_tx_shift <= 32'd0;
-      reg_tx_word_valid <= 1'b0;
-      reg_tx_word_bits_left <= 6'd0;
-      reg_rx_acc <= 32'd0;
-      reg_rx_word <= 32'd0;
-      reg_rx_byte_idx <= 2'd0;
-      reg_rx_data <= 32'd0;
-      reg_rx_push_pulse <= 1'b0;
-      reg_abort <= 1'b0;
-      reg_phase_complete <= 1'b0;
-      reg_first_shift <= 1'b0;
-      reg_sclk <= 1'b0;
-      reg_busy <= 1'b0;
-      reg_done_pulse <= 1'b0;
-      reg_fl_err_pulse <= 1'b0;
-      reg_tx_err_pulse <= 1'b0;
-      reg_rx_err_pulse <= 1'b0;
-    end else begin
-      reg_done_pulse <= 1'b0;
-      reg_fl_err_pulse <= 1'b0;
-      reg_tx_err_pulse <= 1'b0;
-      reg_rx_err_pulse <= 1'b0;
-      reg_rx_push_pulse <= 1'b0;
-      reg_busy <= (w_fsm_ctrl_nxt_state != ENUM_ST_IDLE);
-      case (reg_fsm_ctrl_current_state)
-      ENUM_ST_IDLE: begin
-        reg_div_count <= 16'd0;
-        // Between commands SCLK rests at the programmed CSR polarity (BUG-023).
-        reg_sclk <= i_idle_cpol;
-        if (w_cmd_accept) begin
-          if (w_cmd_invalid) begin
-            reg_fl_err_pulse <= 1'b1;
-          end else begin
-            // SCLK moves to the command polarity one cycle before CS falls (BUG-023).
-            reg_sclk <= i_cpol;
-            reg_format <= i_cmd_format;
-            reg_cpol <= i_cpol;
-            reg_cpha <= i_cpha;
-            reg_lsb_first <= i_lsb_first;
-            reg_cmd_rd <= i_cmd_rd;
-            reg_cs_sel <= i_cs_sel;
-            reg_clk_divisor <= i_clk_divisor;
-            reg_cs_hold <= i_cs_hold;
-            reg_cs_high <= i_cs_high;
-            reg_opcode <= i_cmd_opcode;
-            reg_addr <= i_cmd_addr;
-            reg_addr_bytes <= i_cmd_addr_bytes;
-            reg_mode_value <= i_cmd_mode_value;
-            reg_mode_count <= i_cmd_mode_count;
-            reg_dummy_left <= i_cmd_dummy_cycles;
-            reg_units_left <= i_cmd_byte_count;
-            reg_word_mode <= (i_cmd_word_len_m1 != LPARA_WORD_LEN_M1_BYTE[5:0]);
-            reg_unit_bits <= i_cmd_word_len_m1 + 6'd1;
-            reg_delay_left <= i_cs_setup;
-            reg_abort <= 1'b0;
-            reg_phase_complete <= 1'b0;
-            reg_tx_word_valid <= 1'b0;
-            reg_unit_cnt <= 6'd0;
-            reg_rx_acc <= 32'd0;
-            reg_rx_word <= 32'd0;
-            reg_rx_byte_idx <= 2'd0;
-          end
-        end
-      end
-      ENUM_ST_LOAD: begin
-        reg_div_count <= 16'd0;
-      end
-      ENUM_ST_SETUP, ENUM_ST_HOLD: begin
-        reg_div_count <= 16'd0;
-        if (reg_delay_left != 8'd0)
-          reg_delay_left <= reg_delay_left - 8'd1;
-      end
-      ENUM_ST_DONE: begin
-        reg_div_count <= 16'd0;
-        reg_sclk <= reg_cpol;
-        reg_cs_high_left <= reg_cs_high;
-      end
-      ENUM_ST_HIGH: begin
-        if (reg_cs_high_left != 8'd0)
-          reg_cs_high_left <= reg_cs_high_left - 8'd1;
-      end
-      default: begin
-        // Serial phases OPCODE, ADDR, MODE, DUMMY and DATA.
-        if (w_stall) begin
-          reg_div_count <= reg_div_count;
-        end else if (w_half_tick) begin
-          reg_div_count <= 16'd0;
-          if (w_sclk_toggle)
-            reg_sclk <= ~reg_sclk;
-        end else begin
-          reg_div_count <= reg_div_count + 16'd1;
-        end
-
-        // Opcode, address and mode bits: count on sample edges, shift on shift edges.
-        if ((reg_fsm_ctrl_current_state == ENUM_ST_OPCODE) ||
-            (reg_fsm_ctrl_current_state == ENUM_ST_ADDR) ||
-            (reg_fsm_ctrl_current_state == ENUM_ST_MODE)) begin
-          if (w_phase_sample) begin
-            if (reg_bits_left <= w_lane_count_6) begin
-              reg_bits_left <= 6'd0;
-              reg_phase_complete <= 1'b1;
-            end else begin
-              reg_bits_left <= reg_bits_left - w_lane_count_6;
-            end
-          end
-          if (w_phase_shift) begin
-            reg_first_shift <= 1'b0;
-            if (!reg_first_shift)
-              reg_phase_shift <= reg_lsb_first ? (reg_phase_shift >> w_lane_count) :
-                                                 (reg_phase_shift << w_lane_count);
-          end
-        end
-
-        // Dummy cycles are counted on sample edges.
-        if ((reg_fsm_ctrl_current_state == ENUM_ST_DUMMY) && w_phase_sample) begin
-          if (reg_dummy_left <= 8'd1) begin
-            reg_dummy_left <= 8'd0;
-            reg_phase_complete <= 1'b1;
-          end else begin
-            reg_dummy_left <= reg_dummy_left - 8'd1;
-          end
-        end
-
-        // Data units are counted on sample edges for reads and writes.
-        if ((reg_fsm_ctrl_current_state == ENUM_ST_DATA) && w_phase_sample) begin
-          if (reg_cmd_rd)
-            reg_rx_acc <= w_rx_acc_nxt;
-          reg_unit_cnt <= reg_unit_cnt + w_lane_count_6;
-        end
-        if (w_unit_done) begin
-          reg_unit_cnt <= 6'd0;
-          reg_units_left <= reg_units_left - 16'd1;
-          if (w_unit_last)
-            reg_phase_complete <= 1'b1;
-          if (reg_cmd_rd) begin
-            reg_rx_acc <= 32'd0;
-            if (w_rx_push_due) begin
-              reg_rx_word <= 32'd0;
-              reg_rx_byte_idx <= 2'd0;
-              if (i_rx_full) begin
-                // RX overflow: finish this unit, stop at the next shift edge (BUG-011).
-                reg_rx_err_pulse <= 1'b1;
-                reg_abort <= 1'b1;
-              end else begin
-                reg_rx_push_pulse <= 1'b1;
-                reg_rx_data <= reg_word_mode ? w_rx_acc_nxt : w_rx_word_nxt;
-              end
-            end else begin
-              reg_rx_word <= w_rx_word_nxt;
-              reg_rx_byte_idx <= reg_rx_byte_idx + 2'd1;
-            end
-          end
-        end
-
-        // TX words shift on shift edges; the next word is loaded on the edge that ends one.
-        if (w_data_wr && w_phase_shift) begin
-          reg_tx_shift <= reg_lsb_first ? (reg_tx_shift >> w_lane_count) :
-                                          (reg_tx_shift << w_lane_count);
-          reg_tx_word_bits_left <= (reg_tx_word_bits_left <= w_lane_count_6) ? 6'd0 :
-                                   (reg_tx_word_bits_left - w_lane_count_6);
-        end
-        if (o_tx_pop) begin
-          reg_tx_shift <= w_tx_load_data;
-          reg_tx_word_valid <= 1'b1;
-          reg_tx_word_bits_left <= w_tx_word_bits;
-        end
-        if (w_tx_underflow_word || (w_phase_shift && reg_phase_complete && w_tx_underflow_entry &&
-                                    (reg_fsm_ctrl_current_state != ENUM_ST_DATA))) begin
-          reg_tx_word_valid <= 1'b0;
-          reg_tx_err_pulse <= 1'b1;
-          reg_abort <= 1'b1;
-        end
-
-        // Load the next phase on its entry edge.
-        if (w_fsm_ctrl_nxt_state != reg_fsm_ctrl_current_state) begin
-          reg_phase_complete <= 1'b0;
-          case (w_fsm_ctrl_nxt_state)
-            ENUM_ST_ADDR: begin
-              if (reg_addr_bytes == 2'd1) begin
-                reg_phase_shift <= reg_lsb_first ? {8'd0, reg_addr[23:0]} : {reg_addr[23:0], 8'd0};
-                reg_bits_left <= LPARA_ADDR_3BYTE_BITS[5:0];
-              end else begin
-                reg_phase_shift <= reg_addr;
-                reg_bits_left <= LPARA_ADDR_4BYTE_BITS[5:0];
-              end
-            end
-            ENUM_ST_MODE: begin
-              reg_phase_shift <= reg_lsb_first ? {24'd0, reg_mode_value} : {reg_mode_value, 24'd0};
-              reg_bits_left <= {1'b0, reg_mode_count};
-            end
-            ENUM_ST_DATA: begin
-              reg_unit_cnt <= 6'd0;
-              reg_rx_acc <= 32'd0;
-              reg_rx_word <= 32'd0;
-              reg_rx_byte_idx <= 2'd0;
-            end
-            default: begin
-              reg_phase_shift <= reg_phase_shift;
-            end
-          endcase
-        end
-      end
-      endcase
-
-      // The opcode phase is loaded at SETUP exit; in CPHA=1 its first edge must not shift.
-      if ((reg_fsm_ctrl_current_state == ENUM_ST_SETUP) &&
-          (w_fsm_ctrl_nxt_state == ENUM_ST_OPCODE)) begin
-        reg_phase_shift <= reg_lsb_first ? {24'd0, reg_opcode} : {reg_opcode, 24'd0};
-        reg_bits_left <= LPARA_BITS_PER_BYTE[5:0];
-        reg_phase_complete <= 1'b0;
-        reg_first_shift <= reg_cpha;
-      end
-
-      // Every path into HOLD applies the programmed CS hold; done only without an error.
-      if (w_to_hold)
-        reg_delay_left <= reg_cs_hold;
-      if ((reg_fsm_ctrl_current_state == ENUM_ST_HOLD) && (w_fsm_ctrl_nxt_state == ENUM_ST_DONE))
-        reg_done_pulse <= ~reg_abort;
-    end
   end
 
 endmodule

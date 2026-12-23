@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the BUG-001..BUG-037 testcases with Icarus Verilog (iverilog/vvp in PATH).
+# Run the BUG-001..BUG-041 testcases with Icarus Verilog (iverilog/vvp in PATH).
 # usage: sh run_bug_tests.sh [TC ...] [-o <output dir>] [-r <rtl dir> -old]
 #   default: all testcases on ../../rtl, output ./out
 #   -r <dir>  take the m_qspi*.sv files from <dir> (for example an unmodified copy)
@@ -12,6 +12,7 @@
 #   TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM (expects an elaboration error)
 #   TC_TOP_XIP_CDC TC_TOP_CTRL_CDC (built with cdc_jitter_cells.sv in place of VLSIT_CELL_SYNC_2FF_RN)
 # Structural checks: TC_CDC_SYNC_CELLS (no plain-flop synchroniser), TC_NO_LATCH (no latch),
+#   TC_TIMING_600 (syn/run_syn.sh: 600 MHz and 15 cells per path, needs yosys and Python),
 #   TC_SDC_PERIODS (constraints/m_qspi.sdc loaded by sdc_check.tcl with tclsh),
 #   TC_AFIFO_PIN (checked-out 001_AsyncGrayFIFO commit equals the pin in rtl/filelist.f)
 # FIFO contract bench: TC_AFIFO_CONTRACT (m_qspi_async_fifo semantics QSPI relies on)
@@ -36,7 +37,7 @@ TGT_TCS="TC_TGT_TX_ORDER TC_TGT_FALSE_TXERR TC_TGT_PARTIAL TC_TGT_EVENTS"
 TOP_TCS="TC_TOP_FLUSH TC_TOP_ERR_CLASS TC_TOP_ROLE_VETO TC_TOP_XIP_EVENTS TC_TOP_XIP_STALL \
  TC_TOP_XIP_CFG TC_TOP_XIP_TGTCS TC_TOP_STATUS TC_TOP_TGT_ERR TC_TOP_TGT_EVENTS \
  TC_TOP_TGT_CLKSEL TC_TOP_HEAD_RACE TC_TOP_PARAM TC_TOP_XIP_CDC TC_TOP_CTRL_CDC"
-STRUCT_TCS="TC_CDC_SYNC_CELLS TC_NO_LATCH TC_SDC_PERIODS TC_AFIFO_PIN"
+STRUCT_TCS="TC_CDC_SYNC_CELLS TC_NO_LATCH TC_SDC_PERIODS TC_AFIFO_PIN TC_TIMING_600"
 FIFO_TCS="TC_AFIFO_CONTRACT"
 SDC=$HERE/../../constraints/m_qspi.sdc
 [ -z "$TCS" ] && TCS="$ENG_TCS $TGT_TCS $TOP_TCS $FIFO_TCS $STRUCT_TCS"
@@ -84,6 +85,16 @@ for TC in $TCS; do
       *) R="TEST $TC FAIL (AFIFO $CUR differs from pin $PIN: run TC_AFIFO_CONTRACT and the full regression, then update the pin)" ;;
     esac; fi
     echo "$R" >> "$LOG"
+  elif [ "$TC" = "TC_TIMING_600" ]; then
+    # BUG-038..BUG-041: no path over 1667 ps or 15 cells in three configurations (syn/run_syn.sh).
+    for C in def xip max; do
+      sh "$HERE/../../syn/run_syn.sh" $C "$OUT/$TC.$C" -r "$RTL" > "$OUT/$TC.$C.txt" 2>&1 &
+    done
+    wait
+    for C in def xip max; do echo "$C: $(tail -n 1 "$OUT/$TC.$C.txt")"; done > "$LOG"
+    if [ "$(grep -c 'RESULT: PASS' "$LOG")" = 3 ]; then R="TEST $TC PASS"
+    else R="TEST $TC FAIL ($(tr '\n' ' ' < "$LOG"))"; fi
+    echo "$R" >> "$LOG"
   elif [ "$TC" = "TC_SDC_PERIODS" ]; then
     tclsh "$HERE/sdc_check.tcl" "$SDC" > "$LOG" 2>&1
     R=$(grep "^TEST $TC" "$LOG")
@@ -100,10 +111,15 @@ for TC in $TCS; do
     echo "$R" >> "$LOG"
   else
     case $BENCH in
-      fifo) iverilog -g2012 -s tb_qspi_afifo_contract -o "$OUT/$TC.vvp" "$HERE/tb_qspi_afifo_contract.sv" \
-             $AFIFO "$RTL/m_qspi_async_fifo.sv" > "$LOG" 2>&1 ;;
+      fifo) # The smallest, the default and the largest synthesised depth (BUG-039 local storage).
+           for D in 2 64 16; do
+             iverilog -g2012 -P tb_qspi_afifo_contract.DEPTH=$D -s tb_qspi_afifo_contract \
+               -o "$OUT/$TC.vvp" "$HERE/tb_qspi_afifo_contract.sv" $AFIFO \
+               $(ls "$RTL"/m_qspi_async_fifo.sv "$RTL"/m_qspi_fifo_mem.sv 2>/dev/null) >> "$LOG" 2>&1
+             [ $D = 16 ] || vvp -n "$OUT/$TC.vvp" +TC=$TC.D$D >> "$LOG" 2>&1
+           done ;;
       tgt) iverilog -g2012 $DEF -s tb_qspi_tgt_engine_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_tgt_engine_bugs.sv" \
-             $AFIFO $WS/000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_SN.sv "$RTL/m_qspi_async_fifo.sv" "$RTL/m_qspi_target_engine.sv" > "$LOG" 2>&1 ;;
+             $AFIFO $WS/000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_SN.sv $(ls "$RTL"/m_qspi_async_fifo.sv "$RTL"/m_qspi_fifo_mem.sv 2>/dev/null) "$RTL/m_qspi_target_engine.sv" > "$LOG" 2>&1 ;;
       top) F="$TOP_FILES"; case "$TC" in TC_TOP_XIP_CDC|TC_TOP_CTRL_CDC) F="$JIT_FILES" ;; esac
            iverilog -g2012 -s tb_qspi_top_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_top_bugs.sv" \
              $F > "$LOG" 2>&1 ;;
@@ -111,7 +127,8 @@ for TC in $TCS; do
              "$RTL/m_qspi_controller_engine.sv" > "$LOG" 2>&1 ;;
     esac
     vvp -n "$OUT/$TC.vvp" +TC=$TC >> "$LOG" 2>&1
-    R=$(grep "^TEST $TC" "$LOG")
+    R=$(grep "^TEST $TC " "$LOG")
+    grep -q "^TEST $TC\.D.* FAIL" "$LOG" && R="TEST $TC FAIL (another FIFO depth, see $LOG)"
   fi
   [ -z "$R" ] && R="TEST $TC FAIL (no result, see $LOG)"
   echo "$R"

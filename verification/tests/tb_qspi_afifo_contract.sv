@@ -8,8 +8,7 @@
 //                      push/pop gaps.
 // A change of the 001_AsyncGrayFIFO pin in rtl/filelist.f needs this testcase and the full bug
 // regression to pass.
-module tb_qspi_afifo_contract;
-  localparam int DEPTH = 16;
+module tb_qspi_afifo_contract #(parameter int DEPTH = 16);
 
   logic        clk_wr = 1'b0;
   logic        clk_rd = 1'b0;
@@ -25,7 +24,7 @@ module tb_qspi_afifo_contract;
   always #3.5 clk_rd = ~clk_rd;
 
   m_qspi_async_fifo #(
-    .PARA_FIFO_DEPTH  (32'd16),
+    .PARA_FIFO_DEPTH  (DEPTH),
     .PARA_FIFO_DATA_W (32'd32)
   ) dut (
     .i_clk_wr    (clk_wr),

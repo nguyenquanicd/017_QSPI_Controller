@@ -11,6 +11,7 @@ m_qspi_arbiter.sv
 ../../001_AsyncGrayFIFO/rtl/m_vlsit_afifo_rd.sv
 ../../001_AsyncGrayFIFO/rtl/m_vlsit_afifo_wr.sv
 ../../001_AsyncGrayFIFO/rtl/m_vlsit_afifo_top.sv
+m_qspi_fifo_mem.sv
 m_qspi_async_fifo.sv
 m_qspi_axi_xip.sv
 m_qspi_mailbox.sv

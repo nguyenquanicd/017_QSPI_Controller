@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-11-02
+ * Date         : 2026-12-23
  * Description  : Parameterized dual-clock FIFO wrapper reused for TX, RX and CDC payload queues.
  *                The underlying Gray FIFO is supplied by common_rtl.
  */
@@ -23,8 +23,9 @@ module m_qspi_async_fifo #(
   // Parameter unit: count
   parameter logic [31:0] PARA_WR_THR = 32'd1,
   localparam logic [31:0] LPARA_AFIFO_SYNC_CELL = 32'd2,
-  localparam logic [31:0] LPARA_PTR_W = $clog2(PARA_FIFO_DEPTH) + 32'd1,
-  localparam logic [31:0] LPARA_AFIFO_MEM_ARRAY = 32'd0
+  localparam logic [31:0] LPARA_ADDR_W = $clog2(PARA_FIFO_DEPTH),
+  localparam logic [31:0] LPARA_PTR_W = LPARA_ADDR_W + 32'd1,
+  localparam logic [31:0] LPARA_FULL_MSK = 32'd3 << (LPARA_PTR_W - 32'd2)
 ) (
   // Write clock and reset
   input  wire                         i_clk_wr,
@@ -49,42 +50,153 @@ module m_qspi_async_fifo #(
   output logic                        o_rd_full
 );
 
-  logic w_rd_not_full;
-  logic [LPARA_PTR_W-1:0] w_wr_thr;
-  logic [LPARA_PTR_W-1:0] w_rd_thr;
+  logic w_rd_acc;
+  logic w_req_wr;
+  logic w_ack_rd;
+  logic w_mem_wr_en;
+  logic [LPARA_PTR_W-1:0]      w_wr_gray;
+  logic [LPARA_PTR_W-1:0]      w_rd_gray;
+  logic [LPARA_PTR_W-1:0]      w_rd_gray_sync;
+  logic [LPARA_PTR_W-1:0]      w_wr_gray_sync;
+  logic [LPARA_ADDR_W-1:0]     w_mem_wr_addr;
+  logic [PARA_FIFO_DATA_W-1:0] w_mem_wr_data;
+  logic [PARA_FIFO_DATA_W-1:0] w_mem_rd_data;
 
-  // Status thresholds give each side its own registered-pointer view of the occupancy (BUG-022).
-  assign w_wr_thr = PARA_WR_THR[LPARA_PTR_W-1:0];
-  assign w_rd_thr = PARA_FIFO_DEPTH[LPARA_PTR_W-1:0] - 1'b1;
-  assign o_rd_full = ~w_rd_not_full;
+  // The pointer, flag and synchronizer modules of the shared FIFO are used unchanged; only the
+  // storage is local (BUG-039). The software reset is tied inactive because the top-level reset
+  // clears both pointer domains, so its request and the read block term carry nothing (BUG-037).
+  assign w_rd_acc = i_rd_en & ~o_empty;
 
-  // The FIFO reset is tied inactive because top-level reset clears both pointer domains.
-  m_vlsit_afifo_top #(
-    .PARA_AFIFO_DEPTH        (PARA_FIFO_DEPTH),
-    .PARA_AFIFO_DATA_W       (PARA_FIFO_DATA_W),
-    .PARA_AFIFO_CELL_TYPE    (LPARA_AFIFO_SYNC_CELL),
-    .PARA_AFIFO_MEM_USE_MACRO(LPARA_AFIFO_MEM_ARRAY)
-  ) u_afifo (
-    .i_clk_wr       (i_clk_wr),
-    .i_rst_n_wr     (i_rst_n_wr),
-    .i_wr_en        (i_wr_en),
-    .i_wr_data      (i_wr_data),
-    .i_full_thr     (w_wr_thr),
-    .o_full         (o_full),
-    .o_full_thr     (o_wr_thr),
-    .o_overflow     (o_overflow),
-    .i_rst_n_sw     (1'b1),
-    .o_sw_rst_busy  (),
-    .i_clk_rd       (i_clk_rd),
-    .i_rst_n_rd     (i_rst_n_rd),
-    .i_rd_en        (i_rd_en),
-    .i_empty_thr    (w_rd_thr),
-    .o_rd_data      (o_rd_data),
-    .o_empty        (o_empty),
-    .o_empty_thr    (w_rd_not_full),
-    .o_underflow    (o_underflow),
-    // The software FIFO reset is tied off, so the read block term carries nothing here (BUG-037).
-    .o_rd_blk       ()
+  m_vlsit_afifo_wr #(
+    .PARA_AFIFO_DEPTH     (PARA_FIFO_DEPTH),
+    .PARA_AFIFO_DATA_W    (PARA_FIFO_DATA_W),
+    .PARA_AFIFO_CELL_TYPE (LPARA_AFIFO_SYNC_CELL)
+  ) u_afifo_wr (
+    .i_clk_wr      (i_clk_wr),
+    .i_rst_n_wr    (i_rst_n_wr),
+    .i_wr_en       (i_wr_en),
+    .i_wr_data     (i_wr_data),
+    .i_full_thr    ('0),
+    .i_rst_n_sw    (1'b1),
+    .i_rd_gray     (w_rd_gray),
+    .i_ack_rd      (w_ack_rd),
+    .o_full        (o_full),
+    .o_full_thr    (),
+    .o_overflow    (o_overflow),
+    .o_sw_rst_busy (),
+    .o_wr_gray     (w_wr_gray),
+    .o_req_wr      (w_req_wr),
+    .o_mem_wr_en   (w_mem_wr_en),
+    .o_mem_wr_addr (w_mem_wr_addr),
+    .o_mem_wr_data (w_mem_wr_data)
   );
+
+  m_vlsit_afifo_rd #(
+    .PARA_AFIFO_DEPTH     (PARA_FIFO_DEPTH),
+    .PARA_AFIFO_DATA_W    (PARA_FIFO_DATA_W),
+    .PARA_AFIFO_CELL_TYPE (LPARA_AFIFO_SYNC_CELL)
+  ) u_afifo_rd (
+    .i_clk_rd      (i_clk_rd),
+    .i_rst_n_rd    (i_rst_n_rd),
+    .i_rd_en       (i_rd_en),
+    .i_empty_thr   ('0),
+    .i_wr_gray     (w_wr_gray),
+    .i_req_wr      (w_req_wr),
+    .i_mem_rd_data (w_mem_rd_data),
+    .o_rd_data     (o_rd_data),
+    .o_empty       (o_empty),
+    .o_empty_thr   (),
+    .o_underflow   (o_underflow),
+    .o_rd_blk      (),
+    .o_rd_gray     (w_rd_gray),
+    .o_ack_rd      (w_ack_rd),
+    .o_mem_rd_addr ()
+  );
+
+  m_qspi_fifo_mem #(
+    .PARA_FIFO_DEPTH  (PARA_FIFO_DEPTH),
+    .PARA_FIFO_DATA_W (PARA_FIFO_DATA_W)
+  ) u_mem (
+    .i_clk_wr      (i_clk_wr),
+    .i_wr_en       (w_mem_wr_en),
+    .i_wr_addr     (w_mem_wr_addr),
+    .i_wr_data     (w_mem_wr_data),
+    .i_clk_rd      (i_clk_rd),
+    .i_rst_n_rd    (i_rst_n_rd),
+    .i_rd_acc      (w_rd_acc),
+    .o_rd_data     (w_mem_rd_data)
+  );
+
+  // Each side reads the occupancy from its own registered pointer and its own synchronized copy of
+  // the other pointer (BUG-022).
+  m_vlsit_afifo_sync #(
+    .PARA_AFIFO_SYNC_W       (LPARA_PTR_W),
+    .PARA_AFIFO_SYNC_RST_VAL (32'd0),
+    .PARA_AFIFO_CELL_TYPE    (LPARA_AFIFO_SYNC_CELL)
+  ) u_level_sync (
+    .i_clk_dst   (i_clk_wr),
+    .i_rst_n_dst (i_rst_n_wr),
+    .i_data      (w_rd_gray),
+    .o_data      (w_rd_gray_sync)
+  );
+
+  // A write threshold above one needs the full occupancy. It is computed in three registered steps
+  // from the synchronized read pointer (BUG-039), so it follows the FIFO after
+  // four write clocks; the user keeps that many clocks between its writes.
+  generate
+    if (PARA_WR_THR > 32'd1) begin : gen_wr_level
+      logic [LPARA_PTR_W-1:0] w_wr_thr;
+      logic [LPARA_PTR_W-1:0] w_wr_bin;
+      logic [LPARA_PTR_W-1:0] w_rd_bin;
+      logic [LPARA_PTR_W-1:0] reg_wr_bin;
+      logic [LPARA_PTR_W-1:0] reg_rd_bin;
+      logic [LPARA_PTR_W-1:0] reg_wr_level;
+      logic reg_wr_thr;
+
+      assign w_wr_thr = PARA_WR_THR[LPARA_PTR_W-1:0];
+
+      always_comb begin : p_com_wr_level
+        for (int idx = 0; idx < LPARA_PTR_W; idx++) begin
+          w_wr_bin[idx] = ^(w_wr_gray >> idx);
+          w_rd_bin[idx] = ^(w_rd_gray_sync >> idx);
+        end
+      end
+
+      always_ff @(posedge i_clk_wr, negedge i_rst_n_wr) begin : p_ff_wr_level
+        if (!i_rst_n_wr) begin
+          reg_wr_bin <= '0;
+          reg_rd_bin <= '0;
+          reg_wr_level <= '0;
+          reg_wr_thr <= 1'b0;
+        end else begin
+          reg_wr_bin <= w_wr_bin;
+          reg_rd_bin <= w_rd_bin;
+          reg_wr_level <= reg_wr_bin - reg_rd_bin;
+          reg_wr_thr <= (reg_wr_level >= w_wr_thr);
+        end
+      end
+
+      assign o_wr_thr = reg_wr_thr;
+    end else begin : gen_wr_not_empty
+      // Not empty: the pointers differ, so no subtraction is needed.
+      assign o_wr_thr = (w_wr_gray != w_rd_gray_sync);
+    end
+  endgenerate
+
+  // Read-side full flag, for status only: the synchronized write pointer is one full turn ahead of
+  // the read pointer. Gray pointers one turn apart differ in the two upper bits only, so this is a
+  // plain compare without the occupancy subtraction.
+  m_vlsit_afifo_sync #(
+    .PARA_AFIFO_SYNC_W       (LPARA_PTR_W),
+    .PARA_AFIFO_SYNC_RST_VAL (32'd0),
+    .PARA_AFIFO_CELL_TYPE    (LPARA_AFIFO_SYNC_CELL)
+  ) u_rd_full_sync (
+    .i_clk_dst   (i_clk_rd),
+    .i_rst_n_dst (i_rst_n_rd),
+    .i_data      (w_wr_gray),
+    .o_data      (w_wr_gray_sync)
+  );
+
+  assign o_rd_full = (w_wr_gray_sync == (w_rd_gray ^ LPARA_FULL_MSK[LPARA_PTR_W-1:0]));
 
 endmodule

@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-11-03
+ * Date         : 2026-12-23
  * Description  : Structural top for the APB-configured QSPI controller/target, AXI XIP path,
  *                CDC queues, role-specific engines, and shared serial pads (DEC-014, DEC-018).
  */
@@ -252,6 +252,12 @@ module m_qspi #(
   logic w_ctrl_en_serial;
   logic w_ctrl_role_serial;
   logic w_ctrl_cpol_serial;
+  logic reg_ctrl_tx_push;
+  logic reg_tgt_tx_push;
+  logic reg_ctrl_rx_pop;
+  logic reg_tgt_rx_pop;
+  logic reg_role_veto;
+  logic [LPARA_FIFO_DATA_W-1:0] reg_tx_push_data;
   logic reg_ctrl_busy_serial;
   logic w_ctrl_busy_apb;
   logic w_ctrl_tx_nonempty_apb;
@@ -317,7 +323,7 @@ module m_qspi #(
   logic [PARA_AXI_ID_W-1:0] w_xip_req_id_axi;
   logic [LPARA_CMD_DATA_W-1:0] w_xip_req_cmd_axi;
   logic [LPARA_XIP_REQ_DATA_W-1:0] w_xip_req_bundle_axi;
-  logic [PARA_AXI_ADDR_W-1:0] w_xip_rsp_addr_axi;
+  logic [$clog2(PARA_AXI_DATA_W / 32'd8)-1:0] w_xip_rsp_lane_axi;
   logic [LPARA_XIP_LEN_W-1:0] w_xip_rsp_len_axi;
   logic [LPARA_XIP_SIZE_W-1:0] w_xip_rsp_size_axi;
   logic w_xip_rsp_active_axi;
@@ -475,7 +481,7 @@ module m_qspi #(
                            w_target_busy_apb | w_xip_active_apb;
 
   // Combine controller and target events in the APB domain before setting sticky CSR causes.
-  assign w_sticky_fl_err_event = w_ctrl_event_apb[2] | w_ind_err_event_apb | w_role_veto |
+  assign w_sticky_fl_err_event = w_ctrl_event_apb[2] | w_ind_err_event_apb | reg_role_veto |
                                  w_tgt_frame_cfg_err;
   assign w_sticky_rx_err_event = w_ctrl_event_apb[1] | w_tgt_rx_err_apb |
                                  w_tgt_rx_partial_err;
@@ -711,6 +717,28 @@ module m_qspi #(
     .o_apb_pslverr       (o_apb_pslverr)
   );
 
+  // FIFO strobes leave the APB decode through flops (BUG-039). The access completes without a wait
+  // state; the strobe acts in the next cycle, which is at the latest the SETUP phase of the next
+  // transfer, so that transfer already sees the new data and flags.
+  always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_apb_fifo_strobe
+    if (!w_rst_n_apb) begin
+      reg_ctrl_tx_push <= 1'b0;
+      reg_tgt_tx_push  <= 1'b0;
+      reg_ctrl_rx_pop  <= 1'b0;
+      reg_tgt_rx_pop   <= 1'b0;
+      reg_role_veto    <= 1'b0;
+      reg_tx_push_data <= '0;
+    end else begin
+      reg_ctrl_tx_push <= w_apb_tx_push & ~w_qspi_ctrl_role;
+      reg_tgt_tx_push  <= w_apb_tx_push & w_qspi_ctrl_role;
+      reg_ctrl_rx_pop  <= w_apb_rx_pop & ~w_qspi_ctrl_role;
+      reg_tgt_rx_pop   <= w_apb_rx_pop & w_qspi_ctrl_role;
+      reg_role_veto    <= w_role_veto;
+      if (i_apb_psel)
+        reg_tx_push_data <= w_apb_tx_data;
+    end
+  end
+
   // Tie off the CSR access-policy controls using the shared ASIC tie wrapper.
   m_vlsit_tie #(
     .PARA_TIE_WIDTH (32'd1),
@@ -811,8 +839,8 @@ module m_qspi #(
   ) u_ctrl_tx_fifo (
     .i_clk_wr   (i_clk_apb),
     .i_rst_n_wr (w_rst_n_apb),
-    .i_wr_en    (w_apb_tx_push & ~w_qspi_ctrl_role),
-    .i_wr_data  (w_apb_tx_data),
+    .i_wr_en    (reg_ctrl_tx_push),
+    .i_wr_data  (reg_tx_push_data),
     .o_full     (w_ctrl_tx_full),
     .o_overflow (),
     .o_wr_thr   (w_ctrl_tx_nonempty_apb),
@@ -838,7 +866,7 @@ module m_qspi #(
     .o_wr_thr   (),
     .i_clk_rd   (i_clk_apb),
     .i_rst_n_rd (w_rst_n_apb),
-    .i_rd_en    (w_apb_rx_pop & ~w_qspi_ctrl_role),
+    .i_rd_en    (reg_ctrl_rx_pop),
     .o_rd_data  (w_ctrl_rx_data),
     .o_empty    (w_ctrl_rx_empty),
     .o_underflow(),
@@ -852,8 +880,8 @@ module m_qspi #(
   ) u_tgt_tx_fifo (
     .i_clk_wr   (i_clk_apb),
     .i_rst_n_wr (w_rst_n_apb),
-    .i_wr_en    (w_apb_tx_push & w_qspi_ctrl_role),
-    .i_wr_data  (w_apb_tx_data),
+    .i_wr_en    (reg_tgt_tx_push),
+    .i_wr_data  (reg_tx_push_data),
     .o_full     (w_tgt_tx_full),
     .o_overflow (),
     .o_wr_thr   (w_tgt_tx_nonempty_apb),
@@ -879,7 +907,7 @@ module m_qspi #(
     .o_wr_thr   (),
     .i_clk_rd   (i_clk_apb),
     .i_rst_n_rd (w_rst_n_apb),
-    .i_rd_en    (w_apb_rx_pop & w_qspi_ctrl_role),
+    .i_rd_en    (reg_tgt_rx_pop),
     .o_rd_data  (w_tgt_rx_data),
     .o_empty    (w_tgt_rx_empty),
     .o_underflow(),
@@ -1111,7 +1139,7 @@ module m_qspi #(
     .o_xip_req_size     (w_xip_req_size_axi),
     .o_xip_req_id       (w_xip_req_id_axi),
     .o_xip_req_cmd_data (w_xip_req_cmd_axi),
-    .o_xip_rsp_addr     (w_xip_rsp_addr_axi),
+    .o_xip_rsp_lane     (w_xip_rsp_lane_axi),
     .o_xip_rsp_len      (w_xip_rsp_len_axi),
     .o_xip_rsp_size     (w_xip_rsp_size_axi),
     .o_xip_rsp_active   (w_xip_rsp_active_axi),
@@ -1124,13 +1152,12 @@ module m_qspi #(
 
   // Pack serial bytes into AXI-sized beats, retaining response fields during R backpressure.
   m_qspi_xip_rsp_pack #(
-    .PARA_AXI_DATA_W(PARA_AXI_DATA_W),
-    .PARA_AXI_ADDR_W(PARA_AXI_ADDR_W)
+    .PARA_AXI_DATA_W(PARA_AXI_DATA_W)
   ) u_xip_rsp_pack (
     .i_clk_axi       (i_clk_axi),
     .i_rst_n_axi     (w_rst_n_axi),
     .i_burst_active  (w_xip_rsp_active_axi),
-    .i_burst_addr    (w_xip_rsp_addr_axi),
+    .i_burst_lane    (w_xip_rsp_lane_axi),
     .i_burst_len     (w_xip_rsp_len_axi),
     .i_burst_size    (w_xip_rsp_size_axi),
     .i_fifo_data     (w_xip_rsp_fifo_data_axi),

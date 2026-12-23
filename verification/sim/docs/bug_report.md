@@ -4,7 +4,7 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.7 |
+| Version | 0.8 |
 | Date | 2026-12-23 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
@@ -50,18 +50,22 @@
 | BUG-035 | Block SDC clock periods are literal placeholders | Medium | SDC defect | Fix SDC | Fix SDC | Closed |
 | BUG-036 | Target frame configuration and TX-head state held by latches | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-037 | Shared FIFO dependency not pinned and not re-verified | High | RTL defect (integration) | Fix RTL | Fix RTL | Closed |
+| BUG-038 | Serial engine paths too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-039 | FIFO read, write and strobe paths too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-040 | AXI read address check too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-041 | Target engine paths too deep for 600 MHz logic depth limit | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
 
 ## 2. Summary
 
 | Item | Count |
 |---|---|
 | Critical | 5 |
-| High | 17 |
-| Medium | 12 |
+| High | 20 |
+| Medium | 13 |
 | Low | 3 |
 | Pending | 0 |
-| Confirmed | 37 |
-| Fixed - awaiting commit | 0 |
+| Confirmed | 41 |
+| Fixed - awaiting commit | 4 |
 | Fixed - awaiting CDC evidence | 0 |
 | Closed | 37 |
 
@@ -73,7 +77,9 @@ in chat on 2026-12-23 ("Sửa lỗi CS glitch trong controller engine"; fix plan
 BUG-033..BUG-036 come from the CDC review review/cdc_2026-12-23 and were decided by the user in chat on
 2026-12-23: "F-01, F-02 và F-04 phải fix", "F-02 phải fix dùng lib cell", and for F-03 "Đề xuất cách tối ưu fix
 latch F-03, không bao giờ dùng latch"; the plan was approved with "Duyệt, bắt đầu sửa". BUG-037 is review finding F-024, decided by
-the user in chat on 2026-12-23 ("Fix F-024 first"; plan approved with "Go ahead").
+the user in chat on 2026-12-23 ("Fix F-024 first"; plan approved with "Go ahead"). BUG-038..BUG-041 come from the timing target the
+user set in chat on 2026-12-23 ("frequency target is 600 MHz and logic depth must be lower than 16 stages"; the four-phase plan was
+approved with "Fix all bugs").
 
 ## 3. Bugs
 
@@ -816,6 +822,86 @@ the user in chat on 2026-12-23 ("Fix F-024 first"; plan approved with "Go ahead"
 | Evidence | TC_AFIFO_PIN: before FAIL (no pin), after PASS; TC_AFIFO_CONTRACT PASS on the pinned FIFO and FAIL (3 errors) on a mutant FIFO with one extra read-latency cycle; TC_TGT_TX_ORDER and TC_TOP_FLUSH PASS after; full bug regression 36/36 PASS; run IDs `BUG-037-TC_AFIFO_PIN-before`, `BUG-037-TC_AFIFO_PIN-after`, `BUG-037-TC_AFIFO_CONTRACT-after`, `BUG-037-TC_TGT_TX_ORDER-after`, `BUG-037-TC_TOP_FLUSH-after`; lint 56 -> 56 (PINMISSING replaced by PINCONNECTEMPTY for `o_rd_blk`) |
 | Resolution | `rtl/filelist.f`: `# DEPENDENCY 001_AsyncGrayFIFO 68f6a485c0f8...`; `m_qspi_async_fifo.sv`: `o_rd_blk` connected open with its reason; new `tb_qspi_afifo_contract.sv`; run script TC_AFIFO_PIN and TC_AFIFO_CONTRACT; spec v0.7 section 10.5; branch `fix/bug-037`; commit adcd082 |
 | Status | Closed |
+
+### BUG-038 Serial engine paths too deep for 600 MHz
+
+| Field | Value |
+|---|---|
+| ID | BUG-038 |
+| Title | Serial engine paths too deep for 600 MHz |
+| Review ID | None; timing target set by the engineer (user, in chat 2026-12-23: 600 MHz, fewer than 16 logic stages) |
+| Testcase | TC_TIMING_600, TC_WRITE_MODES, TC_PHASE_EDGE, TC_WORD_LEN |
+| Seed | 1 (AFIFO simulation synchroniser model default) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TIMING_600` |
+| Symptom | Divider compare, bit and byte counters, phase end, next phase and the TX/RX shifters are evaluated in one `i_clk_serial` cycle |
+| Expected | Every path settles within 1667 ps and has at most 15 cells |
+| Root-cause analysis | `m_qspi_controller_engine.sv` computed the SCLK tick, the last-group test, the next phase and the shifter load from counters in the same cycle; the command check and the capture were one step |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TIMING_600: before FAIL, after PASS. Worst delay and depth of the paths of this clock: default 2237 ps / 26 cells (24 over) -> 1048 ps / 13 cells; XIP on 2120 ps / 29 cells (25 over) -> 1192 ps / 13 cells; largest 2782 ps / 40 cells (29 over) -> 1189 ps / 14 cells. Old/new engine comparison: 1 800 random commands on the final RTL (seeds 21-23) and 4 200 on its two previous revisions, 0 mismatches on driven pins, received data and status. Full bug regression 37/37 PASS; run IDs `BUG-038-TC_TIMING_600-before`, `BUG-038-TC_TIMING_600-after` in the session ledger; lint 56 -> 58: one UNSIGNED warning fixed, three PINCONNECTEMPTY added for shared FIFO outputs that the local storage and level logic replace (`o_full_thr`, `o_empty_thr`, `o_mem_rd_addr`). The timing numbers are a pre-layout estimate without wire load, clock tree or process corners |
+| Resolution | `m_qspi_controller_engine.sv`: new CHECK state, down-counting divider with registered tick, registered last-group flags, lane selects, next phase, SCLK, CS and OE. A command starts at most two `i_clk_serial` cycles later; the SCLK, CS and IO sequence inside a command is unchanged; spec v0.8; branch `fix/600mhz-findings`; commit PENDING_HASH |
+| Status | Fixed - awaiting commit |
+
+### BUG-039 FIFO read, write and strobe paths too deep for 600 MHz
+
+| Field | Value |
+|---|---|
+| ID | BUG-039 |
+| Title | FIFO read, write and strobe paths too deep for 600 MHz |
+| Review ID | None; timing target set by the engineer (user, in chat 2026-12-23: 600 MHz, fewer than 16 logic stages) |
+| Testcase | TC_TIMING_600, TC_AFIFO_CONTRACT, TC_TOP_STATUS, TC_TOP_XIP_STALL |
+| Seed | 1 (AFIFO simulation synchroniser model default) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TIMING_600` |
+| Symptom | APB address decode drives the FIFO push and pop in the same cycle; the show-ahead read passes the pop through the pointer adder and the storage multiplexer; the write-side level uses a Gray conversion, a subtraction and a compare in one cycle |
+| Expected | Every path settles within 1667 ps and has at most 15 cells |
+| Root-cause analysis | `m_qspi.sv` connected the decoded strobes straight to the FIFOs; `m_qspi_async_fifo.sv` used the shared FIFO top with its storage read by the next pointer |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TIMING_600: before FAIL, after PASS. Worst delay and depth of the paths of this clock: default 1665 ps / 22 cells (14 over) -> 993 ps / 12 cells; XIP on 1580 ps / 22 cells (14 over) -> 1147 ps / 13 cells; largest 1821 ps / 27 cells (82 over) -> 1098 ps / 14 cells. TC_AFIFO_CONTRACT now runs at FIFO depths 2, 16 and 64. Full bug regression 37/37 PASS; run IDs `BUG-039-TC_TIMING_600-before`, `BUG-039-TC_TIMING_600-after` in the session ledger; lint 56 -> 58: one UNSIGNED warning fixed, three PINCONNECTEMPTY added for shared FIFO outputs that the local storage and level logic replace (`o_full_thr`, `o_empty_thr`, `o_mem_rd_addr`). The timing numbers are a pre-layout estimate without wire load, clock tree or process corners |
+| Resolution | `m_qspi.sv`: registered FIFO strobes (no APB wait state added); new `m_qspi_fifo_mem.sv`: local storage with a registered one-hot read select; `m_qspi_async_fifo.sv`: uses `m_vlsit_afifo_wr` and `m_vlsit_afifo_rd` of the pinned shared FIFO unchanged, three-step write level, full flag from a Gray compare; `m_qspi_xip_serial.sv` and `m_qspi_xip_rsp_pack.sv`: registered push and pop; spec v0.8; branch `fix/600mhz-findings`; commit PENDING_HASH |
+| Status | Fixed - awaiting commit |
+
+### BUG-040 AXI read address check too deep for 600 MHz
+
+| Field | Value |
+|---|---|
+| ID | BUG-040 |
+| Title | AXI read address check too deep for 600 MHz |
+| Review ID | None; timing target set by the engineer (user, in chat 2026-12-23: 600 MHz, fewer than 16 logic stages) |
+| Testcase | TC_TIMING_600, TC_TOP_XIP_CFG, TC_TOP_XIP_EVENTS |
+| Seed | 1 (AFIFO simulation synchroniser model default) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TIMING_600` |
+| Symptom | The window, 4 KiB page, alignment and profile checks run from the `i_axi_ar*` inputs to the request registers in one `i_clk_axi` cycle |
+| Expected | Every path settles within 1667 ps and has at most 15 cells |
+| Root-cause analysis | `m_qspi_axi_xip.sv` added the burst length to the full address and compared it with the window and page limits before the first flop |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TIMING_600: before FAIL, after PASS. Worst delay and depth of the paths of this clock: default 714 ps / 11 cells (0 over) -> 736 ps / 11 cells; XIP on 1629 ps / 28 cells (9 over) -> 972 ps / 11 cells; largest 2221 ps / 36 cells (19 over) -> 1153 ps / 12 cells. Old/new comparison of 40 000 random and boundary bursts in 5 address and window configurations: 0 mismatches; a deliberately wrong window compare is detected. Full bug regression 37/37 PASS; run IDs `BUG-040-TC_TIMING_600-before`, `BUG-040-TC_TIMING_600-after` in the session ledger; lint 56 -> 58: one UNSIGNED warning fixed, three PINCONNECTEMPTY added for shared FIFO outputs that the local storage and level logic replace (`o_full_thr`, `o_empty_thr`, `o_mem_rd_addr`). The timing numbers are a pre-layout estimate without wire load, clock tree or process corners |
+| Resolution | `m_qspi_axi_xip.sv`: the address is captured first, then decoded, added and compared in three steps; `o_axi_arready` is a flop. The accept or reject decision comes three `i_clk_axi` cycles later; spec v0.8; branch `fix/600mhz-findings`; commit PENDING_HASH |
+| Status | Fixed - awaiting commit |
+
+### BUG-041 Target engine paths too deep for 600 MHz logic depth limit
+
+| Field | Value |
+|---|---|
+| ID | BUG-041 |
+| Title | Target engine paths too deep for 600 MHz logic depth limit |
+| Review ID | None; timing target set by the engineer (user, in chat 2026-12-23: 600 MHz, fewer than 16 logic stages) |
+| Testcase | TC_TIMING_600, TC_TGT_TX_ORDER, TC_TGT_PARTIAL, TC_TGT_EVENTS |
+| Seed | 1 (AFIFO simulation synchroniser model default) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TIMING_600` |
+| Symptom | Word-length check, word-end compare and output bit index are evaluated from the frame configuration and the bit counter in one SCLK edge |
+| Expected | Every path settles within 1667 ps and has at most 15 cells |
+| Root-cause analysis | `m_qspi_target_engine.sv` compared the counter plus one with the word length and subtracted the bit index from it in front of the 32-to-1 output multiplexer |
+| Classification | RTL defect |
+| Proposed action | Fix RTL |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TC_TIMING_600: before FAIL, after PASS. Worst delay and depth of the paths of this clock: default 1592 ps / 18 cells (21 over) -> 912 ps / 12 cells; XIP on 1592 ps / 19 cells (20 over) -> 912 ps / 12 cells; largest 1752 ps / 21 cells (70 over) -> 1014 ps / 11 cells. Old/new comparison of 18 000 random frames (seeds 1-6), 0 mismatches on pins, FIFO strobes, received data and events; a deliberately wrong word-end flag is detected. Full bug regression 37/37 PASS; run IDs `BUG-041-TC_TIMING_600-before`, `BUG-041-TC_TIMING_600-after` in the session ledger; lint 56 -> 58: one UNSIGNED warning fixed, three PINCONNECTEMPTY added for shared FIFO outputs that the local storage and level logic replace (`o_full_thr`, `o_empty_thr`, `o_mem_rd_addr`). The timing numbers are a pre-layout estimate without wire load, clock tree or process corners |
+| Resolution | `m_qspi_target_engine.sv`: the frame configuration is decoded in APB flops, the word-end flags and the output bit index are registered one bit ahead. A frame configuration write takes effect one `i_clk_apb` cycle later; spec v0.8; branch `fix/600mhz-findings`; commit PENDING_HASH |
+| Status | Fixed - awaiting commit |
 
 ## 4. Closing rules
 

@@ -63,8 +63,8 @@
 | BUG-048 | XIP mode bits are taken from the wrong end of mode_value | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-049 | Refused partial-strobe CTRL write still sets fl_err | Low | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-050 | Workbook limits dummy cycles to reads, the RTL applies them to all commands | Low | Specification defect | Update specification | Update specification | Closed |
-| BUG-051 | Target can start inside an external frame when the serial reset is released late | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
-| BUG-052 | A command can overtake the CTRL value it depends on and is flushed | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-051 | Target can start inside an external frame when the serial reset is released late | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-052 | A command can overtake the CTRL value it depends on and is flushed | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 
 ## 2. Summary
 
@@ -76,9 +76,9 @@
 | Low | 6 |
 | Pending | 0 |
 | Confirmed | 52 |
-| Fixed - awaiting commit | 2 |
+| Fixed - awaiting commit | 0 |
 | Fixed - awaiting CDC evidence | 0 |
-| Closed | 50 |
+| Closed | 52 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
@@ -1118,8 +1118,8 @@ The user approved both fixes in chat on 2026-12-24 ("Approve all seven").
 | Proposed action | (a) Fix RTL: reset `p_ff_tgt_frame_cfg` with `w_rst_n_target`. (b) Keep the RTL and add to spec 7.3 that software enables the target only after `i_rst_n_serial` is released |
 | Engineer Confirmation | Fix RTL |
 | Evidence | `TC_TOP_TGT_LATE_RST` moves the release through 48 points of a frame. Before: FAIL, IO1 driven inside the frame at 47 points and wrong RX words at 32. After: PASS. Full bug regression 46/46 PASS including TC_TIMING_600; specification regression 117/117 PASS; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged. Review evidence: `review/rdc_2026-12-23/sim/results.txt`; run IDs `BUG-051-TC_TOP_TGT_LATE_RST-before`, `BUG-051-TC_TOP_TGT_LATE_RST-after` in the session ledger |
-| Resolution | `m_qspi.sv`: `p_ff_tgt_frame_cfg` uses `w_rst_n_target`, which is released on the same clock. Spec v0.14 section 7.3; branch `fix/bug-051-052`; commit pending |
-| Status | Fixed - awaiting commit |
+| Resolution | `m_qspi.sv`: `p_ff_tgt_frame_cfg` uses `w_rst_n_target`, which is released on the same clock. Spec v0.14 section 7.3; branch `fix/bug-051-052`; commit 214686a |
+| Status | Closed |
 
 ### BUG-052 A command can overtake the CTRL value it depends on and is flushed
 
@@ -1138,8 +1138,8 @@ The user approved both fixes in chat on 2026-12-24 ("Approve all seven").
 | Proposed action | (a) Fix RTL: hold the command in APB until the CTRL mailbox is idle (two gates). (b) Keep the RTL and add a waiting rule for software to the spec |
 | Engineer Confirmation | Fix RTL |
 | Evidence | `TC_TOP_CMD_ORDER` starts a command right after CTRL writes at serial periods of 2, 4, 8 and 16 times the APB period, and before the serial release. Before: FAIL, 16 of 20 commands flushed with `fl_err`. After: PASS, 20 of 20 done. XIP reads were checked for the same defect: they can get one SLVERR, a wait rule covers it (spec 11.2). Full bug regression 46/46 PASS including TC_TIMING_600; specification regression 117/117 PASS; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged. Review evidence: `review/rdc_2026-12-23/sim/results.txt`; run IDs `BUG-052-TC_TOP_CMD_ORDER-before`, `BUG-052-TC_TOP_CMD_ORDER-after` in the session ledger |
-| Resolution | `m_qspi.sv`: a command enters its mailbox only while `w_ctrl_mbx_idle` is 1. Spec v0.14 sections 7.2, 7.3 and 11.2; branch `fix/bug-051-052`; commit pending |
-| Status | Fixed - awaiting commit |
+| Resolution | `m_qspi.sv`: a command enters its mailbox only while `w_ctrl_mbx_idle` is 1. Spec v0.14 sections 7.2, 7.3 and 11.2; branch `fix/bug-051-052`; commit 214686a |
+| Status | Closed |
 
 ## 4. Closing rules
 

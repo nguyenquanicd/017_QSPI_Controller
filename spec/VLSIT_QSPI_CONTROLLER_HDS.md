@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.12"
+version: "0.13"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.13 | 2026-12-23 | Target TX FIFO deadline added to section 6.6; CDC findings F-01 and F-02 waived (15.4). No RTL change. |
 | 0.12 | 2026-12-23 | Verification evidence (review F-001): TEST-001..TEST-016, SVA-001..SVA-003 and COV-001/002 are built and run (section 15); second CDC review (15.4). BUG-048: XIP mode bits with a count below 8 follow the workbook. BUG-049: a refused partial-strobe CTRL write sets no `fl_err` (11.4). BUG-050: the workbook states that `qspi_cmd.dummy_cyc` applies to every indirect command. |
 | 0.11 | 2026-12-23 | BUG-045: the RTL follows the workbook code of `qspi_xip_cfg.addr_bytes`, reserved codes reject the burst (section 9). BUG-046: interrupt injection sets the raw cause on a 0 to 1 change (6.5). BUG-047: workbook descriptions of `qspi_len.byte_count` and the interrupt causes updated (11). |
 | 0.10 | 2026-12-23 | Specification fixes from the review (F-004..F-009, F-011..F-020, F-022, F-027, F-029): idle and role-change rule (section 5.5), burst-level XIP rejection (5.3, 6.3, 12), word and byte counting (9), event sources and the interrupt formula with injection (6.5), chip-select timing with units and edges (6.6), in-flight reset (7.3), module and signal tables taken from the RTL (6.4, 14.2, 19), measured XIP latency and bandwidth (13), SDC exception list (17.1.3), security impact (18), corrected references (2.1), waveform WF-007 redrawn, no-latch rule (14.1), DEC-002..DEC-007 closed or deferred with an owner (20). Open RTL/workbook mismatches: BUG-045, BUG-046. |
@@ -423,6 +424,10 @@ Target times count `i_clk_apb` cycles, because CS passes APB synchronizers. The 
 | CS high between frames | 2 cycles | APB may miss the frame end: `done` and a partial-word `rx_err` are lost. RX words are still stored |
 
 In simulation, 400 of 400 frame ends were seen with 1 cycle of CS high and 260 of 400 with 0.6 to 0.7 cycle; the second cycle covers setup and jitter. The target drives IO1 from CS falling until CS rising and never drives IO0, IO2 or IO3.
+
+**Target TX FIFO deadline.** The target reads its TX FIFO with the external SCLK, so a new word needs SCLK edges to become visible. If the FIFO is empty, software shall complete the TX FIFO write at least four SCLK periods plus two `i_clk_apb` cycles before the first bit of that word. The second word of a frame with 4-bit words shall therefore be in the FIFO before the first SCLK edge. The simplest safe rule is to write all words of a frame before CS falls, up to the FIFO depth. A late word is not lost: the target sends ones in its place, sets `tx_err`, and sends the word later, so the data that follows is shifted by one word.
+
+In simulation (all four modes; 4, 5, 8 and 16 bits) three shift edges between the FIFO write and the first bit of the word were enough. The fourth period covers a write that arrives close to an SCLK edge.
 
 ## 7. Clock, reset, and power
 

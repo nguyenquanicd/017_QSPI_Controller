@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1186" height="607" viewBox="15 -1 1186 607" font-family="Arial, Helvetica, sans-serif" font-size="18">
+<rect x="15" y="-1" width="1186" height="607" fill="#FFFFFF"/>
+<rect x="180" y="195" width="240" height="90" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+<text x="300" y="247" text-anchor="middle">source flop (domain A)</text>
+<rect x="630" y="195" width="240" height="90" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+<text x="750" y="247" text-anchor="middle">dest flop (domain B)</text>
+<text x="49" y="50" text-anchor="start">Reset mechanism: crossing_flop</text>
+<text x="49" y="83" text-anchor="start">crossings: R-02, R-03, R-05, R-06, R-07, R-08, R-09, R-10, R-11, R-12, R-13, R-14, R-15, R-16, R-20, R-22, R-23</text>
+<text x="454" y="224" text-anchor="start">level only</text>
+<text x="649" y="314" text-anchor="start">own reset from domain B</text>
+<text x="49" y="449" text-anchor="start">safe only for a level that is stable before the destination leaves reset</text>
+<text x="49" y="569" text-anchor="start">evidence: m_qspi_mailbox.sv:60, m_qspi_sync_bus.sv:30, m_qspi_async_fifo.sv:80</text>
+<path d="M 420 240 L 630 240" fill="none" stroke="#000000" stroke-width="2.0"/>
+<polygon points="630,240 618,246 618,234" fill="#000000" stroke="#000000" stroke-width="1"/>
+</svg>

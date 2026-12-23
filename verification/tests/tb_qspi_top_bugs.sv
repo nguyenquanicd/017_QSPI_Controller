@@ -30,6 +30,10 @@
 //                      rejected with SLVERR and no flash access (BUG-045)
 //   TC_TOP_IRQ_INJ     a 0 to 1 change of an IRQ_INJ bit sets the raw cause once; W1C clears it
 //                      while the bit stays 1 (BUG-046)
+//   TC_TOP_TGT_LATE_RST  target enabled before the serial reset is released inside an external
+//                      frame: that frame is ignored, the next one is received (BUG-051)
+//   TC_TOP_CMD_ORDER   a command started right after CTRL writes uses the newest CTRL value, with a
+//                      slow serial clock and before the serial reset release (BUG-052)
 // The run script defines NO_SCAN when the RTL under test has no scan ports.
 module tb_qspi_top_bugs;
   localparam logic [31:0] XIP_BASE = 32'h8000_0000;
@@ -49,8 +53,11 @@ module tb_qspi_top_bugs;
   logic ser_run = 1'b1;
   always #5 clk_apb = ~clk_apb;
   always #4 clk_axi = ~clk_axi;
-  always #3 if (ser_run) clk_ser = ~clk_ser;
+  integer ser_half = 3;                            // half period of the serial clock in ns
+  always #(ser_half) if (ser_run) clk_ser = ~clk_ser;
   logic rst_n = 1'b0;
+  logic ser_rst_hold = 1'b0;                       // 1: i_rst_n_serial is released after the others
+  wire  rst_ser_n = rst_n & ~ser_rst_hold;
   // i_rst_n_scan stays 0 in functional mode: it must have no effect there.
   logic scan_mode = 1'b0, scan_clk = 1'b0, scan_rst_n = 1'b0;
 
@@ -70,7 +77,7 @@ module tb_qspi_top_bugs;
     .PARA_FIFO_DEPTH    (FIFO_DEPTH)
   ) dut (
     .i_clk_apb(clk_apb), .i_rst_n_apb(rst_n), .i_clk_axi(clk_axi), .i_rst_n_axi(rst_n),
-    .i_clk_serial(clk_ser), .i_rst_n_serial(rst_n),
+    .i_clk_serial(clk_ser), .i_rst_n_serial(rst_ser_n),
 `ifndef NO_SCAN
     .i_scan_mode(scan_mode), .i_clk_scan(scan_clk), .i_rst_n_scan(scan_rst_n),
 `endif
@@ -236,6 +243,11 @@ module tb_qspi_top_bugs;
     apb_wr(A_XIP_MODE, 32'h0);
     apb_wr(A_XIP_CFG, (32'd8 << 21) | ({24'd0, opcode} << 8) | 32'd1);
     #300;                                          // profile crossing to the AXI domain
+  endtask
+
+  // Assert all resets together; hold keeps the serial reset asserted after the release.
+  task automatic reset_all(input logic hold);
+    rst_n = 1'b0; ser_rst_hold = hold; #400; rst_n = 1'b1; #200;
   endtask
 
   integer used, i, k;
@@ -620,6 +632,56 @@ module tb_qspi_top_bugs;
         apb_wr(A_IRQ_INJ, 32'd0); apb_wr(A_IRQ_EN, 32'h4); repeat (2) @(posedge clk_apb);
         apb_rd(A_IRQ_STS, v2);
         expect_eq(v2, 32'h4, "IRQ_STS after enabling one cause"); expect_eq(irq, 1, "o_int_qspi after enabling");
+      end
+      "TC_TOP_TGT_LATE_RST": begin
+        // The release point moves through a 24-bit frame in steps of half an SCLK bit.
+        for (k = 0; k < 48; k++) begin
+          reset_all(1'b1);
+          apb_wr(A_FRAME, 32'd7); apb_wr(A_CTRL, 32'h3);   // target, enabled, mode 0, 8-bit words
+          repeat (4) @(posedge clk_apb);
+          io_i = 4'h1; seen_bad = 1'b0;
+          cs_tgt_n = 1'b0; #60;
+          for (i = 0; i < 48; i++) begin
+            if (i == k) ser_rst_hold = 1'b0;
+            sclk_tgt = ~sclk_tgt; #30;
+            seen_bad |= (io_oe !== 4'h0);
+          end
+          #30; cs_tgt_n = 1'b1; #200;
+          if (seen_bad) begin errors++;
+            $display("  CHECK FAIL: release at half bit %0d: an output is driven inside the running frame", k); end
+          apb_rd(A_STS, v);
+          expect_eq(v[4], 1, "STS.rx_empty after the cut frame");
+          // The next frame is received completely.
+          apb_wr(A_HEAD, 32'h0000_00C3); #200;
+          tgt_frame(8, miso);
+          repeat (10) @(posedge clk_apb);
+          expect_eq(miso[7:0], 8'hC3, "MISO of the next frame");
+          apb_rd(A_RXF, v); expect_eq(v[7:0], 8'hFF, "RX word of the next frame");
+          apb_rd(A_STS, v); expect_eq(v[4], 1, "STS.rx_empty after one RX word");
+        end
+      end
+      "TC_TOP_CMD_ORDER": begin
+        // 0..3: serial period 2, 4, 8 and 16 times the APB period; 4: start before the serial release
+        for (k = 0; k < 5; k++) begin
+          ser_half = (k == 4) ? 3 : (10 << k);
+          reset_all(k == 4); #2000;
+          for (i = 0; i < 4; i++) begin
+            apb_wr(A_CLKDIV, 32'd0); apb_wr(A_FRAME, 32'd7); apb_wr(A_LEN, 32'd4);
+            irq_clear(); n_cs_fall = 0;
+            if (k != 4) begin apb_wr(A_CTRL, 32'h0); #(ser_half * 40); apb_wr(A_CTRL, 32'h4); end
+            apb_wr(A_CTRL, 32'h1);
+            apb_wr(A_CMD, (32'd1 << 31) | (32'd1 << 21) | 32'h03);
+            apb_rd(A_STS, v); expect_eq(v[0], 1, "STS.busy right after the start");
+            if (k == 4) begin #(500 + 7 * i); ser_rst_hold = 1'b0; end
+            wait_idle(4000, used); apb_rd(A_IRQ_RAW, v);
+            if (used < 0) begin errors++; $display("  CHECK FAIL: STS.busy never cleared"); end
+            $display("  [cmd order] case %0d start %0d: IRQ_RAW=0x%0h, CS falls=%0d", k, i, v, n_cs_fall);
+            expect_eq(v, 32'd1 << IRQ_DONE, "IRQ_RAW of a legal command after CTRL writes");
+            expect_eq(n_cs_fall, 1, "flash accesses of the command");
+            if (k == 4 && i < 3) begin reset_all(1'b1); #2000; end
+            else repeat (4) apb_rd(A_RXF, v);           // drain the four RX words
+          end
+        end
       end
       default: begin errors++; $display("unknown testcase %s", tc); end
     endcase

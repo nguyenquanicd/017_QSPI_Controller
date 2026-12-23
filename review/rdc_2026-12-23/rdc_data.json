@@ -1,0 +1,467 @@
+{
+ "design": "m_qspi",
+ "date": "2026-12-23",
+ "commit": "3ff4b97",
+ "counts": {
+  "domains": 6,
+  "crossings": 23,
+  "pulse": 2,
+  "level": 21,
+  "mechanisms": 3,
+  "claimed": 0,
+  "violations": 0,
+  "active": 0,
+  "waived": 0,
+  "groups": 7
+ },
+ "verdicts": {
+  "fix RTL": 2,
+  "fix SDC": 2,
+  "waive": 2,
+  "not RDC": 1
+ },
+ "inputs": {
+  "rtl/m_qspi_apb_decode.sv": "f34b5e869c51255d",
+  "rtl/m_qspi_arbiter.sv": "f8657486e50ed341",
+  "rtl/m_qspi_fifo_mem.sv": "ed68571b04f9de04",
+  "rtl/m_qspi_async_fifo.sv": "56b78e85a240c730",
+  "rtl/m_qspi_axi_xip.sv": "3415af72702db840",
+  "rtl/m_qspi_mailbox.sv": "3ffc3d41d67272b8",
+  "rtl/m_qspi_cdc.sv": "a0573a2bd0b8d01d",
+  "rtl/m_qspi_controller_engine.sv": "f0d0a0a1cd2cc177",
+  "rtl/m_qspi_event_sync.sv": "285b7e268f4038c6",
+  "rtl/m_qspi_indirect.sv": "b260571c885a88e2",
+  "rtl/m_qspi_pin_mux.sv": "acb3c7f2d05cd6b4",
+  "rtl/m_qspi_reset_sync.sv": "742459e3e10e2d50",
+  "rtl/m_qspi_sync_bus.sv": "93672e4b3420503e",
+  "rtl/m_qspi_target_engine.sv": "9497d1215dec65b1",
+  "rtl/m_qspi_target_tx_head.sv": "90265e796dd1458a",
+  "rtl/m_qspi_tgt_fifo_clock.sv": "873ca217069ea8fe",
+  "rtl/m_qspi_xip_rsp_pack.sv": "4ec59167f9a9ac25",
+  "rtl/m_qspi_xip_serial.sv": "6361bd312d8c8396",
+  "rtl/csr/m_vlsit_csr_sync.sv": "cf164306f9d1c1e3",
+  "rtl/csr/m_vlsit_csr_qspi.sv": "c9812bd468b819db",
+  "rtl/m_qspi.sv": "6a68b17fa418f04d",
+  "constraints/m_qspi.sdc": "774d12826ffa830b",
+  "spec/VLSIT_QSPI_CONTROLLER_HDS.md": "995c4f858a22f54a"
+ },
+ "mechanisms": [
+  {
+   "name": "async_assert_sync_deassert",
+   "figure": "svg/02_async_assert_sync_deassert.svg",
+   "crossings": [
+    "R-17",
+    "R-18",
+    "R-19"
+   ],
+   "evidence": [
+    "m_qspi_reset_sync.sv:39",
+    "m_qspi_reset_sync.sv:60"
+   ]
+  },
+  {
+   "name": "crossing_flop",
+   "figure": "svg/04_crossing_flop.svg",
+   "crossings": [
+    "R-02",
+    "R-03",
+    "R-05",
+    "R-06",
+    "R-07",
+    "R-08",
+    "R-09",
+    "R-10",
+    "R-11",
+    "R-12",
+    "R-13",
+    "R-14",
+    "R-15",
+    "R-16",
+    "R-20",
+    "R-22",
+    "R-23"
+   ],
+   "evidence": [
+    "m_qspi_mailbox.sv:60",
+    "m_qspi_sync_bus.sv:30",
+    "m_qspi_async_fifo.sv:80"
+   ]
+  },
+  {
+   "name": "none",
+   "figure": "svg/06_no_mechanism.svg",
+   "crossings": [
+    "R-01",
+    "R-04",
+    "R-21"
+   ],
+   "evidence": [
+    "m_qspi_arbiter.sv:69",
+    "m_qspi.sv:571",
+    "m_qspi_target_engine.sv:159"
+   ]
+  }
+ ],
+ "crossings": [
+  {
+   "id": "R-01",
+   "signal": "XIP profile bundle and request toggle",
+   "from": "`reg_src_data`, `reg_req_tgl_src` m_qspi_mailbox.sv:54, APB",
+   "to": "`reg_dst_data` m_qspi_mailbox.sv:82, AXI",
+   "function": "XIP profile for every AXI read",
+   "kind": "level",
+   "mechanism": "none",
+   "evidence": "m_qspi.sv:584, m_qspi.sv:571, m_qspi.sdc:73",
+   "group": "G-03"
+  },
+  {
+   "id": "R-02",
+   "signal": "profile acknowledge, XIP active",
+   "from": "`reg_ack_tgl_dst` m_qspi_mailbox.sv:86 and `reg_rd_active` m_qspi_axi_xip.sv:291, AXI",
+   "to": "library cells m_qspi_mailbox.sv:67 and m_qspi_sync_bus.sv:30, APB",
+   "function": "mailbox acknowledge, status",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi.sv:664, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-03",
+   "signal": "CTRL `{cpol, en, role}` bundle and request toggle",
+   "from": "m_qspi_mailbox.sv:54, APB",
+   "to": "m_qspi_mailbox.sv:82, SERIAL",
+   "function": "enable, role and idle clock level",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi.sv:623, m_qspi.sv:610, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-04",
+   "signal": "indirect command bundle and request toggle",
+   "from": "m_qspi_mailbox.sv:54, APB",
+   "to": "m_qspi_mailbox.sv:82, SERIAL",
+   "function": "indirect command; needs the CTRL value of R-03",
+   "kind": "level",
+   "mechanism": "none",
+   "evidence": "m_qspi_cdc.sv:77, m_qspi_arbiter.sv:69, m_qspi.sdc:73",
+   "group": "G-02"
+  },
+  {
+   "id": "R-05",
+   "signal": "acknowledge toggles of R-03 and R-04",
+   "from": "m_qspi_mailbox.sv:86, SERIAL",
+   "to": "m_qspi_mailbox.sv:67, APB",
+   "function": "mailbox acknowledge",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_mailbox.sv:67, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-06",
+   "signal": "indirect response bundle and request toggle",
+   "from": "m_qspi_mailbox.sv:54, SERIAL",
+   "to": "m_qspi_mailbox.sv:82, APB",
+   "function": "done, flush and error",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_cdc.sv:93, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-07",
+   "signal": "acknowledge toggle of R-06",
+   "from": "m_qspi_mailbox.sv:86, APB",
+   "to": "m_qspi_mailbox.sv:67, SERIAL",
+   "function": "mailbox acknowledge",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_cdc.sv:93, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-08",
+   "signal": "controller event toggles and acknowledges",
+   "from": "`reg_req_tgl` in `u_ctrl_event_sync` m_qspi.sv:678, SERIAL",
+   "to": "library cell and edge detect, APB",
+   "function": "error causes",
+   "kind": "pulse",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi.sv:678, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-09",
+   "signal": "controller busy",
+   "from": "`reg_ctrl_busy_serial` m_qspi.sv:646, SERIAL",
+   "to": "m_qspi_sync_bus.sv:30, APB",
+   "function": "STS.busy",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi.sv:655, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-10",
+   "signal": "controller TX FIFO Gray pointers",
+   "from": "both sides of `u_ctrl_tx_fifo` m_qspi.sv:867, APB and SERIAL",
+   "to": "pointer synchronisers of the other side",
+   "function": "indirect TX data",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_async_fifo.sv:80, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-11",
+   "signal": "controller RX FIFO Gray pointers",
+   "from": "both sides of `u_ctrl_rx_fifo` m_qspi.sv:887, SERIAL and APB",
+   "to": "pointer synchronisers of the other side",
+   "function": "indirect RX data",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_async_fifo.sv:80, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-12",
+   "signal": "XIP request bundle, request and acknowledge toggles",
+   "from": "`u_xip_req_mailbox` m_qspi_cdc.sv:109, AXI and SERIAL",
+   "to": "m_qspi_mailbox.sv:82, SERIAL and AXI",
+   "function": "XIP command",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_cdc.sv:109, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-13",
+   "signal": "XIP response FIFO Gray pointers",
+   "from": "`u_xip_rsp_fifo` m_qspi_cdc.sv:127, SERIAL and AXI",
+   "to": "pointer synchronisers of the other side",
+   "function": "XIP read data",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_cdc.sv:127, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-14",
+   "signal": "target TX FIFO Gray pointers",
+   "from": "`u_tgt_tx_fifo` m_qspi.sv:908, APB and TARGET",
+   "to": "pointer synchronisers of the other side",
+   "function": "target TX words",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_async_fifo.sv:80, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-15",
+   "signal": "target RX FIFO Gray pointers",
+   "from": "`u_tgt_rx_fifo` m_qspi.sv:928, TARGET and APB",
+   "to": "pointer synchronisers of the other side",
+   "function": "target RX words",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_async_fifo.sv:80, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-16",
+   "signal": "head acknowledge, error toggles, partial flag",
+   "from": "m_qspi_target_tx_head.sv:68, m_qspi_target_engine.sv:240, m_qspi_target_engine.sv:222, TARGET",
+   "to": "library cells m_qspi_target_tx_head.sv:61 and m_qspi_target_engine.sv:348, APB",
+   "function": "target status and errors",
+   "kind": "pulse",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi.sv:691, m_qspi.sdc:73",
+   "group": "G-06"
+  },
+  {
+   "id": "R-17",
+   "signal": "target enable and CPHA",
+   "from": "`reg_tgt_en_apb`, `reg_tgt_cpha_apb` m_qspi.sv:974, APB",
+   "to": "RX pointer, head acknowledge, prefetch m_qspi_target_engine.sv:244, TARGET",
+   "function": "gate of every target write",
+   "kind": "level",
+   "mechanism": "async_assert_sync_deassert",
+   "evidence": "m_qspi.sv:974, m_qspi_target_engine.sv:180, m_qspi.sdc:73",
+   "group": "G-01"
+  },
+  {
+   "id": "R-18",
+   "signal": "target enable, framing, decoded indices, head data",
+   "from": "m_qspi.sv:974 and m_qspi_target_engine.sv:132, APB",
+   "to": "frame state m_qspi_target_engine.sv:186 and m_qspi_target_engine.sv:259, FRAME",
+   "function": "frame configuration",
+   "kind": "level",
+   "mechanism": "async_assert_sync_deassert",
+   "evidence": "m_qspi_target_engine.sv:194, m_qspi.sdc:73",
+   "group": "G-01"
+  },
+  {
+   "id": "R-19",
+   "signal": "TX head valid and token",
+   "from": "m_qspi_target_tx_head.sv:53, APB",
+   "to": "flops clocked by CS fall m_qspi_tgt_fifo_clock.sv:63, TARGET",
+   "function": "head state of the frame",
+   "kind": "level",
+   "mechanism": "async_assert_sync_deassert",
+   "evidence": "m_qspi_tgt_fifo_clock.sv:63, m_qspi.sdc:73",
+   "group": "G-01"
+  },
+  {
+   "id": "R-20",
+   "signal": "head state, prefetch, FIFO flags",
+   "from": "m_qspi_target_engine.sv:150 and m_qspi_tgt_fifo_clock.sv:63, TARGET",
+   "to": "frame state m_qspi_target_engine.sv:259, FRAME",
+   "function": "first word and underflow",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_target_engine.sv:159, m_qspi.sdc:80",
+   "group": "-"
+  },
+  {
+   "id": "R-21",
+   "signal": "word end, frame active, commit state, and CS itself as data",
+   "from": "m_qspi_target_engine.sv:186 and m_qspi_target_engine.sv:259, FRAME; CS pin",
+   "to": "RX pointer and storage m_qspi_async_fifo.sv:70, partial flag, toggles m_qspi_target_engine.sv:217, TARGET",
+   "function": "push, pop and error of the last word",
+   "kind": "level",
+   "mechanism": "none",
+   "evidence": "m_qspi_target_engine.sv:179, m_qspi_target_engine.sv:159, m_qspi.sdc:82",
+   "group": "G-04"
+  },
+  {
+   "id": "R-22",
+   "signal": "write enable, address and data of the FIFO storage",
+   "from": "write side of every FIFO, all reset domains",
+   "to": "`reg_mem` m_qspi_fifo_mem.sv:43, NORST",
+   "function": "storage write",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_fifo_mem.sv:43",
+   "group": "G-07"
+  },
+  {
+   "id": "R-23",
+   "signal": "FIFO read data",
+   "from": "`reg_rd_data` m_qspi_fifo_mem.sv:67, NORST",
+   "to": "read side of every FIFO, all reset domains",
+   "function": "storage read",
+   "kind": "level",
+   "mechanism": "crossing_flop",
+   "evidence": "m_qspi_fifo_mem.sv:67",
+   "group": "G-07"
+  }
+ ],
+ "groups": [
+  {
+   "id": "G-01",
+   "severity": "Medium",
+   "title": "Target can start inside an external frame when the serial reset is released late",
+   "verdict": "fix RTL",
+   "mechanism": "async_assert_sync_deassert",
+   "risk": "Wrong words enter the RX FIFO and IO1 starts to drive in the middle of a frame. In silicon the frame flops can also go metastable, because their enable is 1 when they leave reset next to an SCLK edge.",
+   "invalidation": "The SoC guarantees that `i_rst_n_serial` is released before software enables the target.",
+   "evidence": "m_qspi.sv:975, m_qspi_reset_sync.sv:62, m_qspi_target_engine.sv:194",
+   "sdc_command": "",
+   "engineer_confirmation": "Fix RTL",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-24",
+   "resolution": "BUG-051: enable and framing flops use the target reset; branch `fix/bug-051-052`"
+  },
+  {
+   "id": "G-02",
+   "severity": "Medium",
+   "title": "A command can overtake the CTRL value it depends on and is flushed",
+   "verdict": "fix RTL",
+   "mechanism": "none",
+   "risk": "A legal command is dropped. Software sees `fl_err` and no `done`; it can repeat the command.",
+   "invalidation": "Software waits until all resets are released and until the CTRL value has reached the serial domain before it starts a command.",
+   "evidence": "m_qspi.sv:610, m_qspi_arbiter.sv:69, m_qspi_cdc.sv:77",
+   "sdc_command": "",
+   "engineer_confirmation": "Fix RTL",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-24",
+   "resolution": "BUG-052: a command waits for the acknowledge of the newest CTRL value; branch `fix/bug-051-052`"
+  },
+  {
+   "id": "G-03",
+   "severity": "Low",
+   "title": "First XIP read right after the AXI release can use the reset profile",
+   "verdict": "waive",
+   "mechanism": "none",
+   "risk": "An AXI read in this window gets SLVERR. No flash command is issued and no wrong data is returned.",
+   "invalidation": "An AXI manager reads the XIP window without waiting for software, for example a processor that boots from XIP.",
+   "evidence": "m_qspi.sv:571, m_qspi.sv:584, m_qspi_axi_xip.sv:208",
+   "sdc_command": "",
+   "engineer_confirmation": "Waive",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-24",
+   "resolution": "accepted with the software rule of specification v0.14 sections 7.3 and 11.2 (XIP settling time)"
+  },
+  {
+   "id": "G-04",
+   "severity": "Medium",
+   "title": "Nothing keeps CS rising away from the last target SCLK edge",
+   "verdict": "fix SDC",
+   "mechanism": "none",
+   "risk": "If CS rises too early, or the CS path is faster than the SCLK tree, the last word can be lost or the RX pointer can go metastable.",
+   "invalidation": "The external controller guarantees the hold time and layout STA checks it in another way.",
+   "evidence": "m_qspi_target_engine.sv:159, m_qspi_target_engine.sv:179, m_qspi.sdc:82",
+   "sdc_command": "set_min_delay [expr {-$QSPI_PER(TGT)}] -from [get_clocks CLK_TGT_CS] -to [get_clocks {CLK_TGT_SAMPLE_R CLK_TGT_SAMPLE_F CLK_TGT_SHIFT_R CLK_TGT_SHIFT_F}]",
+   "engineer_confirmation": "Fix SDC",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-24",
+   "resolution": "`set_min_delay` in `constraints/m_qspi.sdc`; half an SCLK period before CS rising in specification v0.14 section 6.6"
+  },
+  {
+   "id": "G-05",
+   "severity": "Low",
+   "title": "The SDC does not describe the reset paths",
+   "verdict": "fix SDC",
+   "mechanism": "async_assert_sync_deassert",
+   "risk": "Unconstrained-path reports hide real gaps, and the tool spends effort on a target reset tree that has no timing requirement.",
+   "invalidation": "The second command is valid only after G-01 is fixed, because it relies on `reg_tgt_en_apb` being 0 at the target release.",
+   "evidence": "m_qspi_reset_sync.sv:39, m_qspi_reset_sync.sv:60, m_qspi.sdc:73",
+   "sdc_command": "set_false_path -from [get_ports {i_rst_n_apb i_rst_n_axi i_rst_n_serial}]\nset_false_path -through [get_pins u_rst_sync/u_dont_touch_scan_rst_target/Z] -to $QSPI_DOM(TGT)",
+   "engineer_confirmation": "Fix SDC",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-24",
+   "resolution": "two reset false paths in `constraints/m_qspi.sdc`, with the G-01 fix in place"
+  },
+  {
+   "id": "G-06",
+   "severity": "Low",
+   "title": "Resetting one domain alone breaks the mailboxes and FIFOs",
+   "verdict": "waive",
+   "mechanism": "crossing_flop",
+   "risk": "Wrong data, lost commands or a blocked controller until the next full reset.",
+   "invalidation": "The SoC can assert one of the three resets alone, or the three assertions do not overlap.",
+   "evidence": "m_qspi_mailbox.sv:47, m_qspi_async_fifo.sv:70, m_qspi_reset_sync.sv:62",
+   "sdc_command": "",
+   "engineer_confirmation": "Waive",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-24",
+   "resolution": "accepted; specification v0.14 section 7.3 requires a common reset overlap"
+  },
+  {
+   "id": "G-07",
+   "severity": "Low",
+   "title": "FIFO storage and read registers have no reset",
+   "verdict": "not RDC",
+   "mechanism": "crossing_flop",
+   "risk": "None in function. Gate-level simulation shows X in unused entries.",
+   "invalidation": "A user reads the FIFO data without its empty flag.",
+   "evidence": "m_qspi_fifo_mem.sv:43, m_qspi_fifo_mem.sv:67",
+   "sdc_command": "",
+   "engineer_confirmation": "Waive",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-24",
+   "resolution": "approved as no action: by design"
+  }
+ ]
+}

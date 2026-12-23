@@ -2,11 +2,11 @@
 # File        : m_qspi.sdc
 # Design      : m_qspi (017_QSPI_Controller)
 # Status      : Block SDC (BUG-035). Written from spec sections 7.1, 7.2 and 17.1 and the RTL clock
-#               structure. The spec leaves every frequency to the SoC (DEC-005), so the four
+#               structure. The IP limit is 600 MHz (DEC-005); the SoC may run slower, so the four
 #               primary periods are Tcl variables the integrator sets before sourcing this file:
 #                 QSPI_APB_PERIOD, QSPI_AXI_PERIOD, QSPI_SERIAL_PERIOD, QSPI_TGT_PERIOD (ns)
 #               A variable left unset falls back to a default and prints a warning; sign-off
-#               needs all four set. Every exception is reviewed at integration (spec EXC-001).
+#               needs all four set. Every exception is reviewed at integration (spec 17.1.3).
 # Method      : the four source clocks are mutually asynchronous. Instead of set_clock_groups
 #               (which would also remove the bounds below), every inter-domain path is limited
 #               with set_max_delay -datapath_only to one destination period and its hold check is

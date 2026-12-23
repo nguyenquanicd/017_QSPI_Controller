@@ -1,37 +1,53 @@
 {
   "signal": [
     {
-      "name": "i_spi_sclk",
-      "wave": "p..........."
+      "name": "i_spi_cs_tgt_n",
+      "wave": "1.0.........................1.."
     },
     {
-      "name": "i_spi_cs_n",
-      "wave": "111000000111"
+      "name": "i_clk_spi_tgt",
+      "wave": "0...101010101010101010101010..."
     },
     {
-      "name": "i_spi_io_i0",
-      "wave": "x1101001010x"
+      "name": "i_spi_io_i[0]",
+      "wave": "0......1.......0...1.0.1.0....."
     },
     {
-      "name": "o_spi_io_oe0",
-      "wave": "000000011100"
+      "name": "o_spi_io_oe[1]",
+      "wave": "0.1.........................0.."
     },
     {
-      "name": "o_target_rx_data",
-      "wave": "xxxxxxxxx=..",
+      "name": "o_spi_io_o[1]",
+      "wave": "0.1..0.1.0...1.0.1..........0.."
+    },
+    {
+      "name": "w_tgt_rx_push",
+      "wave": "0...............1.0............"
+    },
+    {
+      "name": "w_tgt_rx_push_data",
+      "wave": "x...............=.x............",
       "data": [
-        "0xA5"
+        "0x3C"
       ]
     },
     {
-      "name": "o_target_rx_valid",
-      "wave": "000000000100"
+      "name": "qspi_irq_raw.tx_err",
+      "wave": "0.....................1........"
+    },
+    {
+      "name": "qspi_irq_raw.rx_err",
+      "wave": "0............................1."
+    },
+    {
+      "name": "qspi_irq_raw.done",
+      "wave": "0............................1."
     }
   ],
   "head": {
-    "text": "Standard SPI target receives an external-controller frame"
+    "text": "Standard SPI target, mode 0: 12-bit frame with 8-bit words"
   },
   "foot": {
-    "text": "External SCLK is the timing source. Target CDC and response-latency details remain pending DEC-004."
+    "text": "One tick is half an SCLK period. Raw causes appear a few i_clk_apb cycles after their event."
   }
 }

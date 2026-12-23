@@ -1,0 +1,538 @@
+`timescale 1ns/1ps
+// Requirement tests TEST-001..TEST-016 of the design specification, section 15.2.
+//   +TEST=<1..16> +SEED=<n> +CLK=<0..3>; +PART=<0..3> runs one SPI mode of the long matrices of
+//   TEST-001, 005 and 006 (four parallel runs make the whole test); +LIGHT=1 samples a quarter of them; elaboration parameters select the DUT configuration.
+// Expected values come from the specification and the register workbook, never from the RTL.
+module tb_qspi #(
+  parameter integer AW = 32, DW = 32, IDW = 1, MAXB = 16, NCS = 1, DEPTH = 16,
+  parameter [31:0] XBASE = 32'h6000_0000, XSIZE = 32'h0002_0000
+);
+`include "tb_qspi_env.svh"
+  integer part = -1, light = 0;
+  function on(input integer mode); on = (part < 0) || (part == mode); endfunction
+  integer pk_n = 0, pk_sel = 0;
+  function pick_it(input integer dummy);             // LIGHT: one random case of every four, so no part is empty
+    begin
+      if (pk_n % 4 == 0) pk_sel = rnd(0, 3);
+      pick_it = (light == 0) || (pk_n % 4 == pk_sel); pk_n = pk_n + 1;
+    end
+  endfunction
+  integer test_id = 1, i, j, k, m, n, f, l, w, c0, busy_seen, v0; reg [31:0] v, a, e; reg [7:0] op;
+
+  // Program n random bytes at a with opcode/format, poll, update the reference image, compare.
+  task program_check(input [7:0] opc, input integer fmt, input integer ab, input [31:0] ad, input integer cnt);
+    integer q; begin
+      for (q = 0; q < cnt + 3; q = q + 1) pb[q] = rnd32(0);
+      flash_wren; set_div(imax(cur_div, (cnt > 4 * DEPTH) ? stream_div(dlanes(fmt)) : 0));
+      write_cmd(opc, fmt, ab, ad, cnt); finish_op(R_DONE, "page program"); flash_wait(busy_seen);
+      for (q = 0; q < cnt; q = q + 1) refm[ad + q] = refm[ad + q] & pb[q];
+      for (q = -4; q < cnt + 4; q = q + 1) if (ad + q >= 0 && ad + q < FLASH_SZ) `CHK(flash.mem[ad + q], refm[ad + q], "flash byte after program");
+    end
+  endtask
+  function integer imax(input integer x, input integer y); imax = (x > y) ? x : y; endfunction
+
+  // ---------------------------------------------------------------- TEST-001 XIP reads
+  task run_xip_profile(input [7:0] opc, input integer fmt, input integer ab, input integer dum, input integer mc, input integer cnt);
+    reg [7:0] mv; begin
+      mv = rnd32(0); set_xip(1, opc, fmt, ab, dum, mc, mv); c0 = n_cs;
+      for (i = 0; i < cnt; i = i + 1) begin
+        case (i % 4) 0: xip_flash_read(100, 0); 1: xip_flash_read(50, 0); 2: xip_flash_read(10, 0);
+          default: xip_flash_read(100, (i == 3) ? 3000 : 60); endcase
+        if (mc == 8) `CHK(flash.mode_bits, mv, "mode bits seen by the flash");
+      end
+      `CHK(n_cs - c0, cnt, "one flash command per burst");
+    end
+  endtask
+  task test_001;
+    begin
+      for (m = 0; m < 4; m = m + 3) if (on(m)) begin
+        set_mode(m, 0); set_div(rnd(1, 3)); set_cs(rnd(0, NCS - 1), rnd(0, 3), rnd(0, 3), rnd(0, 8));
+        run_xip_profile(8'h03, 0, 0, 0, 0, 6);  run_xip_profile(8'h0B, 0, 0, 8, 0, 6);
+        run_xip_profile(8'h3B, 1, 0, 8, 0, 6);  run_xip_profile(8'hBB, 2, 0, 0, 8, 6);
+        run_xip_profile(8'h6B, 3, 0, 8, 0, 6);  run_xip_profile(8'hEB, 4, 0, 4, 8, 6);
+        run_xip_profile(8'h13, 0, 1, 0, 0, 3);  run_xip_profile(8'hEC, 4, 1, 4, 8, 3);
+        set_qpi(1); run_xip_profile(8'hEB, 5, 0, 4, 8, 6); set_qpi(0);
+      end
+      if (on(1)) begin set_mode(0, 0); set_div(0); run_xip_profile(8'h6B, 3, 0, 8, 0, 8); end
+      `CHK(flash.n_viol, 0, "flash protocol violations");
+      // Every format, SPI mode and bit order against the generic device, with random mode bits.
+      peer = 1;
+      for (f = 0; f < 6; f = f + 1) for (m = 0; m < 4; m = m + 1) for (l = 0; l < 2; l = l + 1) if (on(m) && pick_it(0)) begin
+        set_mode(m, l); set_div(rnd(0, 3)); m_qpi = (f == 5);
+        for (j = 0; j < 4096; j = j + 1) if (j < 80) dev.tx[j] = rnd32(0) & 255;
+        n = alanes(f) * rnd(0, 8 / alanes(f)); v0 = rnd32(0) & 255; w = rnd(0, 1); k = rnd(0, 12);
+        dev.cfg_cpol = m_cpol; dev.cfg_cpha = m_cpha; dev.cfg_lsb = l; dev.cfg_rd = 1; dev.cfg_wl = 8;
+        dev.cfg_lop = m_qpi ? 4 : 1; dev.cfg_lad = alanes(f); dev.cfg_lda = dlanes(f);
+        dev.cfg_abits = w ? 32 : 24; dev.cfg_mbits = n; dev.cfg_dummy = k;
+        op = 8'h40 + f * 8 + m * 2 + l; set_xip(1, op, f, w, k, n, v0);
+        pick(a, i, j); axi_rd(XBASE + a, i, j, 1, 0, rnd(20, 100), 0);
+        for (v = 0; v < rn; v = v + 1) begin
+          `CHK(rs[v], 0, "RRESP, generic device");
+          for (e = 0; e < (1 << j); e = e + 1) `CHK(rq[v][8 * ((a + (v << j) + e) % BB) +: 8], dev.tx[(v << j) + e], "XIP byte, generic device");
+        end
+        `CHK(dev.got_op, op, "XIP opcode on the pins"); `CHK(dev.got_addr, a, "XIP address on the pins");
+        if (n > 0) `CHK(dev.got_mode, v0 & ((1 << n) - 1), "XIP mode bits (low-order mode_count bits)");
+        cv_xip[f * 8 + m * 2 + l] = cv_xip[f * 8 + m * 2 + l] + 1;
+      end
+      m_qpi = 0; peer = 0; rd_chk(A_RAW, 0, "IRQ_RAW after XIP reads");
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-002 rejected XIP reads
+  task xip_ok; begin set_xip(1, 8'h0B, 0, 0, 8, 0, 0); xip_flash_read(80, 0); end endtask
+  task test_002;
+    begin
+      set_mode(0, 0); set_div(1);
+      if (XSIZE == 0) begin                          // window removed at elaboration
+        set_xip(1, 8'h0B, 0, 0, 8, 0, 0);
+        for (i = 0; i < 6; i = i + 1) axi_err(XBASE + 4 * i, i, 2, 1, 0, E_XDIS);
+        axi_err(0, 0, 2, 1, 0, E_XDIS);
+      end else begin
+        xip_ok;
+        axi_err(XBASE, 3, 2, 0, 0, E_FIXED); axi_err(XBASE, 0, 2, 0, 0, E_FIXED); axi_err(XBASE + 32, 3, 2, 2, 0, E_WRAP);
+        axi_err(XBASE, 3, 2, 3, 0, E_WRAP);  axi_err(XBASE, 1, 2, 1, 1, E_LOCK); xip_ok;
+        for (i = 3; i < 8; i = i + 1) axi_err(XBASE, 1, i, 1, 0, E_SIZE);
+        axi_err(XBASE + 1, 2, 1, 1, 0, E_MISH); for (i = 1; i < 4; i = i + 1) axi_err(XBASE + i, 0, 2, 1, 0, E_MISW); xip_ok;
+        if (MAXB > 1) begin axi_err(XBASE + 4092, 1, 2, 1, 0, E_4K); axi_err(XBASE + 4095, 1, 0, 1, 0, E_4K);
+          axi_err(XBASE + XSIZE - 4, 1, 2, 1, 0, E_STRAD); end
+        axi_err(XBASE - 4, 0, 2, 1, 0, E_BELOW); axi_err(XBASE + XSIZE, 0, 2, 1, 0, E_ABOVE); axi_err(32'hFFFF_FFFC, 0, 2, 1, 0, E_ABOVE);
+        axi_err(0, 0, 2, 1, 0, E_BELOW); if (AW > 32) axi_err({32'd1, XBASE}, 0, 2, 1, 0, E_ABOVE);
+        axi_err(XBASE, MAXB, 0, 1, 0, E_LEN); axi_err(XBASE, 255, 0, 1, 0, E_LEN); xip_ok;
+        axi_rd(XBASE + XSIZE - 4, 0, 2, 1, 0, 100, 0); `CHK(rs[0], 0, "last word of the window");
+        for (i = 0; i < 4; i = i + 1) `CHK(rq[0][8 * (((XSIZE - 4) % BB) + i) +: 8], refm[XSIZE - 4 + i], "last word data");
+        if (MAXB > 1) begin axi_rd(XBASE + 4088, 1, 2, 1, 0, 100, 0); `CHK(rs[1], 0, "burst ending at a 4 KiB boundary"); end
+        set_xip(0, 8'h0B, 0, 0, 8, 0, 0); axi_err(XBASE, 2, 2, 1, 0, E_XDIS); xip_ok;
+        set_xip(1, 8'h0B, 6, 0, 8, 0, 0); axi_err(XBASE, 2, 2, 1, 0, E_XFMT); set_xip(1, 8'h0B, 7, 0, 8, 0, 0); axi_err(XBASE, 0, 0, 1, 0, E_XFMT); xip_ok;
+        set_xip(1, 8'h0B, 0, 2, 8, 0, 0); axi_err(XBASE, 2, 2, 1, 0, E_XAB);  set_xip(1, 8'h0B, 0, 3, 8, 0, 0); axi_err(XBASE, 0, 2, 1, 0, E_XAB); xip_ok;
+        set_xip(1, 8'h0B, 0, 0, 8, 9, 0); axi_err(XBASE, 2, 2, 1, 0, E_XMODE); set_xip(1, 8'hBB, 2, 0, 0, 3, 0); axi_err(XBASE, 1, 2, 1, 0, E_XMODE);
+        set_xip(1, 8'hEB, 4, 0, 4, 6, 0); axi_err(XBASE, 1, 2, 1, 0, E_XMODE); xip_ok;
+        wr(A_CTRL, 0); #(12.0 * (Tapb + Taxi)); axi_err(XBASE, 2, 2, 1, 0, E_CDIS);
+        wr(A_CTRL, 3); #(12.0 * (Tapb + Taxi)); axi_err(XBASE, 2, 2, 1, 0, E_XROLE);
+        set_mode(0, 0); #(12.0 * (Tapb + Taxi)); xip_ok;
+        h_cs_n = 0; #(12.0 * (Tapb + Taxi)); axi_err(XBASE, 2, 2, 1, 0, E_XTCS); h_cs_n = 1; #(12.0 * (Tapb + Taxi)); xip_ok;
+        for (i = 0; i < 40; i = i + 1) begin         // random mix of legal and illegal bursts
+          if (rnd(0, 1)) xip_flash_read(rnd(20, 100), 0);
+          else case (rnd(0, 3)) 0: axi_err(XBASE + 4 * rnd(0, 99), rnd(0, 15), 2, 0, 0, E_FIXED); 1: axi_err(XBASE + 4 * rnd(0, 99) + rnd(1, 3), 0, 2, 1, 0, E_MISW);
+            2: axi_err(XBASE + XSIZE + 4 * rnd(0, 99), rnd(0, MAXB - 1), 2, 1, 0, E_ABOVE); default: axi_err(XBASE + 4 * rnd(0, 99), rnd(0, 15), rnd(3, 7), 1, 0, E_SIZE); endcase
+        end
+        `CHK(flash.n_viol, 0, "flash protocol violations"); rd_chk(A_RAW, 0, "IRQ_RAW after rejected XIP reads");
+      end
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-003 flash program
+  task test_003;
+    begin
+      wr(A_IEN, 32'hF); set_mode(0, 0); set_div(2); set_cs(rnd(0, NCS - 1), 2, 2, 4);
+      // Without WREN the flash ignores the program; the IP still reports the serial command as done.
+      pb[0] = 0; pb[1] = 0; pb[2] = 0; pb[3] = 0; write_cmd(8'h02, 0, 3, 32'h100, 4); finish_op(R_DONE, "program without WREN");
+      `CHK(flash.n_noaccept, 1, "program ignored by the flash"); `CHK(flash.mem[32'h100], refm[32'h100], "byte after ignored program");
+      program_check(8'h02, 0, 3, 32'h0000_1000, 256); program_check(8'h12, 0, 4, 32'h0001_2203, 5);
+      program_check(8'hA2, 1, 3, 32'h0000_3010, 64);  program_check(8'hD2, 2, 3, 32'h0000_4001, 7);
+      program_check(8'h32, 3, 3, 32'h0000_5000, 256); program_check(8'h38, 4, 3, 32'h0000_6004, 33);
+      set_mode(3, 0); for (i = 0; i < 6; i = i + 1) begin a = rnd(0, FLASH_SZ / 256 - 1) * 256 + rnd(0, 200); program_check((i % 2) ? 8'h32 : 8'h02, (i % 2) ? 3 : 0, 3, a, rnd(1, 40)); end
+      set_qpi(1); program_check(8'h02, 5, 3, 32'h0000_7000, 19); set_qpi(0);
+      // Read back through both paths.
+      set_div(stream_div(1)); read_cmd(8'h03, 0, 3, 32'h1000, 0, 256); finish_op(R_DONE, "read back");
+      for (i = 0; i < 256; i = i + 1) `CHK(qb[i], refm[32'h1000 + i], "indirect read back");
+      set_xip(1, 8'h0B, 0, 0, 8, 0, 0); axi_rd(XBASE + 32'h5000, MAXB - 1, 2, 1, 0, 100, 0);
+      for (i = 0; i < 4 * MAXB; i = i + 1) `CHK(rq[i / 4][8 * ((32'h5000 + i) % BB) +: 8], refm[32'h5000 + i], "XIP read back");
+      `CHK(flash.n_viol, 0, "flash protocol violations");
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-004 flash erase
+  task erase_check(input [7:0] opc, input integer fmt, input integer ab, input [31:0] ad, input integer sz);
+    reg [31:0] b; begin
+      flash_wren; cmd(opc, fmt, 0, ab, ad, 0, 0); finish_op(R_DONE, "erase command");
+      `CHK(flash.wip, 1, "flash busy when the command is done"); flash_wait(busy_seen); `CHK(busy_seen > 0, 1, "status polling saw WIP");
+      b = ad & ~(sz - 1); for (j = 0; j < sz; j = j + 1) refm[b + j] = 8'hFF;
+      for (j = -8; j < sz + 8; j = j + 1) if (b + j < FLASH_SZ && $signed(b + j) >= 0) `CHK(flash.mem[b + j], refm[b + j], "flash byte after erase");
+    end
+  endtask
+  task test_004;
+    begin
+      wr(A_IEN, R_DONE); set_mode(0, 0); set_div(1); set_cs(rnd(0, NCS - 1), 0, 0, 0);
+      cmd(8'h20, 0, 0, 3, 32'h2000, 0, 0); finish_op(R_DONE, "erase without WREN"); `CHK(flash.n_noaccept, 1, "erase ignored by the flash");
+      erase_check(8'h20, 0, 3, 32'h2abc, 4096); program_check(8'h02, 0, 3, 32'h2100, 32);
+      for (i = 0; i < 32; i = i + 1) `CHK(flash.mem[32'h2100 + i], pb[i], "erased then programmed byte");
+      erase_check(8'h21, 0, 4, 32'h0_8000, 4096); erase_check(8'hD8, 0, 3, 32'h1_2345, 65536);
+      set_mode(3, 0); erase_check(8'h20, 0, 3, 32'h0, 4096); set_qpi(1); erase_check(8'h20, 5, 3, 32'h5000, 4096); set_qpi(0);
+      `CHK(flash.n_erase, 5, "erases executed"); `CHK(flash.n_viol, 0, "flash protocol violations");
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-005 / TEST-007 generic device
+  // One indirect command: random payload, all pins checked by the device, the pad checker and timing.
+  task dev_op(input integer mode, input integer lsb, input integer fmt, input integer wl, input rdn, input integer cnt, input integer ab, input integer dum);
+    integer q, nw, bits; reg [31:0] ex; begin
+      peer = 1; set_mode(mode, lsb); if (cur_wl != wl) set_wl(wl); m_qpi = (fmt == 5);
+      dev.cfg_cpol = m_cpol; dev.cfg_cpha = m_cpha; dev.cfg_lsb = lsb; dev.cfg_rd = rdn; dev.cfg_wl = wl;
+      dev.cfg_lop = m_qpi ? 4 : 1; dev.cfg_lad = alanes(fmt); dev.cfg_lda = dlanes(fmt);
+      dev.cfg_abits = ab * 8; dev.cfg_mbits = 0; dev.cfg_dummy = dum;
+      op = rnd32(0); a = rnd32(0); if (ab == 3) a = a & 32'hFF_FFFF;
+      for (q = 0; q < cnt; q = q + 1) dev.tx[q] = rnd32(0) & wmask(wl);
+      nw = (wl == 8) ? (cnt + 3) / 4 : cnt;
+      if (!rdn) for (q = 0; q < nw; q = q + 1) begin h_tx[q] = rnd32(0); push(h_tx[q]); end
+      cmd(op, fmt, rdn, ab, a, dum, cnt); finish_op(R_DONE, "serial command");
+      `CHK(dev.got_op, op, "opcode on the pins"); if (ab != 0) `CHK(dev.got_addr, a, "address on the pins");
+      bits = 8 / dev.cfg_lop + (ab * 8) / alanes(fmt) + dum + (cnt * wl) / dlanes(fmt);
+      `CHK(dev.n_edges, bits, "SCLK cycles of the command");
+      if (!rdn) begin
+        `CHK(dev.n_units, cnt, "words received by the device");
+        for (q = 0; q < cnt; q = q + 1) `CHK(dev.rx[q], (wl == 8) ? h_tx[q / 4][8 * (q % 4) +: 8] : h_tx[q] & wmask(wl), "transmitted word");
+        rd(A_STS, v); `CHK(v[2], 1, "TX FIFO empty after the command");
+      end else begin
+        for (q = 0; q < nw; q = q + 1) begin
+          if (wl == 8) begin ex = 0; for (bits = 0; bits < 4; bits = bits + 1) if (4 * q + bits < cnt) ex[8 * bits +: 8] = dev.tx[4 * q + bits]; end else ex = dev.tx[q];
+          pop_chk(ex, "received word");
+        end
+        rd(A_STS, v); `CHK(v[4], 1, "RX FIFO empty after the reads");
+      end
+      if (errors > 0 && errors < 25) $display("    in: mode %0d lsb %0d fmt %0d wl %0d rd %0d cnt %0d ab %0d dummy %0d div %0d", mode, lsb, fmt, wl, rdn, cnt, ab, dum, cur_div);
+    end
+  endtask
+  task rand_pins; begin set_div(rnd(0, 4)); set_cs(rnd(0, NCS - 1), rnd(0, 6), rnd(0, 6), rnd(0, 12)); end endtask
+  task test_005;
+    begin
+      tm_on = 1; rand_pins;
+      for (m = 0; m < 4; m = m + 1) for (l = 0; l < 2; l = l + 1) for (w = 4; w <= 32; w = w + 1) for (f = 0; f < 2; f = f + 1) if (on(m) && pick_it(0)) begin
+        if (rnd(0, 3) == 0) rand_pins;
+        dev_op(m, l, 0, w, f, rnd(1, imin((rnd(0, 3) == 0) ? 4 : 2, DEPTH)), 0, 0); k = m * 116 + l * 58 + (w - 4) * 2 + f; cv_ctrl[k] = cv_ctrl[k] + 1;
+      end
+      for (i = 0; i < ((part < 0) ? 60 : 15); i = i + 1) begin           // constrained random, addresses included
+        rand_pins; f = rnd(0, 1); w = (i % 3 == 0) ? 8 : rnd(4, 32); j = 3 * rnd(0, 1);
+        dev_op(rnd(0, 3), rnd(0, 1), 0, w, f, rnd(1, (w == 8) ? imin(16, 4 * DEPTH) : imin(8, DEPTH)), j, f ? rnd(0, 9) : 0);
+      end
+      dev_op(0, 0, 0, 8, 1, 0, 0, 0); `CHK(n_te, 0, "pin timing violations");
+      // Illegal word lengths and an illegal chip select: fl_err, no pin activity.
+      peer = 1; set_mode(0, 0); c0 = n_cs;
+      for (i = 0; i < 4; i = i + 1) begin set_wl((i == 0) ? 1 : (i == 1) ? 3 : (i == 2) ? 33 : 64); cmd(8'h11, 0, 1, 0, 0, 0, 1); finish_op(R_FL, "illegal word length"); end
+      set_wl(8); if (NCS < 16) begin wr(A_CS, NCS); cmd(8'h11, 0, 1, 0, 0, 0, 1); finish_op(R_FL, "illegal chip select"); wr(A_CS, 0); cs_idx = 0; end
+      `CHK(n_cs - c0, 0, "chip selects of rejected commands");
+    end
+  endtask
+  task test_007;
+    begin
+      tm_on = 1; rand_pins;
+      for (f = 1; f < 6; f = f + 1) for (m = 0; m < 4; m = m + 1) for (l = 0; l < 2; l = l + 1) for (j = 0; j < 2; j = j + 1) begin
+        rand_pins; k = rnd(0, 2);
+        dev_op(m, l, f, 8, j, rnd(1, imin(16, 4 * DEPTH)), (k == 0) ? 0 : k + 2, j ? rnd(0, 10) : 0); k = (f - 1) * 16 + m * 4 + l * 2 + j; cv_fmt[k] = cv_fmt[k] + 1;
+      end
+      `CHK(n_te, 0, "pin timing violations"); tm_on = 0; m_qpi = 0; peer = 0; set_mode(0, 0); set_div(1); set_cs(0, 1, 1, 4);
+      // The same formats against the flash, QPI entry and exit included (WF-009, WF-010).
+      for (i = 0; i < 6; i = i + 1) begin
+        a = rnd(0, FLASH_SZ - 64); n = rnd(1, imin(32, 4 * DEPTH)); if (i == 5) set_qpi(1);
+        case (i) 0: read_cmd(8'h03, 0, 3, a, 0, n); 1: read_cmd(8'h3B, 1, 3, a, 8, n); 2: read_cmd(8'hBB, 2, 3, a, 4, n);
+          3: read_cmd(8'h6B, 3, 3, a, 8, n); 4: read_cmd(8'hEB, 4, 3, a, 6, n); default: read_cmd(8'hEB, 5, 3, a, 6, n); endcase
+        finish_op(R_DONE, "flash read"); for (j = 0; j < n; j = j + 1) `CHK(qb[j], refm[a + j], "flash byte, indirect read");
+      end
+      set_qpi(0); `CHK(flash.n_viol, 0, "flash protocol violations");
+      // Multi-lane formats are byte-counted, and formats 6 and 7 are reserved.
+      c0 = n_cs; set_wl(16); cmd(8'h6B, 3, 1, 3, 0, 8, 4); finish_op(R_FL, "word mode with four lanes"); set_wl(8);
+      cmd(8'h6B, 6, 1, 3, 0, 8, 4); finish_op(R_FL, "format 6"); cmd(8'h6B, 7, 1, 3, 0, 8, 4); finish_op(R_FL, "format 7");
+      wr(A_CMD, 32'h8000_0000 | (3 << 11) | 8'h6B); finish_op(R_FL, "address-byte code 3"); `CHK(n_cs - c0, 0, "chip selects of rejected commands");
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-006 target role
+  task tgt_op(input integer mode, input integer lsb, input integer wl, input integer cnt);
+    integer q; reg [31:0] t [0:15]; begin
+      tgt_setup(mode, lsb, wl); h_oe_bad = 0; h_half = 2.0 + rnd(0, 20) * 0.5;
+      for (q = 0; q < cnt; q = q + 1) begin t[q] = rnd32(0); h_tx[q] = rnd32(0) & wmask(wl); end h_tx[cnt] = 0;
+      wr(A_HEAD, t[0]); for (q = 1; q < cnt; q = q + 1) push(t[q]);
+      rd_chk(A_HEAD, 1, "TX head full"); host_frame(cnt * wl);
+      for (q = 0; q < cnt; q = q + 1) begin `CHK(h_rx[q] & wmask(wl), t[q] & wmask(wl), "word from the target"); pop_chk(h_tx[q], "word into the target"); end
+      rd_chk(A_HEAD, 0, "TX head after the frame"); rd(A_STS, v); `CHK(v[4:1], 4'b1010, "target FIFOs empty after the frame"); `CHK(h_oe_bad, 0, "target lane enables");
+      finish_op(R_DONE, "target frame");
+      if (errors > 0 && errors < 25) $display("    in: target mode %0d lsb %0d wl %0d words %0d half %.1f", mode, lsb, wl, cnt, h_half);
+    end
+  endtask
+  task test_006;
+    begin
+      for (m = 0; m < 4; m = m + 1) for (l = 0; l < 2; l = l + 1) for (w = 4; w <= 32; w = w + 1) if (on(m) && pick_it(0)) begin
+        tgt_op(m, l, w, rnd(1, imin(4, DEPTH))); k = m * 58 + l * 29 + w - 4; cv_tgt[k] = cv_tgt[k] + 1; end
+      for (i = 0; i < ((part < 0) ? 40 : 10); i = i + 1) tgt_op(rnd(0, 3), rnd(0, 1), rnd(4, 32), rnd(1, imin(8, DEPTH)));
+      // Partial last word and TX underflow (WF-007).
+      tgt_setup(0, 0, 8); wr(A_HEAD, 32'h3C); h_tx[0] = 32'hA5; h_tx[1] = 32'hF0; h_rx[1] = 0; host_frame(12); hit(E_TPART); hit(E_TUND);
+      `CHK(h_rx[0] & 255, 32'h3C, "head word"); `CHK((h_rx[1] >> 4) & 15, 15, "underflow sends ones"); pop_chk(32'hA5, "complete word"); finish_op(R_DONE | R_TX | R_RX, "partial frame");
+      apb(0, A_RXF, 0, 0); `CHK(last_err, 1, "partial word not stored"); to_ctrl;
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-008 roles
+  task test_008;
+    begin
+      set_div(20); set_mode(0, 0); set_xip(XSIZE != 0, 8'h0B, 0, 0, 8, 0, 0);
+      // Controller busy: the role write is refused, other fields apply, fl_err is set.
+      cmd(8'h03, 0, 1, 3, 32'h40, 0, 8); wr(A_CTRL, 32'h13); hit(E_VETO); rd_chk(A_CTRL, 32'h11, "CTRL after a role write while busy");
+      finish_op(R_DONE | R_FL, "role write while busy"); for (i = 0; i < 2; i = i + 1) pop_chk({refm[32'h43 + 4 * i], refm[32'h42 + 4 * i], refm[32'h41 + 4 * i], refm[32'h40 + 4 * i]}, "read data of the running command");
+      // An XIP burst also locks the role.
+      if (XSIZE != 0) begin set_mode(0, 0); #(20.0 * (Tapb + Taxi)); fork axi_rd(XBASE + 32'h80, (MAXB >= 4) ? 3 : 0, 2, 1, 0, 100, 0); begin #(20.0 * (Tapb + Taxi) + 60.0 * Tser); wr(A_CTRL, 3); rd_chk(A_CTRL, 1, "CTRL after a role write during XIP"); end join
+        `CHK(rs[rn - 1], 0, "XIP burst during the role write"); finish_op(R_FL, "role write during XIP"); end
+      // Idle: the role changes; target mode answers only its own chip select.
+      wait_idle; c0 = n_cs; tgt_op(0, 0, 8, 2);
+      h_cs_n = 0; #(10.0 * Tapb); wr(A_CTRL, 1); rd_chk(A_CTRL, 3, "CTRL after a role write with target CS active"); hit(E_VETO);
+      apb(1, A_HEAD, 5, 4'hF); `CHK(last_err, 1, "head write with CS active"); hit(E_HCS); h_cs_n = 1; #(12.0 * Tapb); finish_op(R_DONE | R_FL, "role write in a frame");
+      // Controller requests in target role: refused, no controller traffic.
+      cmd(8'h03, 0, 1, 3, 0, 0, 4); rd(A_CMD, v); `CHK(v[31], 0, "CMD.start cleared"); finish_op(R_FL, "start in target role");
+      if (XSIZE != 0) axi_err(XBASE, 1, 2, 1, 0, E_XROLE); `CHK(n_cs - c0, 0, "controller chip selects in target role"); to_ctrl;
+      // Controller role: an external frame has no effect and drives nothing.
+      set_mode(0, 0); set_div(1); host_on = 1; h_wl = 8; h_cpol = 0; h_cpha = 0; h_tx[0] = 8'h77; h_cs_n = 0; #(10.0 * Tapb); `CHK(io_oe, 0, "pads in controller role with target CS low");
+      for (i = 0; i < 8; i = i + 1) begin h_sclk = 1; #10; h_sclk = 0; #10; end
+      cmd(8'h03, 0, 1, 3, 0, 0, 4); finish_op(R_FL, "start while target CS is active"); h_cs_n = 1; #(12.0 * Tapb); host_on = 0;
+      rd(A_STS, v); `CHK(v[4], 1, "RX FIFO after an external frame in controller role"); rd_chk(A_RAW, 0, "events of an external frame in controller role");
+      apb(1, A_HEAD, 5, 4'hF); `CHK(last_err, 1, "head write in controller role"); hit(E_HROLE);
+      for (i = 0; i < 12; i = i + 1) begin           // alternate roles with traffic in each
+        tgt_op(rnd(0, 3), rnd(0, 1), rnd(4, 32), 1); to_ctrl; set_mode(0, 0); set_div(1); a = rnd(0, FLASH_SZ - 9); read_cmd(8'h03, 0, 3, a, 0, 5); finish_op(R_DONE, "read after a role change");
+        for (j = 0; j < 5; j = j + 1) `CHK(qb[j], refm[a + j], "flash byte after a role change"); end
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-009 APB
+  reg [31:0] rm [0:14], mk [0:14];
+  task test_009;
+    begin
+      for (i = 0; i < 15; i = i + 1) begin rm[i] = 0; mk[i] = 0; end
+      rm[1] = 32'hFFFF; rm[2] = 7; rm[3] = 32'h300; rm[8] = 32'h14; rm[14] = 32'h5153_0100;
+      mk[0] = 32'h1F; mk[1] = 32'hFFFF; mk[2] = 32'h3F; mk[3] = 32'h1FFF_FF01; mk[4] = 32'h1FFF; mk[5] = 32'h3F_FFFF; mk[6] = 32'hFFFF_FFFF;
+      mk[7] = 32'hFFFF; mk[10] = 32'hF; mk[13] = 32'h0FFF_FFFF;
+      for (i = 0; i < 15; i = i + 1) rd_chk(4 * i, rm[i], "register reset value");
+      for (n = 0; n < 600; n = n + 1) begin
+        i = rnd(0, 14); v = rnd32(0); if (i == 5) v[31] = 0; if (i == 11) i = 13;
+        case (rnd(0, 7))
+          0, 1, 2: begin wr(4 * i, v); rm[i] = (rm[i] & ~mk[i]) | (v & mk[i]); rd_chk(4 * i, rm[i], "register after a write"); end
+          3: rd_chk(4 * i, rm[i], "register");
+          4: begin apb(1, 4 * i, v, rnd(0, 14)); `CHK(last_err, 1, "PSLVERR of a partial write"); hit(E_PSTRB); rd_chk(4 * i, rm[i], "register after a partial write"); end
+          5: begin apb(rnd(0, 1), 4 * i + rnd(1, 3), v, 4'hF); `CHK(last_err, 1, "PSLVERR of a misaligned access"); hit(E_PMIS); rd_chk(4 * i, rm[i], "register after a misaligned access"); end
+          6: begin a = 4 * rnd(15, 1023); wr(a, v); rd_chk(a, 0, "unmapped register"); hit(E_PUNM); end
+          default: begin a = (rnd(0, 1) ? 32'h100C : 32'h2000) + 4 * rnd(0, 60); apb(rnd(0, 1), a, v, 4'hF); `CHK(last_err, 1, "PSLVERR outside the windows"); hit(E_POUT); end
+        endcase
+      end
+      for (i = 0; i < 15; i = i + 1) rd_chk(4 * i, rm[i], "register at the end"); rd_chk(A_RAW, 0, "no event from CSR traffic");
+      // Injection sets a cause once; W1C clears only the written bits; the pin follows enable.
+      wr(A_CTRL, 0); wr(A_IEN, 0); wr(A_INJ, 32'hF); rd_chk(A_RAW, 32'hF, "raw after injection"); `CHK(irq, 0, "interrupt while disabled");
+      for (i = 0; i < 4; i = i + 1) begin wr(A_IEN, 1 << i); rd_chk(A_ISTS, 1 << i, "status of one cause"); `CHK(irq, 1, "interrupt"); wr(A_RAW, 1 << i);
+        rd_chk(A_RAW, 32'hF & ~((2 << i) - 1), "raw after W1C"); `CHK(irq, 0, "interrupt after W1C"); end
+      // FIFO windows: wrong direction, partial strobe, misaligned.
+      apb(0, A_TXF, 0, 0); `CHK(last_err, 1, "TX window read"); hit(E_TXRD); apb(1, A_RXF, 0, 4'hF); `CHK(last_err, 1, "RX window write"); hit(E_RXWR);
+      apb(1, A_TXF, 1, 4'h7); `CHK(last_err, 1, "TX push with a partial strobe"); hit(E_TXSTRB); apb(1, A_TXF + 1, 1, 4'hF); `CHK(last_err, 1, "misaligned TX push");
+      apb(0, A_RXF, 0, 0); `CHK(last_err, 1, "RX pop when empty"); hit(E_RXEMPTYERR); rd_chk(A_STS, 32'h14, "status after refused FIFO accesses");
+      // A malformed CTRL write must change nothing, also while the role is locked.
+      set_wl(8); wr(A_CS, 0); set_mode(0, 0); set_div(30); cmd(8'h03, 0, 1, 3, 0, 0, 4); apb(1, A_CTRL, 32'h3, 4'h1); `CHK(last_err, 1, "PSLVERR of a partial CTRL write");
+      finish_op(R_DONE, "partial CTRL write with a role change while busy"); rd_chk(A_CTRL, 1, "CTRL after a partial write"); rd(A_RXF, v);
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-010 FIFO boundaries
+  task test_010;
+    begin
+      peer = 1; set_mode(0, 0); set_div(1); dev.cfg_cpol = 0; dev.cfg_cpha = 0; dev.cfg_lsb = 0; dev.cfg_wl = 8; dev.cfg_lop = 1; dev.cfg_lda = 1; dev.cfg_abits = 0; dev.cfg_mbits = 0; dev.cfg_dummy = 0;
+      for (n = 0; n < 3; n = n + 1) begin            // fill to full, refuse one more, send all
+        dev.cfg_rd = 0; for (i = 0; i < 4 * DEPTH; i = i + 1) pb[i] = rnd32(0);
+        for (i = 0; i < DEPTH; i = i + 1) begin rd(A_STS, v); `CHK(v[1], 0, "tx_full before the last word"); push({pb[4 * i + 3], pb[4 * i + 2], pb[4 * i + 1], pb[4 * i]}); end
+        rd(A_STS, v); `CHK(v[2:1], 1, "tx_full after FIFO_DEPTH words"); hit(E_TXFULL); apb(1, A_TXF, 32'hDEAD_BEEF, 4'hF); `CHK(last_err, 1, "push when full"); hit(E_TXFULLERR);
+        cmd(8'h02, 0, 0, 0, 0, 0, 4 * DEPTH); finish_op(R_DONE, "full FIFO write"); `CHK(dev.n_units, 4 * DEPTH, "bytes sent");
+        for (i = 0; i < 4 * DEPTH; i = i + 1) `CHK(dev.rx[i], pb[i], "byte sent"); rd(A_STS, v); `CHK(v[2:1], 2, "tx_empty after the command");
+        // RX: exactly full, then one word more overflows and the stored words survive.
+        dev.cfg_rd = 1; for (i = 0; i < 4 * DEPTH + 8; i = i + 1) dev.tx[i] = rnd32(0) & 255;
+        cmd(8'h03, 0, 1, 0, 0, 0, 4 * DEPTH + ((n == 2) ? 8 : 0)); finish_op((n == 2) ? R_RX : R_DONE, "RX FIFO filled"); rd(A_STS, v); `CHK(v[4:3], 1, "rx_full"); hit(E_RXFULL); if (n == 2) hit(E_RXOVF);
+        for (i = 0; i < DEPTH; i = i + 1) pop_chk({dev.tx[4 * i + 3][7:0], dev.tx[4 * i + 2][7:0], dev.tx[4 * i + 1][7:0], dev.tx[4 * i][7:0]}, "word from a full RX FIFO");
+        apb(0, A_RXF, 0, 0); `CHK(last_err, 1, "pop when empty"); hit(E_RXEMPTYERR);
+      end
+      // TX underflow: the word present is sent, then the command aborts without done.
+      dev.cfg_rd = 0; push(32'h4433_2211); cmd(8'h02, 0, 0, 0, 0, 0, 12); finish_op(R_TX, "TX underflow"); `CHK(dev.n_units, 4, "bytes sent before the underflow"); `CHK(dev.left_bits, 0, "no extra bit"); hit(E_TXUND);
+      push(32'h0000_00AA); cmd(8'h02, 0, 0, 0, 0, 0, 1); finish_op(R_DONE, "command after an underflow"); `CHK(dev.rx[0], 8'hAA, "byte after an underflow");
+      // Streams longer than the FIFO, fed and drained while the engine runs.
+      set_div(stream_div(1));
+      for (n = 0; n < 4; n = n + 1) begin
+        k = 4 * DEPTH + rnd(1, 120); for (i = 0; i < k + 4; i = i + 1) begin pb[i] = rnd32(0); dev.tx[i] = rnd32(0) & 255; end
+        dev.cfg_rd = 0; write_cmd(8'h02, 0, 0, 0, k); finish_op(R_DONE, "long write"); `CHK(dev.n_units, k, "bytes of a long write"); for (i = 0; i < k; i = i + 1) `CHK(dev.rx[i], pb[i], "byte of a long write");
+        dev.cfg_rd = 1; read_cmd(8'h03, 0, 0, 0, 0, k); finish_op(R_DONE, "long read"); for (i = 0; i < k; i = i + 1) `CHK(qb[i], dev.tx[i][7:0], "byte of a long read");
+      end
+      // Target FIFOs: tail full, head full.
+      tgt_setup(0, 0, 8); for (i = 0; i < DEPTH; i = i + 1) push(i); apb(1, A_TXF, 0, 4'hF); `CHK(last_err, 1, "target push when full"); wr(A_HEAD, 32'h99); apb(1, A_HEAD, 1, 4'hF); `CHK(last_err, 1, "head push when full"); hit(E_HFULL);
+      n = imin(DEPTH, 16); h_wl = 8; for (i = 0; i <= n; i = i + 1) h_tx[i] = i ^ 8'h5C; host_frame(8 * n); for (i = 0; i < n; i = i + 1) begin `CHK(h_rx[i] & 255, (i == 0) ? 32'h99 : i - 1, "target stream"); pop_chk(i ^ 8'h5C, "target RX stream"); end
+      finish_op(R_DONE, "target stream"); to_ctrl;
+      // Reset in the middle of a write and of a read: pins safe at once, state cleared, next command clean.
+      for (n = 0; n < 6; n = n + 1) begin
+        peer = 1; set_mode(0, 0); set_div(3); dev.cfg_rd = n % 2; if (!(n % 2)) for (i = 0; i < 2; i = i + 1) push(rnd32(0));
+        cmd(n % 2 ? 8'h03 : 8'h02, 0, n % 2, 0, 0, 0, 8); #(Tser * rnd(30, 400)); hit(E_RSTMID);
+        rst_n = 0; #0.5; `CHK(&cs_n, 1, "CS in reset"); `CHK(io_oe, 0, "lane enables in reset"); `CHK(sclk, 0, "SCLK in reset"); `CHK({rvalid, bvalid, irq}, 0, "AXI valid and interrupt in reset");
+        do_reset; rd_chk(A_STS, 32'h14, "STS after reset"); rd_chk(A_CLKDIV, 32'hFFFF, "CLKDIV after reset"); rd_chk(A_RAW, 0, "raw after reset"); apb(0, A_RXF, 0, 0); `CHK(last_err, 1, "RX FIFO empty after reset");
+        cur_wl = 8; set_mode(0, 0); set_div(1); dev.cfg_rd = 0; push(32'h0403_0201 + n); cmd(8'h02, 0, 0, 0, 0, 0, 4); finish_op(R_DONE, "command after reset"); `CHK({dev.rx[3][7:0], dev.rx[2][7:0], dev.rx[1][7:0], dev.rx[0][7:0]}, 32'h0403_0201 + n, "data after reset");
+      end
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-011 arbitration
+  reg ov_run = 0; integer g_x = 0, g_i = 0, g_streak = 0, g_max = 0; reg go;
+  wire a_x = dut.u_arb.i_xip_valid & dut.u_arb.o_xip_ready, a_i = dut.u_arb.i_indirect_valid & dut.u_arb.o_indirect_ready;
+  always @(posedge clk_ser) if (rst_n) begin
+    if (a_x) begin g_x = g_x + 1; if (dut.u_arb.i_indirect_valid) begin g_streak = g_streak + 1; hit(E_OVXIP); end if (g_streak > g_max) g_max = g_streak; end
+    if (a_i) begin g_i = g_i + 1; g_streak = 0; if (dut.u_arb.i_xip_valid) hit(E_OVIND); end
+  end
+  task test_011;
+    integer x_n; begin
+      set_mode(0, 0); set_div(0); set_cs(0, 0, 0, 0); set_xip(1, 8'h0B, 0, 0, 8, 0, 0); c0 = n_cs; x_n = 0; go = 1;
+      fork
+        while (go) begin xip_flash_read(rnd(30, 100), 0); x_n = x_n + 1; if (rnd(0, 3) == 0) #(Taxi * rnd(1, 300)); end
+        begin
+          for (n = 0; n < 60; n = n + 1) begin
+            a = rnd(0, FLASH_SZ - 20); k = rnd(1, imin(12, 4 * DEPTH)); cmd(8'h03, 0, 1, 3, a, 0, k); finish_op(R_DONE, "indirect read during XIP");
+            for (j = 0; j < (k + 3) / 4; j = j + 1) begin rd(A_RXF, v); for (i = 0; i < 4; i = i + 1) if (4 * j + i < k) `CHK(v[8 * i +: 8], refm[a + 4 * j + i], "indirect byte during XIP"); end
+            if (rnd(0, 2) == 0) #(Tapb * rnd(1, 100));
+          end
+          go = 0;
+        end
+      join
+      `CHK(n_cs - c0, x_n + 60, "one flash command per request"); `CHK(g_max <= 1, 1, "round robin: at most one XIP grant while a command waits"); `CHK(flash.n_viol, 0, "flash protocol violations");
+      // A continuous XIP load: a waiting command is served next.
+      for (n = 0; n < 12; n = n + 1) begin
+        fork begin axi_rd(XBASE, 3, 2, 1, 0, 100, 0); axi_rd(XBASE + 64, 0, 2, 1, 0, 100, 0); end begin #(Taxi * 4 + Tser * rnd(1, 200)); cmd(8'h03, 0, 1, 3, 32'h20, 0, 4); end join
+        finish_op(R_DONE, "command between bursts"); pop_chk({refm[32'h23], refm[32'h22], refm[32'h21], refm[32'h20]}, "data between bursts");
+      end
+      // en = 0 while a request waits behind a running one: the running one ends normally, the waiting one is flushed (section 5.5).
+      for (n = 0; n < 4; n = n + 1) begin
+        set_mode(0, 0); set_div(20 + n); #(20.0 * (Tapb + Taxi)); wait_idle; c0 = n_cs; a = rnd(0, 64) * 4;
+        if (n % 2 == 0) begin
+          cmd(8'h03, 0, 1, 3, a, 0, 4); wait (!cs_n[0]);
+          fork axi_rd(XBASE, imin(MAXB, 4) - 1, 2, 1, 0, 100, 0); begin #(40.0 * (Tapb + Taxi + Tser)); wr(A_CTRL, 0); end join
+          for (i = 0; i < rn; i = i + 1) `CHK(rs[i], 2, "RRESP of a flushed XIP burst"); `CHK(rn, imin(MAXB, 4), "beats of a flushed XIP burst"); hit(E_FLXIP);
+          finish_op(R_DONE, "running command with en = 0"); pop_chk({refm[a + 3], refm[a + 2], refm[a + 1], refm[a]}, "data of the running command with en = 0");
+        end else begin
+          fork axi_rd(XBASE + a, imin(MAXB, 4) - 1, 2, 1, 0, 100, 0); begin wait (!cs_n[0]); cmd(8'h03, 0, 1, 3, 0, 0, 4); #(40.0 * (Tapb + Taxi + Tser)); wr(A_CTRL, 0); end join
+          for (i = 0; i < rn; i = i + 1) `CHK(rs[i], 0, "RRESP of the running burst with en = 0"); finish_op(R_FL, "flushed indirect command"); hit(E_FLIND);
+        end
+        `CHK(n_cs - c0, 1, "a flushed request has no chip select");
+      end
+      set_mode(0, 0); wait_idle;
+      // Target role: neither path may start controller traffic.
+      wait_idle; wr(A_CTRL, 3); #(12.0 * (Tapb + Taxi)); c0 = n_cs;
+      fork axi_err(XBASE, 3, 2, 1, 0, E_XROLE); begin cmd(8'h03, 0, 1, 3, 0, 0, 4); finish_op(R_FL, "start in target role"); end join
+      #(100.0 * Tser); `CHK(n_cs - c0, 0, "controller traffic in target role"); to_ctrl;
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-012 AXI writes
+  task test_012;
+    begin
+      set_mode(0, 0); set_div(1); if (XSIZE != 0) set_xip(1, 8'h0B, 0, 0, 8, 0, 0); v0 = flash.n_cmd;
+      for (n = 0; n < 40; n = n + 1) axi_wr(XBASE + 4 * rnd(0, 1000), rnd(0, 15), rnd(0, 2), rnd(0, 2), rnd(0, 6) * rnd(0, 1));
+      #(200.0 * Tser); `CHK(flash.n_cmd - v0, 0, "flash commands after AXI writes"); `CHK(flash.n_prog + flash.n_erase, 0, "flash programs and erases");
+      if (XSIZE != 0) for (n = 0; n < 15; n = n + 1) begin c0 = n_cs; xip_flash_read(60, 0); `CHK(n_cs - c0, 1, "read after writes"); end
+      if (XSIZE != 0) begin                          // writes and reads at the same time
+        v0 = flash.n_cmd; fork for (n = 0; n < 10; n = n + 1) xip_flash_read(60, 0);
+          for (k = 0; k < 20; k = k + 1) begin @(posedge clk_axi); #0.1; awaddr = XBASE; awlen = 0; awid = 1; awvalid = 1; wvalid = 1; wlast = 1; bready = 1;
+            @(posedge clk_axi); while (!awready) @(posedge clk_axi); #0.1; awvalid = 0; while (!wready) begin @(posedge clk_axi); #0.1; end @(posedge clk_axi); #0.1; wvalid = 0; wlast = 0;
+            while (!bvalid) begin @(posedge clk_axi); #0.1; end `CHK(bresp, 2, "BRESP during a read"); @(posedge clk_axi); #0.1; bready = 0; #(Taxi * rnd(1, 60)); end join
+        `CHK(flash.n_cmd - v0, 10, "flash commands with writes in parallel");
+      end
+      rd_chk(A_RAW, 0, "IRQ_RAW after AXI writes");
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-013 snapshot (WF-015)
+  task test_013;
+    begin
+      peer = 1; tm_on = 1; set_cs(NCS - 1, 1, 1, 2); set_div(12);
+      for (n = 0; n < 4; n = n + 1) begin
+        set_mode(0, 0); set_wl(8); set_div(12 + n); tm_h = 13 + n;
+        dev.cfg_cpol = 0; dev.cfg_cpha = 0; dev.cfg_lsb = 0; dev.cfg_rd = 0; dev.cfg_wl = 8; dev.cfg_lop = 1; dev.cfg_lda = 1; dev.cfg_abits = 24; dev.cfg_mbits = 0; dev.cfg_dummy = 0;
+        push(32'hA1B2_C3D4 + n); cmd(8'h02, 0, 0, 3, 32'h12_3456, 0, 4); #(Tser * 13 * rnd(4, 60)); rd(A_STS, v); `CHK(v[0], 1, "busy"); v0 = n_cs;
+        // Every command field is rewritten while the first command runs; the new start is refused.
+        wr(A_CTRL, 32'h0D); wr(A_FRAME, 15); wr(A_CLKDIV, 3); wr(A_CS, (2 << 20) | (NCS - 1)); wr(A_ADDR, 32'h65_4321); wr(A_LEN, 1);
+        wr(A_CMD, 32'h8000_0000 | 8'h77); hit(E_BUSYST); rd_chk(A_CMD, 32'h77, "CMD after a refused start"); rd(A_RAW, v); `CHK(v, R_FL, "fl_err while the first command runs");
+        finish_op(R_DONE | R_FL, "first command"); `CHK(dev.got_op, 8'h02, "first opcode"); `CHK(dev.got_addr, 32'h12_3456, "first address"); `CHK(dev.n_units, 4, "first length"); `CHK(dev.n_edges, 64, "first SCLK count");
+        `CHK({dev.rx[3][7:0], dev.rx[2][7:0], dev.rx[1][7:0], dev.rx[0][7:0]}, 32'hA1B2_C3D4 + n, "first payload"); #(Tser * 200); `CHK(n_cs - v0 <= 1, 1, "the refused start does not run later"); rd_chk(A_STS, 32'h14, "idle after the first command");
+        // The next command uses mode 3 with 16-bit words.
+        m_cpol = 1; m_cpha = 1; tm_cpha = 1; tm_h = 4; tm_su = 0; tm_ho = 0; tm_hi = 2; dev.cfg_cpol = 1; dev.cfg_cpha = 1; dev.cfg_wl = 16; dev.cfg_abits = 0;
+        `CHK(sclk, 1, "SCLK idles at the new CPOL"); push(32'h0000_BEEF); describe(8'h77, 0, 0, 0, 0, 0); wr(A_CMD, 32'h8000_0077); finish_op(R_DONE, "second command");
+        `CHK(dev.got_op, 8'h77, "second opcode"); `CHK(dev.n_units, 1, "second length"); `CHK(dev.rx[0], 32'hBEEF, "second payload"); tm_su = 1; tm_ho = 1;
+        wr(A_CS, (2 << 20) | (1 << 12) | (1 << 4) | (NCS - 1));
+      end
+      `CHK(n_te, 0, "pin timing violations");
+      // Target: mode and word length are held while the target is enabled and in a frame.
+      tgt_setup(0, 0, 8); wr(A_HEAD, 32'h5A); push(32'hC3); h_tx[0] = 32'h81; h_tx[1] = 32'h42; h_tx[2] = 0; host_cs(1); host_bits(0, 4); wr(A_CTRL, 32'h1F); wr(A_FRAME, 15); #(10.0 * Tapb); host_bits(4, 12); host_cs(0);
+      `CHK(h_rx[0] & 255, 32'h5A, "target word 1 with a CTRL write in the frame"); `CHK(h_rx[1] & 255, 32'hC3, "target word 2 with a CTRL write in the frame"); pop_chk(32'h81, "target RX 1"); pop_chk(32'h42, "target RX 2"); finish_op(R_DONE, "target frame with CSR writes"); to_ctrl;
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-014 target RX full (WF-016)
+  task test_014;
+    begin
+      for (n = 0; n < 4; n = n + 1) begin
+        tgt_setup(n, 0, 8); h_half = 4.0 * Tapb; for (i = 0; i < DEPTH; i = i + 1) h_tx[i] = 8'h10 + i; h_tx[DEPTH] = 32'hA5; h_tx[DEPTH + 1] = 32'h3C; h_tx[DEPTH + 2] = 32'hC7; h_tx[DEPTH + 3] = 0;
+        host_cs(1); host_bits(0, 8 * DEPTH); #(12.0 * Tapb); rd(A_STS, v); `CHK(v[3], 1, "rx_full"); rd(A_RAW, v); `CHK(v & R_RX, 0, "rx_err before the drop");
+        host_bits(8 * DEPTH, 8); #(12.0 * Tapb); hit(E_TRXFULL); rd(A_RAW, v); `CHK(v & R_RX, R_RX, "rx_err after the dropped word");
+        pop_chk(32'h10, "oldest word"); #(12.0 * Tapb); host_bits(8 * DEPTH + 8, 8);     // room again: sampling went on and 0x3C is stored
+        host_bits(8 * DEPTH + 16, 8); host_cs(0);                                       // full again: 0xC7 is dropped
+        for (i = 1; i < DEPTH; i = i + 1) pop_chk(8'h10 + i, "stored word"); pop_chk(32'h3C, "word after the drop"); apb(0, A_RXF, 0, 0); `CHK(last_err, 1, "no further word");
+        finish_op(R_DONE | R_RX | R_TX, "overflow frame"); tgt_op(n, 0, 8, 1);
+      end
+      to_ctrl;
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-015 misaligned XIP (WF-017)
+  task test_015;
+    begin
+      set_mode(0, 0); set_div(1); set_xip(1, 8'h0B, 0, 0, 8, 0, 0); c0 = n_cs;
+      axi_err(32'h6000_0101, 0, 1, 1, 0, E_MISH); `CHK(&cs_n, 1, "controller CS"); `CHK(sclk, 0, "SCLK");
+      for (n = 0; n < 30; n = n + 1) begin a = XBASE + 4 * rnd(0, 900); if (rnd(0, 1)) axi_err(a + 1 + 2 * rnd(0, 1), rnd(0, MAXB - 1), 1, 1, 0, E_MISH); else axi_err(a + rnd(1, 3), rnd(0, MAXB - 1), 2, 1, 0, E_MISW); end
+      `CHK(n_cs - c0, 0, "flash commands"); axi_rd(32'h6000_0101, 0, 0, 1, 0, 100, 0); `CHK(rs[0], 0, "byte read at the same address"); `CHK(rq[0][8 * (32'h101 % BB) +: 8], refm[32'h101], "byte at the same address");
+      axi_rd(32'h6000_0102, 0, 1, 1, 0, 100, 0); `CHK(rs[0], 0, "aligned halfword read"); `CHK(rq[0][8 * (32'h102 % BB) +: 16], {refm[32'h103], refm[32'h102]}, "aligned halfword"); rd_chk(A_RAW, 0, "IRQ_RAW");
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-016 target edges (WF-018)
+  integer e_s = 0, e_h = 0; reg e_on = 0;
+  always @(posedge dut.u_tgt_fifo_clk.o_clk_tgt_sample) if (e_on) begin e_s = e_s + 1; #0.001; `CHK(h_sclk, (h_cpol == h_cpha), "SCLK level at the sample clock edge"); end
+  always @(posedge dut.u_tgt_fifo_clk.o_clk_tgt_shift)  if (e_on) begin e_h = e_h + 1; #0.001; `CHK(h_sclk, (h_cpol != h_cpha), "SCLK level at the shift clock edge"); end
+  task test_016;
+    begin
+      for (n = 0; n < 6; n = n + 1) for (m = 0; m < 4; m = m + 1) begin
+        l = n % 2; tgt_setup(m, l, 8); h_half = (n < 2) ? 2.0 : rnd(3, 30); v0 = rnd32(0) & 255; h_tx[0] = rnd32(0) & 255; h_tx[1] = 0; wr(A_HEAD, v0);
+        // Seven bits only: the word is not complete, so the head stays and no word is stored.
+        host_cs(1); `CHK(h_pre, l ? v0[0] : v0[7], "first MISO bit before the first SCLK edge"); `CHK(h_pre_oe, 1, "IO1 driven before the first SCLK edge"); host_bits(0, 7); host_cs(0);
+        rd_chk(A_HEAD, 1, "head after an incomplete word"); apb(0, A_RXF, 0, 0); `CHK(last_err, 1, "no word from seven bits"); finish_op(R_DONE | R_RX, "seven-bit frame");
+        // Eight bits, CS rises 1 ns after the last edge: no ninth edge exists.
+        e_s = 0; e_h = 0; e_on = 1; host_frame(8); e_on = 0; `CHK(e_s, 8, "sample edges"); `CHK(e_h, 8, "shift edges");
+        `CHK(h_rx[0] & 255, v0, "MISO word"); pop_chk(h_tx[0], "MOSI word with its last bit"); rd_chk(A_HEAD, 0, "head acknowledged by the complete word"); finish_op(R_DONE, "eight-bit frame");
+        // A new head word is accepted and acknowledged once, also when its value repeats.
+        wr(A_HEAD, v0); rd_chk(A_HEAD, 1, "head refilled"); h_tx[0] = ~h_tx[0] & 255; host_frame(8); `CHK(h_rx[0] & 255, v0, "second MISO word"); pop_chk(h_tx[0], "second MOSI word"); rd_chk(A_HEAD, 0, "head acknowledged again"); finish_op(R_DONE, "third frame");
+      end
+      to_ctrl;
+    end
+  endtask
+
+  // ---------------------------------------------------------------- control
+  initial begin
+    if (!$value$plusargs("TEST=%d", test_id)) test_id = 1; if (!$value$plusargs("SEED=%d", seed0)) seed0 = 1; if (!$value$plusargs("PART=%d", part)) part = -1; if (!$value$plusargs("LIGHT=%d", light)) light = 0;
+    seed = seed0 * 7919 + test_id * 16 + part;
+    #1; $display("RUN TEST-%03d part %0d seed %0d clk %0d AW%0d DW%0d ID%0d MAXB%0d NCS%0d DEPTH%0d XSIZE%0h", test_id, part, seed0, clkset, AW, DW, IDW, MAXB, NCS, DEPTH, XSIZE);
+    do_reset;
+    case (test_id)
+      1: test_001; 2: test_002; 3: test_003; 4: test_004; 5: test_005; 6: test_006; 7: test_007; 8: test_008; 9: test_009; 10: test_010;
+      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; default: errors = errors + 1;
+    endcase
+    #(50.0 * (Tapb + Taxi + Tser)); report(0);
+  end
+  initial begin #30_000_000; $display("  TIMEOUT"); report(1); end
+  // A hung design fails at once: 200 us without a pin edge, an AXI handshake or an APB access other than polling STS.
+  realtime t_prog = 0;
+  always @(cs_n or sclk or h_cs_n or h_sclk or rst_n) t_prog = $realtime;
+  always @(posedge clk_axi) if ((arvalid && arready) || (rvalid && rready) || (awvalid && awready) || (wvalid && wready) || (bvalid && bready)) t_prog = $realtime;
+  always @(posedge clk_apb) if (psel && penable && pready && (pwrite || paddr != A_STS)) t_prog = $realtime;
+  always #1000 if ($realtime - t_prog > 200_000) begin $display("  CHECK FAIL %0d: no progress for 200 us, the design hangs", $time); report(1); end
+  task report(input to);
+    begin
+      cov_print;
+      $display("SVA sva001 %0d sva_apb %0d sva002_003 %0d r_beats %0d b %0d apb %0d commands %0d edges %0d", sva1.n_err, sva_apb.n_err, sva23.n_err, sva1.n_r, sva1.n_b, sva_apb.n_xfer, sva23.n_cmd, sva23.n_edge);
+      if (to || errors + sva1.n_err + sva_apb.n_err + sva23.n_err != 0 || checks < 10)
+        $display("RESULT TEST-%03d FAIL errors %0d checks %0d%s", test_id, errors + sva1.n_err + sva_apb.n_err + sva23.n_err, checks, to ? " timeout" : "");
+      else $display("RESULT TEST-%03d PASS checks %0d", test_id, checks);
+      $finish;
+    end
+  endtask
+endmodule

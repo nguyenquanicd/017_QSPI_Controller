@@ -85,8 +85,10 @@ module m_qspi_apb_decode #(
         16'h0???: begin
           o_csr_psel    = 1'b1;
           // A role change while the IP is busy or target CS is active keeps the current role
-          // and reports fl_err once at the end of the transfer (BUG-008, REQ-ARCH-002).
-          if (i_apb_pwrite && (i_apb_paddr == LPARA_CTRL_ADDR[15:0]) && i_apb_pstrb[0] &&
+          // and reports fl_err once at the end of the transfer (BUG-008, REQ-ARCH-002). A write with
+          // a partial strobe is refused by the CSR and changes no state, so it is no veto (BUG-049).
+          if (i_apb_pwrite && (i_apb_paddr == LPARA_CTRL_ADDR[15:0]) &&
+              (i_apb_pstrb == LPARA_FULL_STROBE[3:0]) &&
               i_role_lock && (i_apb_pwdata[LPARA_CTRL_ROLE_BIT] != i_role_target)) begin
             o_csr_pwdata[LPARA_CTRL_ROLE_BIT] = i_role_target;
             o_role_veto = i_apb_penable & i_csr_pready;

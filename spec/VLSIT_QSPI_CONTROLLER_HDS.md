@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.10"
+version: "0.11"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.11 | 2026-12-23 | BUG-045: the RTL follows the workbook code of `qspi_xip_cfg.addr_bytes`, reserved codes reject the burst (section 9). BUG-046: interrupt injection sets the raw cause on a 0 to 1 change (6.5). BUG-047: workbook descriptions of `qspi_len.byte_count` and the interrupt causes updated (11). |
 | 0.10 | 2026-12-23 | Specification fixes from the review (F-004..F-009, F-011..F-020, F-022, F-027, F-029): idle and role-change rule (section 5.5), burst-level XIP rejection (5.3, 6.3, 12), word and byte counting (9), event sources and the interrupt formula with injection (6.5), chip-select timing with units and edges (6.6), in-flight reset (7.3), module and signal tables taken from the RTL (6.4, 14.2, 19), measured XIP latency and bandwidth (13), SDC exception list (17.1.3), security impact (18), corrected references (2.1), waveform WF-007 redrawn, no-latch rule (14.1), DEC-002..DEC-007 closed or deferred with an owner (20). Open RTL/workbook mismatches: BUG-045, BUG-046. |
 | 0.9 | 2026-12-23 | Integration fixes BUG-042..BUG-044 (review F-002, F-010, F-021) and review F-003, F-023, F-025, F-026, F-028: complete `rtl/filelist.f` and the synthesis define `VLSIT_SYNTHESIS` (section 14.3), scan ports `i_scan_mode`, `i_clk_scan`, `i_rst_n_scan` (sections 6.2 and 16), register `qspi_id` and the definition of each `qspi_sts` bit (section 11.3), final parameter ranges (section 8), reason for SLVERR on exclusive reads (section 2.3), area and leakage estimate (section 13). |
 | 0.8 | 2026-12-23 | Timing fixes BUG-038..BUG-041: 600 MHz target for `i_clk_apb`, `i_clk_axi` and `i_clk_serial`, at most 15 cells per path, checked by `syn/run_syn.sh` (sections 13 and 17); latency changes and local FIFO storage (section 10.5). |
@@ -380,7 +381,7 @@ Target sample/shift clock structure: [draw.io source](figures/block_diagram/qspi
 
 | Signal/event | Polarity | Assert condition | Clear/deassert condition | Mask/priority | Crossing | Reset state |
 |---|---|---|---|---|---|---|
-| `o_int_qspi` combined level | Active HIGH | `|((qspi_irq_raw | qspi_irq_inj) & qspi_irq_en)`; `qspi_irq_sts` is the same term before the OR. Raw causes are sticky and W1C | Software writes one to the matching `qspi_irq_raw` bit; an injected cause ends when software clears its `qspi_irq_inj` bit | One combined level; no priority encoding; CSR provides `done`, `tx_err`, `rx_err` and `fl_err`. `fl_err` reports IP-detected configuration errors only: a rejected or busy `start`, an invalid command, a command flushed by a role/enable change, a vetoed role write and an illegal target word length; TX/RX data errors set only `tx_err`/`rx_err` (BUG-014). Indirect `done` is raised once, when the completion crosses back to APB, together with busy clearing (BUG-026). Target frame events exist only in target role with `en=1` (BUG-027); target error events reach APB without later target SCLK edges (BUG-017). XIP raises no sticky cause (BUG-013) | Event/status synchronizers into APB domain; output is APB-domain level | LOW after reset |
+| `o_int_qspi` combined level | Active HIGH | `|(qspi_irq_raw & qspi_irq_en)`; `qspi_irq_sts` is the same term before the OR. Raw causes are sticky and W1C | Software writes one to the matching `qspi_irq_raw` bit, for hardware and injected causes alike | One combined level; no priority encoding; CSR provides `done`, `tx_err`, `rx_err` and `fl_err`. `fl_err` reports IP-detected configuration errors only: a rejected or busy `start`, an invalid command, a command flushed by a role/enable change, a vetoed role write and an illegal target word length; TX/RX data errors set only `tx_err`/`rx_err` (BUG-014). Indirect `done` is raised once, when the completion crosses back to APB, together with busy clearing (BUG-026). Target frame events exist only in target role with `en=1` (BUG-027); target error events reach APB without later target SCLK edges (BUG-017). XIP raises no sticky cause (BUG-013) | Event/status synchronizers into APB domain; output is APB-domain level | LOW after reset |
 
 **Sources of each raw cause.** A hardware event in the same cycle as a W1C write wins, so no event is lost.
 
@@ -394,7 +395,7 @@ Target sample/shift clock structure: [draw.io source](figures/block_diagram/qspi
 
 APB accesses that return PSLVERR set no cause.
 
-**Injection.** `qspi_irq_inj` is a level: while a bit is 1, the matching `qspi_irq_sts` bit and `o_int_qspi` behave as if the cause were pending, and `qspi_irq_raw` does not change. The workbook text describes injection as a rising edge that sets the raw bit. The RTL does not do that; which of the two is right is open in BUG-046.
+**Injection.** A 0 to 1 change of a `qspi_irq_inj` bit sets the matching `qspi_irq_raw` bit one `i_clk_apb` cycle after the injection bit changes. From there an injected cause behaves like a hardware cause: the enable masks it, and W1C clears it even while the injection bit is still 1. To inject again, write 0 and then 1. Writing 1 over 1 or returning to 0 has no effect (BUG-046).
 
 ### 6.6 Chip-select and output-enable timing
 
@@ -494,7 +495,14 @@ Every parameter range above is checked during elaboration: an out-of-range value
 | Quad-SPI/QPI data beat | 4 serial data lanes | Four bits transferred per SDR sampling edge when selected | MSB-first: next highest-order bit on IO3, then IO2, IO1, IO0; LSB-first: next lowest-order bit on IO0, then IO1, IO2, IO3 | Transfers are byte-counted; unused tail bits are not sent beyond `qspi_len.byte_count` |
 | AXI XIP address/data | `PARA_AXI_ADDR_W` / `PARA_AXI_DATA_W`; defaults 32/32 | Byte-addressed XIP; flash address is `ARADDR - PARA_XIP_BASE_ADDR`; supported read sizes are byte, halfword and word on a 32-bit bus | `qspi_xip_cfg.addr_bytes` selects 3- or 4-byte flash addresses; the first and the last byte of the burst are checked against `PARA_XIP_BASE_ADDR` and `PARA_XIP_SIZE_BYTES`; a burst that leaves the window returns SLVERR on every beat | FIXED/WRAP, sizes above 4 bytes, or disabled/out-of-range accesses return SLVERR on every beat (DEC-002) |
 
-**XIP address length, open defect BUG-045.** The CSR workbook defines `qspi_xip_cfg.addr_bytes` as 0 = three address bytes, 1 = four, 2 and 3 reserved. The RTL uses the encoding of `qspi_cmd.addr_bytes` for both fields: 0 = no address, 1 = three, 2 = four, 3 = rejected with SLVERR. Software written from the workbook therefore gets a wrong flash command, and the reset value 0 sends no address. The decision (change the RTL or the workbook) is pending in the bug report.
+**Address length.** The two address-size fields have different codes, as the CSR workbook defines them. The XIP path translates its code before it sends the command (BUG-045).
+
+| Value | `qspi_cmd.addr_bytes` (indirect) | `qspi_xip_cfg.addr_bytes` (XIP) |
+|---|---|---|
+| 0 (reset value) | No address phase | Three address bytes |
+| 1 | Three address bytes | Four address bytes |
+| 2 | Four address bytes | Reserved: every beat returns SLVERR, no flash command |
+| 3 | Reserved: `fl_err`, no flash command | Reserved: as 2 |
 
 ## 10. Detailed functional behavior
 
@@ -569,7 +577,7 @@ The FIFO wrapper `m_qspi_async_fifo` uses the pointer, flag and synchronizer mod
 ## 11. Register and programming model
 
 
-The workbook remains the authority for addresses, access types, reset values and encodings. Its field descriptions are behind this specification for `qspi_len.byte_count` and for the four interrupt causes (BUG-047); sections 6.5 and 9 give the current behavior.
+The workbook is the authority for addresses, access types, reset values and encodings. Sections 6.5 and 9 give the behavior behind the interrupt causes and the transfer length.
 
 ### 11.1 CSR specification source
 
@@ -578,7 +586,7 @@ The workbook remains the authority for addresses, access types, reset values and
 |---|---|
 | CSR workbook file | [`qspi_CSR_Specification_RTL.xlsx`](qspi_CSR_Specification_RTL.xlsx) beside this specification |
 | Sheet used for this IP | `CSR` |
-| Workbook revision / date | Updated 2026-12-23 (`qspi_id` added, `qspi_sts.busy` defined); `qspi_ctrl` lane-format bits are reserved, indirect and XIP formats are transaction-specific, and `fl_err` follows the flash-agnostic behavior |
+| Workbook revision / date | Updated 2026-12-23 (`qspi_id` added, `qspi_sts.busy` defined, descriptions of `qspi_len.byte_count` and the interrupt causes updated); `qspi_ctrl` lane-format bits are reserved, indirect and XIP formats are transaction-specific, and `fl_err` follows the flash-agnostic behavior |
 | CSR generator | APB-CSR-Generator v3.3 local source tree based on commit `6a39186` (committed later as `2d651c0`, which reproduces the output); output is in `rtl/csr/`, manifest in `spec/csr/CSR_GENERATED.md` |
 | CSR module name | `m_vlsit_csr_qspi` (generated CSR module) |
 | Register prefix | `qspi`, selected by user |
@@ -741,7 +749,7 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 
 ### 15.1 Scope and strategy
 
-**Evidence today.** Directed self-checking benches cover the fixed defects (`verification/tests`, 42 testcases, last full run 2026-12-23: 42 PASS) with structural checks for CDC cells, latches, scan control, SDC and timing. TEST-001..TEST-016, SVA-001..SVA-003 and COV-001/002 below are the plan and are not built yet (review finding F-001), so this specification does not claim that they pass.
+**Evidence today.** Directed self-checking benches cover the fixed defects (`verification/tests`, 44 testcases, last full run 2026-12-23: 44 PASS) with structural checks for CDC cells, latches, scan control, SDC and timing. TEST-001..TEST-016, SVA-001..SVA-003 and COV-001/002 below are the plan and are not built yet (review finding F-001), so this specification does not claim that they pass.
 
 **Plan.** Verification shall use protocol-aware block simulation with APB4, AXI4, Standard SPI, Dual-SPI, Quad-SPI and NOR-flash BFMs. Directed tests cover each requirement and configuration; constrained-random traffic stresses channel independence, backpressure, command overlap and error recovery. Assertions check bus stability/handshakes and shared-engine exclusivity. Formal checks are planned for local handshake/state invariants. CDC/RDC, lint, elaboration and synthesis checks are required before integration; emulation and silicon validation depend on the SoC project. Every random test shall log its seed and accept it as an argument; the log shall name the tool version and the commit.
 

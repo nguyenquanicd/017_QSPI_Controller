@@ -169,6 +169,7 @@ module m_qspi_axi_xip #(
   logic reg_ar_base_ok;
   logic [LPARA_SPAN_W-1:0] reg_ar_last_byte;
   logic [LPARA_SPAN_W-1:0] reg_ar_end_low;
+  logic [1:0] w_cmd_addr_bytes;
   logic w_ar_accept;
   logic w_ar_aligned;
   logic w_ar_bad;
@@ -183,6 +184,9 @@ module m_qspi_axi_xip #(
   // 4 KiB page has the page number of its start address, so only the page offset is added.
   always_comb begin : p_com_axi_validate
     w_ar_accept = i_axi_arvalid & o_axi_arready;
+    // XIP_CFG.addr_bytes is 0 for three and 1 for four address bytes; the serial command uses the
+    // CMD.addr_bytes code, 1 for three and 2 for four (BUG-045).
+    w_cmd_addr_bytes = {i_xip_cfg_addr_bytes[0], ~i_xip_cfg_addr_bytes[0]};
     w_xip_base  = {{(PARA_AXI_ADDR_W-LPARA_AXI_ADDR_W_MINUS_ONE){1'b0}}, PARA_XIP_BASE_ADDR};
     w_xip_limit = w_xip_base +
                   {{(PARA_AXI_ADDR_W-LPARA_AXI_ADDR_W_MINUS_ONE){1'b0}}, PARA_XIP_SIZE_BYTES};
@@ -220,7 +224,9 @@ module m_qspi_axi_xip #(
       if (w_ar_accept) begin
         reg_ar_burst <= i_axi_arburst;
         reg_ar_lock <= i_axi_arlock;
-        reg_ar_cfg_ok <= i_xip_en & i_ctrl_en & i_controller_role & ~i_tgt_cs_active;
+        // Address-size codes 2 and 3 are reserved and reject the burst (BUG-045).
+        reg_ar_cfg_ok <= i_xip_en & i_ctrl_en & i_controller_role & ~i_tgt_cs_active &
+                         ~i_xip_cfg_addr_bytes[1];
       end
       reg_ar_profile_ok <= (reg_ar_burst == LPARA_AXI_BURST_INCR[1:0]) &
                            ({24'd0, reg_req_len} < PARA_AXI_MAX_BURST) & ~reg_ar_lock &
@@ -319,7 +325,7 @@ module m_qspi_axi_xip #(
           i_cs_sel,
           i_xip_cfg_opcode,
           i_axi_araddr[31:0],
-          i_xip_cfg_addr_bytes,
+          w_cmd_addr_bytes,
           i_xip_mode_value,
           i_xip_mode_count,
           i_xip_cfg_dummy_cyc,

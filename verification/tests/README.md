@@ -47,6 +47,8 @@ the target pins. Together they are a bug regression, not a full IP verification 
 | TC_TOP_SCAN | `tb_qspi_top_bugs.sv` | BUG-043 | target clocks follow `i_clk_scan`, domain and frame resets follow `i_rst_n_scan`, pads have no effect; a target frame works after scan mode |
 | TC_TOP_ID | `tb_qspi_top_bugs.sv` | BUG-044 | `qspi_id` reads `0x51530100`, writes are ignored |
 | TC_TOP_BUSY | `tb_qspi_top_bugs.sv` | BUG-044 | `qspi_sts.busy` for each source listed in specification section 11.3 |
+| TC_TOP_XIP_ABYTES | `tb_qspi_top_bugs.sv` | BUG-045 | `qspi_xip_cfg.addr_bytes` 0 and 1 send three and four address bytes; 2 and 3 return SLVERR without a flash access |
+| TC_TOP_IRQ_INJ | `tb_qspi_top_bugs.sv` | BUG-046 | A 0 to 1 change of a `qspi_irq_inj` bit sets the raw cause once, and W1C clears it |
 | TC_TIMING_600 | `syn/run_syn.sh`, `syn/sta.py` | BUG-038..BUG-041 | no path over 1667 ps or 15 cells in three configurations |
 
 Run from any folder with Icarus Verilog in `PATH`; TC_TOP_PARAM, TC_SCAN_CONTROL and TC_TIMING_600 also need Yosys with the

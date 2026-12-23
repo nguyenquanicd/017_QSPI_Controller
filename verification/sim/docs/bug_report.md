@@ -4,7 +4,7 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.11 |
+| Version | 0.12 |
 | Date | 2026-12-23 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
@@ -60,6 +60,9 @@
 | BUG-045 | XIP address-byte code differs from the CSR workbook | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-046 | Interrupt injection is a level, not a rising-edge event | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-047 | CSR workbook descriptions are behind the decided behavior | Low | Specification defect | Update specification | Update specification | Closed |
+| BUG-048 | XIP mode bits are taken from the wrong end of mode_value | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-049 | Refused partial-strobe CTRL write still sets fl_err | Low | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-050 | Workbook limits dummy cycles to reads, the RTL applies them to all commands | Low | Specification defect | Update specification | Update specification | Closed |
 
 ## 2. Summary
 
@@ -67,13 +70,13 @@
 |---|---|
 | Critical | 5 |
 | High | 23 |
-| Medium | 15 |
-| Low | 4 |
+| Medium | 16 |
+| Low | 6 |
 | Pending | 0 |
-| Confirmed | 47 |
+| Confirmed | 50 |
 | Fixed - awaiting commit | 0 |
 | Fixed - awaiting CDC evidence | 0 |
-| Closed | 47 |
+| Closed | 50 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
@@ -88,6 +91,9 @@ user set in chat on 2026-12-23 ("frequency target is 600 MHz and logic depth mus
 approved with "Fix all bugs"). BUG-042..BUG-044 are phase 2 of that plan ("Start phase 2").
 BUG-045..BUG-047 were found in phase 3; the user decided in chat on 2026-12-23 to fix them
 ("Fix the bugs first"), after the proposal to match the RTL to the workbook and to update the workbook text.
+BUG-048..BUG-050 were found in phase 4 by TEST-001..TEST-016.
+The user decided BUG-048 and BUG-049 in chat on 2026-12-23 ("fix BUG-048 and BUG-049"). and BUG-050 the same day
+("fix BUG-050, update the workbook text").
 
 ## 3. Bugs
 
@@ -1029,6 +1035,66 @@ BUG-045..BUG-047 were found in phase 3; the user decided in chat on 2026-12-23 t
 | Engineer Confirmation | Update specification |
 | Evidence | Regenerated with generator v3.3 (`2d651c0`): both CSR `.sv` files are identical. Full bug regression 44/44 PASS including TC_TIMING_600; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged |
 | Resolution | `spec/qspi_CSR_Specification_RTL.xlsx`: descriptions of `byte_count`, XIP `addr_bytes` and the four causes in all four interrupt registers; `spec/csr/debug.json` and the recorded workbook hash updated; branch `fix/600mhz-findings`; commit 655aabf |
+| Status | Closed |
+
+### BUG-048 XIP mode bits are taken from the wrong end of mode_value
+
+| Field | Value |
+|---|---|
+| ID | BUG-048 |
+| Title | XIP mode bits are taken from the wrong end of mode_value |
+| Review ID | Found by the specification tests of phase 4 |
+| Testcase | TEST-001 |
+| Seed | 1 (also 2, 3 and 4) |
+| Reproduction | `sh verification/tests/run_req_tests.sh -c def -t 1` |
+| Symptom | With `qspi_xip_mode.mode_count` 1 to 7 and MSB-first order, the pins carry the high-order bits of `mode_value`. Example: count 4 and value 0x0A sends 0x0 instead of 0xA. Count 8 and LSB-first order are correct |
+| Expected | The low-order `mode_count` bits, most significant selected bit first (workbook, `qspi_xip_mode.mode_count`) |
+| Root-cause analysis | `rtl/m_qspi_controller_engine.sv:511` left-aligns the whole 8-bit value whatever the count is. Impact: a flash command with fewer than 8 mode bits gets wrong mode bits, which can switch its continuous-read mode; software can work around it by shifting the value |
+| Classification | RTL defect |
+| Proposed action | Fix RTL: align by the count when the command is captured, so that the 600 MHz path does not grow. Alternative: keep the RTL and change the workbook text to "high-order bits" |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TEST-001 FAIL on the current RTL in the `def`, `wide`, `max` and `min` configurations, always on the same check. A trial copy that shifts the value left by 8 minus the count passes TEST-001 for SPI modes 0 and 3 in the default configuration. Specification regression 117/117 PASS; full bug regression 44/44 PASS including TC_TIMING_600; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged; run IDs `BUG-048-TEST-001-before`, `BUG-048-TEST-001-after` in the session ledger |
+| Resolution | `m_qspi_controller_engine.sv`: the CHECK state registers the value shifted left by 8 minus the count (`reg_mode_msb`), and the MSB-first load uses it; branch `fix/600mhz-findings`; commit 25f7e5c |
+| Status | Closed |
+
+### BUG-049 Refused partial-strobe CTRL write still sets fl_err
+
+| Field | Value |
+|---|---|
+| ID | BUG-049 |
+| Title | Refused partial-strobe CTRL write still sets fl_err |
+| Review ID | Found by the specification tests of phase 4 |
+| Testcase | TEST-009 |
+| Seed | 1 (also 2 to 5) |
+| Reproduction | `sh verification/tests/run_req_tests.sh -c def -t 9` |
+| Symptom | A `qspi_ctrl` write with PSTRB = 0001 that changes `role` while the IP is busy returns PSLVERR and leaves the register unchanged, but sets the sticky `fl_err` cause |
+| Expected | No state change: a write with PSTRB not all ones returns PSLVERR and does not update the CSR (specification section 11.4) |
+| Root-cause analysis | The role veto in `rtl/m_qspi_apb_decode.sv:89` tests only `i_apb_pstrb[0]`, not the full strobe. Impact: one false error interrupt after a software access error |
+| Classification | RTL defect |
+| Proposed action | Fix RTL: test for the full strobe in the veto. Alternative: keep the RTL and document that `fl_err` is also set |
+| Engineer Confirmation | Fix RTL |
+| Evidence | TEST-009 FAIL on the current RTL in all five configurations with one check: IRQ_RAW 0x9, expected 0x1. A trial copy with the full-strobe test passes TEST-009 in the default configuration. Specification regression 117/117 PASS; full bug regression 44/44 PASS including TC_TIMING_600; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged; run IDs `BUG-049-TEST-009-before`, `BUG-049-TEST-009-after` in the session ledger |
+| Resolution | `m_qspi_apb_decode.sv`: the role veto requires all four strobes; branch `fix/600mhz-findings`; commit 25f7e5c |
+| Status | Closed |
+
+### BUG-050 Workbook limits dummy cycles to reads, the RTL applies them to all commands
+
+| Field | Value |
+|---|---|
+| ID | BUG-050 |
+| Title | Workbook limits dummy cycles to reads, the RTL applies them to all commands |
+| Review ID | Found by the specification tests of phase 4 |
+| Testcase | None (text only); TC_WRITE_MODES checks a write with dummy cycles |
+| Seed | 1 |
+| Reproduction | Compare `qspi_cmd.dummy_cyc` in the workbook with `rtl/m_qspi_controller_engine.sv` |
+| Symptom | The workbook says the field "applies only when the selected command has an input data phase". The engine sends the programmed dummy cycles for writes and for commands without data too |
+| Expected | Text and RTL agree |
+| Root-cause analysis | The dummy phase depends only on the programmed count. Impact: software that leaves a read value in the field delays the write data by that many cycles, and the flash stores wrong data |
+| Classification | Specification defect |
+| Proposed action | Update specification: state that the count applies to every command and is 0 for commands without dummy cycles. Alternative: RTL ignores the field for writes |
+| Engineer Confirmation | Update specification |
+| Evidence | TC_WRITE_MODES PASS with dummy cycles in a 1-1-4 write. Regenerated with generator v3.3 (`2d651c0`): both CSR `.sv` files are identical |
+| Resolution | `spec/qspi_CSR_Specification_RTL.xlsx`: description, usage and unit of `qspi_cmd.dummy_cyc`; `spec/csr/debug.json` and the recorded workbook hash updated; branch `fix/600mhz-findings`; commit 92b68ae |
 | Status | Closed |
 
 ## 4. Closing rules

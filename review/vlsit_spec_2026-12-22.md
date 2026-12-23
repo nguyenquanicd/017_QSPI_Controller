@@ -30,8 +30,8 @@ thuẫn của spec trước khi tích hợp.
 | Low | 6 |
 | Waivable | 0 |
 | Fixable | 29 |
-| Engineer confirmed (2026-12-23) | 28 |
-| Pending confirmation (2026-12-23: F-001 and the 30 potential bugs, whose register rows are filled in phase 4) | 31 |
+| Engineer confirmed (2026-12-23) | 58 |
+| Pending confirmation (2026-12-23: F-001, the tests and evidence of phase 4 are ready for the engineer to judge) | 1 |
 
 The severity counts above are those of the 29 findings (`F-`); the 30 potential bugs carry their
 own severity: 5 Critical, 13 High, 10 Medium, 2 Low.
@@ -808,36 +808,36 @@ and writes `Pending` in `Engineer Confirmation`; the engineer replaces it with o
 | F-027 | Low | Feature gap against commercial XIP controllers | section 1.4; section 13 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 1.4: gaps and their impact listed; the market position is deferred to the product owner (DEC-021) |
 | F-028 | Medium | Open-tool synthesis blocked by a simulation model | section 14.3; `000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv:186` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-042: VLSIT_SYNTHESIS stated in the filelist and spec v0.9 section 14.3 |
 | F-029 | Low | Draft with three unresolved decisions | front matter; section 20 DEC-005..007 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 20: DEC-002..DEC-006 closed, DEC-007 and DEC-021 deferred with owner and impact; no TBD left. The document stays Draft until phase 4 evidence exists (F-001) |
-| PB-01 | Critical | Invalid command still executed | `m_qspi_controller_engine.sv:189` | fix | Pending |  |  |  |
-| PB-02 | Critical | Command-only operation deadlocks arbiter | `m_qspi_controller_engine.sv:693` | fix | Pending |  |  |  |
-| PB-03 | Critical | CPHA=0 write duplicates first bit | `m_qspi_controller_engine.sv:436` | fix | Pending |  |  |  |
-| PB-04 | Critical | Write byte counter, underflow undetected | `m_qspi_controller_engine.sv:613` | fix | Pending |  |  |  |
-| PB-05 | Critical | Target TX tail shifted by one word | `m_qspi_target_engine.sv:207` | fix | Pending |  |  |  |
-| PB-06 | High | Queued request hangs after role/en change | `m_qspi_arbiter.sv:59` | fix | Pending |  |  |  |
-| PB-07 | High | Role bit not gated | `csr/m_vlsit_csr_qspi.sv:503` | fix | Pending |  |  |  |
-| PB-08 | High | CPHA=1 data/OE change on sample edge | `m_qspi_controller_engine.sv:305` | fix | Pending |  |  |  |
-| PB-09 | High | Controller word length not implemented | `m_qspi.sv:399` | fix | Pending |  |  |  |
-| PB-10 | High | RX overflow handling in CPHA=0 | `m_qspi_controller_engine.sv:238` | fix | Pending |  |  |  |
-| PB-11 | High | Late TX underflow clocks a garbage bit | `m_qspi_controller_engine.sv:311` | fix | Pending |  |  |  |
-| PB-12 | High | XIP sets sticky done and errors | `m_qspi.sv:526` | fix | Pending |  |  |  |
-| PB-13 | High | Indirect data errors also set fl_err | `m_qspi_indirect.sv:145` | fix | Pending |  |  |  |
-| PB-14 | High | Incoherent XIP configuration crossing | `m_qspi.sv:471` | fix | Pending |  |  |  |
-| PB-15 | High | Partial reset desynchronises CDC | `m_qspi_reset_sync.sv:50` | fix | Pending |  |  |  |
-| PB-16 | High | Target errors wait for SCLK edges | `m_qspi.sv:538` | fix | Pending |  |  |  |
-| PB-17 | High | False tx_err in CPHA=0 target frames | `m_qspi_target_engine.sv:246` | fix | Pending |  |  |  |
-| PB-18 | High | Partial-word flag not frozen | `m_qspi_target_engine.sv:172` | fix | Pending |  |  |  |
-| PB-19 | Medium | XIP FIFO full aborts instead of stalling | `m_qspi_xip_serial.sv:83` | fix | Pending |  |  |  |
-| PB-20 | Medium | SCLK edge coincides with CS rise | `m_qspi_controller_engine.sv:698` | fix | Pending |  |  |  |
-| PB-21 | Medium | Combinational sources into status sync | `m_qspi.sv:400` | fix | Pending |  |  |  |
-| PB-22 | Medium | SCLK idle follows last command | `m_qspi_controller_engine.sv:523` | fix | Pending |  |  |  |
-| PB-23 | Medium | Parity change makes a clock edge | `m_qspi_tgt_fifo_clock.sv:84` | fix | Pending |  |  |  |
-| PB-24 | Medium | XIP not blocked by target CS | `m_qspi_axi_xip.sv:195` | fix | Pending |  |  |  |
-| PB-25 | Medium | Indirect done set twice | `m_qspi.sv:444` | fix | Pending |  |  |  |
-| PB-26 | Medium | frame_done not gated by role | `m_qspi_target_engine.sv:301` | fix | Pending |  |  |  |
-| PB-27 | Medium | Head write race at CS fall | `m_qspi_apb_decode.sv:114` | fix | Pending |  |  |  |
-| PB-28 | Medium | Parameter ranges unchecked | `m_qspi_axi_xip.sv:274` | fix | Pending |  |  |  |
-| PB-29 | Low | Undefined encodings | `m_qspi_controller_engine.sv:304` | fix | Pending |  |  |  |
-| PB-30 | Low | Target byte order undefined | `m_qspi_target_engine.sv:136` | fix | Pending |  |  |  |
+| PB-01 | Critical | Invalid command still executed | `m_qspi_controller_engine.sv:189` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-001 |
+| PB-02 | Critical | Command-only operation deadlocks arbiter | `m_qspi_controller_engine.sv:693` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-002 |
+| PB-03 | Critical | CPHA=0 write duplicates first bit | `m_qspi_controller_engine.sv:436` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-003 |
+| PB-04 | Critical | Write byte counter, underflow undetected | `m_qspi_controller_engine.sv:613` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-004 |
+| PB-05 | Critical | Target TX tail shifted by one word | `m_qspi_target_engine.sv:207` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-005 |
+| PB-06 | High | Queued request hangs after role/en change | `m_qspi_arbiter.sv:59` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-007 |
+| PB-07 | High | Role bit not gated | `csr/m_vlsit_csr_qspi.sv:503` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-008 |
+| PB-08 | High | CPHA=1 data/OE change on sample edge | `m_qspi_controller_engine.sv:305` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-009 |
+| PB-09 | High | Controller word length not implemented | `m_qspi.sv:399` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-010 |
+| PB-10 | High | RX overflow handling in CPHA=0 | `m_qspi_controller_engine.sv:238` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-011 |
+| PB-11 | High | Late TX underflow clocks a garbage bit | `m_qspi_controller_engine.sv:311` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-012 |
+| PB-12 | High | XIP sets sticky done and errors | `m_qspi.sv:526` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-013 |
+| PB-13 | High | Indirect data errors also set fl_err | `m_qspi_indirect.sv:145` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-014 |
+| PB-14 | High | Incoherent XIP configuration crossing | `m_qspi.sv:471` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-015 |
+| PB-15 | High | Partial reset desynchronises CDC | `m_qspi_reset_sync.sv:50` | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-016 |
+| PB-16 | High | Target errors wait for SCLK edges | `m_qspi.sv:538` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-017 |
+| PB-17 | High | False tx_err in CPHA=0 target frames | `m_qspi_target_engine.sv:246` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-018 |
+| PB-18 | High | Partial-word flag not frozen | `m_qspi_target_engine.sv:172` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-019 |
+| PB-19 | Medium | XIP FIFO full aborts instead of stalling | `m_qspi_xip_serial.sv:83` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-020 |
+| PB-20 | Medium | SCLK edge coincides with CS rise | `m_qspi_controller_engine.sv:698` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-021 |
+| PB-21 | Medium | Combinational sources into status sync | `m_qspi.sv:400` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-022 |
+| PB-22 | Medium | SCLK idle follows last command | `m_qspi_controller_engine.sv:523` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-023 |
+| PB-23 | Medium | Parity change makes a clock edge | `m_qspi_tgt_fifo_clock.sv:84` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-024 |
+| PB-24 | Medium | XIP not blocked by target CS | `m_qspi_axi_xip.sv:195` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-025 |
+| PB-25 | Medium | Indirect done set twice | `m_qspi.sv:444` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-026 |
+| PB-26 | Medium | frame_done not gated by role | `m_qspi_target_engine.sv:301` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-027 |
+| PB-27 | Medium | Head write race at CS fall | `m_qspi_apb_decode.sv:114` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-028 |
+| PB-28 | Medium | Parameter ranges unchecked | `m_qspi_axi_xip.sv:274` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-029 |
+| PB-29 | Low | Undefined encodings | `m_qspi_controller_engine.sv:304` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-030 |
+| PB-30 | Low | Target byte order undefined | `m_qspi_target_engine.sv:136` | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-22 | BUG-031 |
 
 ### F-001 No verification source set or test evidence
 

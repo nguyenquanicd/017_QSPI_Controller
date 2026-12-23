@@ -57,9 +57,9 @@
 | BUG-042 | Delivered filelist does not elaborate | High | RTL defect (integration) | Fix RTL | Fix RTL | Closed |
 | BUG-043 | Target clocks and frame reset not controllable in scan | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-044 | No identification register, busy undefined | Medium | Specification gap | Fix RTL | Fix RTL | Closed |
-| BUG-045 | XIP address-byte code differs from the CSR workbook | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
-| BUG-046 | Interrupt injection is a level, not a rising-edge event | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
-| BUG-047 | CSR workbook descriptions are behind the decided behavior | Low | Specification defect | Update specification | Update specification | Fixed - awaiting commit |
+| BUG-045 | XIP address-byte code differs from the CSR workbook | High | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-046 | Interrupt injection is a level, not a rising-edge event | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-047 | CSR workbook descriptions are behind the decided behavior | Low | Specification defect | Update specification | Update specification | Closed |
 
 ## 2. Summary
 
@@ -71,9 +71,9 @@
 | Low | 4 |
 | Pending | 0 |
 | Confirmed | 47 |
-| Fixed - awaiting commit | 3 |
+| Fixed - awaiting commit | 0 |
 | Fixed - awaiting CDC evidence | 0 |
-| Closed | 44 |
+| Closed | 47 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
@@ -988,8 +988,8 @@ BUG-045..BUG-047 were found in phase 3; the user decided in chat on 2026-12-23 t
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_TOP_XIP_ABYTES: before FAIL (0 sends no address, 1 sends three bytes, 2 accepted), after PASS. Full bug regression 44/44 PASS including TC_TIMING_600; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged; run IDs `BUG-045-TC_TOP_XIP_ABYTES-before`, `BUG-045-TC_TOP_XIP_ABYTES-after` in the session ledger |
-| Resolution | `m_qspi_axi_xip.sv`: translates the workbook code (0 three, 1 four) to the serial command code; codes 2 and 3 reject the burst in the AXI check. Existing XIP tests use the workbook code. Spec v0.11 section 9; branch `fix/600mhz-findings`; commit pending |
-| Status | Fixed - awaiting commit |
+| Resolution | `m_qspi_axi_xip.sv`: translates the workbook code (0 three, 1 four) to the serial command code; codes 2 and 3 reject the burst in the AXI check. Existing XIP tests use the workbook code. Spec v0.11 section 9; branch `fix/600mhz-findings`; commit 655aabf |
+| Status | Closed |
 
 ### BUG-046 Interrupt injection is a level, not a rising-edge event
 
@@ -1008,8 +1008,8 @@ BUG-045..BUG-047 were found in phase 3; the user decided in chat on 2026-12-23 t
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_TOP_IRQ_INJ: before FAIL (raw stays 0, W1C has no effect), after PASS for all four causes, masked and enabled. Full bug regression 44/44 PASS including TC_TIMING_600; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged; run IDs `BUG-046-TC_TOP_IRQ_INJ-before`, `BUG-046-TC_TOP_IRQ_INJ-after` in the session ledger |
-| Resolution | `m_qspi.sv`: four flops detect a 0 to 1 change of each injection bit and set the raw cause; the level term is removed from `o_int_qspi` and `qspi_irq_sts`. Spec v0.11 section 6.5; branch `fix/600mhz-findings`; commit pending |
-| Status | Fixed - awaiting commit |
+| Resolution | `m_qspi.sv`: four flops detect a 0 to 1 change of each injection bit and set the raw cause; the level term is removed from `o_int_qspi` and `qspi_irq_sts`. Spec v0.11 section 6.5; branch `fix/600mhz-findings`; commit 655aabf |
+| Status | Closed |
 
 ### BUG-047 CSR workbook descriptions are behind the decided behavior
 
@@ -1028,8 +1028,8 @@ BUG-045..BUG-047 were found in phase 3; the user decided in chat on 2026-12-23 t
 | Proposed action | Update specification |
 | Engineer Confirmation | Update specification |
 | Evidence | Regenerated with generator v3.3 (`2d651c0`): both CSR `.sv` files are identical. Full bug regression 44/44 PASS including TC_TIMING_600; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged |
-| Resolution | `spec/qspi_CSR_Specification_RTL.xlsx`: descriptions of `byte_count`, XIP `addr_bytes` and the four causes in all four interrupt registers; `spec/csr/debug.json` and the recorded workbook hash updated; branch `fix/600mhz-findings`; commit pending |
-| Status | Fixed - awaiting commit |
+| Resolution | `spec/qspi_CSR_Specification_RTL.xlsx`: descriptions of `byte_count`, XIP `addr_bytes` and the four causes in all four interrupt registers; `spec/csr/debug.json` and the recorded workbook hash updated; branch `fix/600mhz-findings`; commit 655aabf |
+| Status | Closed |
 
 ## 4. Closing rules
 

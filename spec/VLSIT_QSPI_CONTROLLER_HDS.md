@@ -802,7 +802,7 @@ The SVA properties are clocked checks in plain SystemVerilog, because Icarus Ver
 | Formal | AXI/APB handshakes, response ordering, engine ownership and FIFO pointer safety | Protocol-compliant requesters; implementation assumptions tied to selected bus profile | Property proof with bounded/unbounded methods selected by the SoC verification flow |
 | CDC / RDC | Every APB/AXI/serial/target clock crossing and every reset release path | Clock/reset relationships from sections 7.1 to 7.3; no unmodeled asynchronous crossing | CDC/RDC tool reports reviewed and waived only with documented structural evidence |
 
-Status 2026-12-23: the CDC review `review/cdc_2026-12-23_r2/` lists every crossing found in the netlist and has two findings that wait for the engineer decision. No commercial CDC tool was run. Formal proofs and the RDC review are not done.
+Status 2026-12-23: the CDC review `review/cdc_2026-12-23_r2/` lists every crossing found in the netlist and has two findings, both waived by the engineer: F-01 (status bits synchronised twice) and F-02, on the condition that the external controller keeps the CS-to-SCLK time of section 6.6. No commercial CDC tool was run. Formal proofs and the RDC review are not done.
 
 ## 16. DFT and testability
 

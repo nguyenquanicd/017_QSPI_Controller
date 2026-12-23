@@ -29,8 +29,8 @@ esac
 command -v yosys > /dev/null 2>&1 || { echo "yosys not found in PATH"; exit 2; }
 [ -f "$LIB" ] || { echo "Liberty file not found: $LIB"; exit 2; }
 mkdir -p "$OUT/tmp"; rm -f "$OUT/net.json"
-FILES="$(ls "$WS"/000_Common/rtl_cells/*.sv | grep -v SRAM) $(ls "$WS"/000_Common/rtl_lib/*.sv | grep -v ram_macro)"
-FILES="$FILES $(ls "$WS"/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_*.sv) $(ls "$RTL"/csr/*.sv) $(ls "$RTL"/m_qspi*.sv)"
+# The delivered filelist is the only source list; ../../ in it is the repository root.
+FILES=$(tr -d '\r' < "$RTL/filelist.f" | sed '/^ *#/d;/^ *\/\//d;/\.sv/!d' | sed "s|^\.\./\.\./|$WS/|;t;s|^|$RTL/|")
 cat > "$OUT/syn.ys" <<Y
 plugin -i slang
 read_slang --top m_qspi $GP -D VLSIT_SYNTHESIS --keep-hierarchy $(echo $FILES)

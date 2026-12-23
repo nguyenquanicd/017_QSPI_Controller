@@ -20,6 +20,8 @@ proc set_clock_groups {args} {}
 proc set_max_delay {args} { lappend ::maxd $args }
 proc set_false_path {args} { if {[lsearch $args -hold] >= 0} { lappend ::fph $args } }
 proc set_load {args} {}
+set ::scan_off 0
+proc set_case_analysis {v port} { if {$v == 0 && $port eq "i_scan_mode"} { set ::scan_off 1 } }
 set sdc [lindex $argv 0]
 
 # 1. Integrator values
@@ -30,6 +32,7 @@ foreach {c v} {CLK_APB 8.0 CLK_AXI 4.0 CLK_SERIAL 2.5 CLK_TGT 30.0} {
   if {![info exists ::clk($c)]} { fail "$c not created" } elseif {$::clk($c) != $v} {
     fail "$c period $::clk($c), expected the integrator value $v" }
 }
+if {!$::scan_off} { fail "i_scan_mode is not set to 0 for functional timing" }
 if {[llength $::maxd] < 12} { fail "[llength $::maxd] inter-domain max_delay commands, expected 12 or more" }
 if {[llength $::fph] < 12} { fail "[llength $::fph] hold false paths, expected 12 or more" }
 foreach m $::maxd {

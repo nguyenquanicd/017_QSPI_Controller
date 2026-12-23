@@ -780,15 +780,15 @@ and writes `Pending` in `Engineer Confirmation`; the engineer replaces it with o
 | ID | Severity | Title | Evidence | Proposed verdict | Engineer Confirmation | Engineer | Date | Resolution |
 |---|---|---|---|---|---|---|---|---|
 | F-001 | Critical | No verification source set or test evidence | section 15, section 19; `verification/` | fix | Pending |  |  |  |
-| F-002 | High | `filelist.f` misses 10 dependencies | `rtl/filelist.f:1`; section 14.3 | fix | Pending |  |  |  |
-| F-003 | High | Quoted lint and verification evidence absent | section 14.3 line 595; README.md | fix | Pending |  |  |  |
+| F-002 | High | `filelist.f` misses 10 dependencies | `rtl/filelist.f:1`; section 14.3 | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-042 |
+| F-003 | High | Quoted lint and verification evidence absent | section 14.3 line 595; README.md | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.9 section 14.3, README and syn/SYN_REPORT_2026-12-23.md quote reproducible results; verification evidence is tracked by F-001 |
 | F-004 | High | Normative references point to missing files | section 2.1 lines 110-116 | fix | Pending |  |  |  |
 | F-005 | High | REQ-ARCH-002 enforcement and "idle" undefined | section 3 line 164; section 11.2 line 510 | fix | Pending |  |  |  |
 | F-006 | High | Word length 4-32 versus byte-counted transfers | section 3 line 157; section 9 lines 408-410 | fix | Pending |  |  |  |
 | F-007 | High | XIP rejection per beat versus per burst | section 5.3 line 210; section 3 line 167 | fix | Pending |  |  |  |
 | F-008 | High | In-flight and partial reset policy undefined | section 7.3 lines 376-377 | fix | Pending |  |  |  |
 | F-009 | High | No performance target; one command per burst | section 13; DEC-005 | fix | Pending |  |  |  |
-| F-010 | High | No DFT plan for generated target clocks | section 16 | fix | Pending |  |  |  |
+| F-010 | High | No DFT plan for generated target clocks | section 16 | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-043 |
 | F-011 | High | No SDC for generated clocks, latches and CDC | section 17.1 | fix | Pending |  |  |  |
 | F-012 | Medium | Event sources of done and errors undefined | section 6.5 line 347; ERR-003 | fix | Pending |  |  |  |
 | F-013 | Medium | Timing parameters without unit or reference | section 6.2 line 300; section 5.2 line 204 | fix | Pending |  |  |  |
@@ -799,14 +799,14 @@ and writes `Pending` in `Engineer Confirmation`; the engineer replaces it with o
 | F-018 | Low | CSR reset value stated in the port table | section 6.2 line 294; section 2.2 line 128 | fix | Pending |  |  |  |
 | F-019 | Medium | Latch allowance narrower than the RTL use | section 14.1 line 570 | fix | Pending |  |  |  |
 | F-020 | Medium | Security and access policy open | section 18; DEC-007, DEC-009 | fix | Pending |  |  |  |
-| F-021 | Medium | No ID/version register; busy undefined | section 11; section 3 line 158 | fix | Pending |  |  |  |
+| F-021 | Medium | No ID/version register; busy undefined | section 11; section 3 line 158 | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-044 |
 | F-022 | Low | Review folder holds a report on other RTL | `review/rtl_ip_report.md` line 1 | fix | Pending |  |  |  |
-| F-023 | Low | ARLOCK answered with SLVERR | section 2.3 line 144; DEC-002 | fix | Pending |  |  |  |
+| F-023 | Low | ARLOCK answered with SLVERR | section 2.3 line 144; DEC-002 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | SLVERR kept as an intended deviation, spec v0.9 section 2.3 |
 | F-024 | High | Shared AFIFO semantics changed without QSPI regression | `001_AsyncGrayFIFO/rtl/m_vlsit_afifo_rd.sv:201`; section 10.5 | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-037: FIFO pinned in rtl/filelist.f, TC_AFIFO_PIN and TC_AFIFO_CONTRACT, spec 10.5 (branch fix/bug-037) |
-| F-025 | Low | No area or power figure | section 13 PPA-002, PPA-003 | fix | Pending |  |  |  |
-| F-026 | Medium | Parameter ranges still "proposed" | section 8 lines 387-395 | fix | Pending |  |  |  |
+| F-025 | Low | No area or power figure | section 13 PPA-002, PPA-003 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | area and leakage estimate, spec v0.9 section 13; dynamic power needs a workload |
+| F-026 | Medium | Parameter ranges still "proposed" | section 8 lines 387-395 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | ranges final in spec v0.9 section 8, TC_TOP_PARAM |
 | F-027 | Low | Feature gap against commercial XIP controllers | section 1.4; section 13 | fix | Pending |  |  |  |
-| F-028 | Medium | Open-tool synthesis blocked by a simulation model | section 14.3; `000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv:186` | fix | Pending |  |  |  |
+| F-028 | Medium | Open-tool synthesis blocked by a simulation model | section 14.3; `000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv:186` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-042: VLSIT_SYNTHESIS stated in the filelist and spec v0.9 section 14.3 |
 | F-029 | Low | Draft with three unresolved decisions | front matter; section 20 DEC-005..007 | fix | Pending |  |  |  |
 | PB-01 | Critical | Invalid command still executed | `m_qspi_controller_engine.sv:189` | fix | Pending |  |  |  |
 | PB-02 | Critical | Command-only operation deadlocks arbiter | `m_qspi_controller_engine.sv:693` | fix | Pending |  |  |  |

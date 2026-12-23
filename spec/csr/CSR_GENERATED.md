@@ -1,23 +1,23 @@
 # Generated CSR block
 
-Do not edit these files by hand (rule R-039). Change the workbook and run `vlsit_csr_generate.py generate` again.
+Do not edit these files by hand (rule R-073). Change the workbook and run `vlsit_csr_generate.py generate` again (R-074).
 
 | Item | Value |
 |---|---|
-| Generator | C:\HQuan\102_MyGithub\APB-CSR-Generator\CSR_Generation.py |
-| Generator commit | 6a39186 (CSR generator source modified) |
-| Workbook | C:\HQuan\102_MyGithub\VLSIT_RTL_Generator_AI_Model\common_rtl\017_QSPI_Controller\qspi_CSR_Specification_RTL.xlsx |
-| Workbook SHA-256 | 7ee61d2ef046c9070e31cbf03d9ea212afb02fcde741b61bb2185a9d88684678 |
+| Generator | APB-CSR-Generator/CSR_Generation.py (repository submodule APB-CSR-Generator) |
+| Generator commit | 2d651c0 (v3.3); regenerating the previous workbook with it reproduces the previous files except the date |
+| Workbook | spec/qspi_CSR_Specification_RTL.xlsx |
+| Workbook SHA-256 | 7d1bc2ea3ef6cad1795333f195c72bfab1f8be4d11294accb58384a8bfd2e727 |
 | Sheet | CSR |
 | Module | m_vlsit_csr_qspi |
 | Synchronizer module | m_vlsit_csr_sync (the generator calls it m_csr_sync; renamed for the m_vlsit_ prefix) |
 | Generator version | 3.3 |
 | PARA_ASYNCHRONOUS default | 0 (register clock = i_clk_apb) |
-| Registers | 14 |
-| Generated | 2026-11-05T22:47:26 |
-| Ports | 74 (checked against the workbook) |
+| Registers | 15 |
+| Generated | 2026-12-23T13:20:49 |
+| Ports | 77 (checked against the workbook) |
 
 | File | SHA-256 |
 |---|---|
-| m_vlsit_csr_qspi.sv | 4c9688171d000a11fa9db135c0dae2cc9dec8be6726023b64d298f6b85495632 |
-| m_vlsit_csr_sync.sv | 3919ea11517388d28b4745a4ba6c9c26205ea9e7fb73607fbbddd49dad44963e |
+| m_vlsit_csr_qspi.sv | c9812bd468b819db3f7e0f540c08c39e4918c216de7cab92f01d9821bb37dc64 (LF line ends) |
+| m_vlsit_csr_sync.sv | cf164306f9d1c1e36580b0bd27f547108ba296bf532f137d18a610c5577c1099 (LF line ends) |

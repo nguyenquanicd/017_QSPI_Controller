@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.7"
+version: "0.9"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.9 | 2026-12-23 | Integration fixes BUG-042..BUG-044 (review F-002, F-010, F-021) and review F-003, F-023, F-025, F-026, F-028: complete `rtl/filelist.f` and the synthesis define `VLSIT_SYNTHESIS` (section 14.3), scan ports `i_scan_mode`, `i_clk_scan`, `i_rst_n_scan` (sections 6.2 and 16), register `qspi_id` and the definition of each `qspi_sts` bit (section 11.3), final parameter ranges (section 8), reason for SLVERR on exclusive reads (section 2.3), area and leakage estimate (section 13). |
 | 0.8 | 2026-12-23 | Timing fixes BUG-038..BUG-041: 600 MHz target for `i_clk_apb`, `i_clk_axi` and `i_clk_serial`, at most 15 cells per path, checked by `syn/run_syn.sh` (sections 13 and 17); latency changes and local FIFO storage (section 10.5). |
 | 0.7 | 2026-12-23 | Bug fix BUG-037 (review F-024): the shared FIFO dependency is pinned to 001_AsyncGrayFIFO commit 68f6a48 with its read latency and the re-verification rule (section 10.5). |
 | 0.6 | 2026-12-23 | CDC review fixes BUG-033..BUG-036 (review/cdc_2026-12-23 F-01..F-04): every synchroniser is a library cell, CTRL `{cpol, en, role}` crosses to the serial engine through a mailbox, the target frame latches are replaced by flops (no latch in the IP), and the block SDC `constraints/m_qspi.sdc` takes the clock periods from integrator variables (sections 7.2 and 17.1.3). |
@@ -147,7 +148,7 @@ Record exact title, revision, document ID, controlled location/URL, and applicab
 | Quad-SPI | Enhanced SPI in REF-001 | Controller only | 1-1-4 and 1-4-4 transaction formats; software selects mode through configuration registers | Opcode/phase support depends on selected flash profile |
 | QPI | Device-specific Quad Peripheral Interface defined by the selected flash datasheet; REF-001 is only an implementation reference for configurable multi-I/O instruction/address/data phases | Controller only | 4-4-4 command/address/data format; firmware issues device-specific entry/exit/reset commands through flash-agnostic indirect phases; software-visible configuration selects controller framing only | IP does not infer flash state or status; firmware selects commands from the target datasheet (DEC-008) |
 | AMBA APB | APB4 Issue C, v2.0 within REF-009 | Subordinate (Completer) | Generated CSR bank is 32-bit data/16-bit byte address with four strobes; PPROT is ignored; partial-strobe and misaligned accesses return PSLVERR | APB5-only signals not used |
-| AMBA AXI | AXI4 full, Arm IHI 0022 Issue H.c (REF-010) | Subordinate | XIP subordinate; parameterized address/data/ID widths; default 32-bit address/data, ID width 1; INCR read bursts 1–16 beats; one outstanding burst; writes return SLVERR | Not AXI4-Lite; FIXED/WRAP/unsupported-size reads return SLVERR; reads while disabled or in target mode return SLVERR; round-robin XIP/indirect arbitration; XIP writes never issue flash commands |
+| AMBA AXI | AXI4 full, Arm IHI 0022 Issue H.c (REF-010) | Subordinate | XIP subordinate; parameterized address/data/ID widths; default 32-bit address/data, ID width 1; INCR read bursts 1–16 beats; one outstanding burst; writes return SLVERR | Not AXI4-Lite; FIXED/WRAP/unsupported-size reads return SLVERR; reads while disabled or in target mode return SLVERR; round-robin XIP/indirect arbitration; XIP writes never issue flash commands. Exclusive reads (`ARLOCK = 1`) return SLVERR on every beat without a flash command, where AXI expects a subordinate without exclusive support to answer OKAY. This is an intended deviation: the window is read-only, so an exclusive sequence can never complete, and an error shows the software fault at the first access instead of a loop that never gets EXOKAY |
 
 ## 3. Requirements and traceability
 
@@ -248,6 +249,9 @@ The SoC connects APB4 to an address decoder that selects generated CSRs or role-
 | `i_rst_n_axi` | Input | 1 | Active-low reset for AXI XIP adapter | CLK-AXI reset domain | reset | Asserted LOW | Asynchronous assertion; synchronous release to `i_clk_axi` | XIP |
 | `i_clk_serial` | Input | 1 | Controller serial-engine reference clock | CLK-SERIAL | clock | Stopped/unspecified during reset | Rising-edge internal engine sampling | Controller modes |
 | `i_rst_n_serial` | Input | 1 | Active-low controller reset source | CLK-SERIAL reset domain; source for APB-synchronized target reset copies | reset | Asserted LOW | Controller release synchronized to `i_clk_serial`; target reset copies release synchronized to `i_clk_apb` before CS assertion | All serial modes |
+| `i_scan_mode` | Input | 1 | Scan mode select: 1 = every flop is clocked and reset from pins (section 16) | Static; no clock domain | test control | Tie to 0 in functional use | Changes only while every reset is asserted and the clocks are stopped | All |
+| `i_clk_scan` | Input | 1 | Scan clock of the flops that use a target clock in functional mode | Scan | clock | Any value when `i_scan_mode = 0` | Rising edge in scan mode; ignored in functional mode | All |
+| `i_rst_n_scan` | Input | 1 | Active-low reset of all domains and of the target frame state in scan mode | Scan | reset | Any value when `i_scan_mode = 0` | Asynchronous in scan mode; ignored in functional mode | All |
 | `i_apb_psel` | Input | 1 | APB4 select | CLK-APB | level | 0 | Sample with PENABLE/PREADY at rising edge | All |
 | `i_apb_penable` | Input | 1 | APB4 access phase | CLK-APB | level | 0 | Rising-edge APB handshake | All |
 | `i_apb_paddr` | Input | `PARA_APB_ADDR_W` (16 default) | Byte address for CSR and FIFO windows | CLK-APB | data | 0 | Stable through ACCESS completion | All |
@@ -395,21 +399,21 @@ No internal power-domain sequencing, retention, isolation, or power-state contro
 | Parameter | Purpose | Default | Legal values / range | Dependencies / invalid combinations | Effect |
 |---|---|---|---|---|---|
 | `PARA_APB_ADDR_W` | APB4 byte-address width | 16 (fixed by selected CSR generator) | 16 | Must cover CSR offsets and custom FIFO windows | APB4 address decode and ports |
-| `PARA_AXI_ADDR_W` | AXI4 byte-address width | 32 (user-selected default) | 32–64 proposed; exact supported range validated at RTL elaboration | Must cover configured XIP window and selected flash address range | AXI AW/AR address ports and XIP translation |
-| `PARA_AXI_DATA_W` | AXI4 data width | 32 (user-selected default) | 32, 64 or 128 proposed | Byte-aligned power-of-two width; beat size cannot exceed data width | AXI W/R data and strobes |
-| `PARA_AXI_ID_W` | AXI4 transaction ID width | 1 (user-selected default) | 1–16 proposed | IDs are preserved; outstanding depth is implementation-bounded | AXI AW/AR and B/R ID ports |
+| `PARA_AXI_ADDR_W` | AXI4 byte-address width | 32 (user-selected default) | 32–64 | Must cover configured XIP window and selected flash address range | AXI AW/AR address ports and XIP translation |
+| `PARA_AXI_DATA_W` | AXI4 data width | 32 (user-selected default) | 32, 64 or 128 | Byte-aligned power-of-two width; beat size cannot exceed data width | AXI W/R data and strobes |
+| `PARA_AXI_ID_W` | AXI4 transaction ID width | 1 (user-selected default) | 1–16 | IDs are preserved; outstanding depth is implementation-bounded | AXI AW/AR and B/R ID ports |
 | `PARA_AXI_MAX_BURST` | Maximum accepted XIP INCR read beats | 16 (user-selected default) | 1–16 | `ARLEN + 1` must not exceed this value; AXI LEN stays 8 bits | XIP buffering and serial burst segmentation |
 | `PARA_XIP_BASE_ADDR` | Base address of the AXI XIP window | `0x00000000` | 32-bit byte address | Window must not wrap the supported 32-bit address space | AXI-to-flash address translation |
 | `PARA_XIP_SIZE_BYTES` | Size of the AXI XIP window in bytes | `0x00000000` (disabled until overridden) | 0–`0xFFFFFFFF`; zero disables the window | `base + size` must be within the 32-bit XIP aperture; upper AXI address bits must be zero when `PARA_AXI_ADDR_W > 32` | Range checking and flash address translation |
-| `PARA_NUM_CS` | Controller chip-select output count | 1 proposed | 1–16 proposed; CSR draft selection field is 4 bits | Target role has exactly one external target CS input; SoC pads constrain count | Width of `o_spi_cs_ctrl_n` |
-| `PARA_FIFO_DEPTH` | Entries in each TX/RX/XIP asynchronous queue | 16 | Power of two, minimum 2; overridable parameter; practical maximum set by implementation memory budget | CDC and latency/burst tolerance (DEC-004/005/010) | Storage, backpressure and area |
+| `PARA_NUM_CS` | Controller chip-select output count | 1 | 1–16 (4-bit field `qspi_cs_cfg.cs_sel`) | Target role has exactly one external target CS input; SoC pads constrain count | Width of `o_spi_cs_ctrl_n` |
+| `PARA_FIFO_DEPTH` | Entries in each TX/RX/XIP asynchronous queue | 16 | Power of two, minimum 2; timing and area are checked up to 64 (section 13); a larger value elaborates but needs its own timing check | CDC and latency/burst tolerance (DEC-004/005/010) | Storage, backpressure and area |
 
 | Configuration | Parameter overrides | Features/interfaces | Expected hierarchy | Elaboration/lint/synthesis target |
 |---|---|---|---|---|
 | CFG-BASE | Defaults from rows above; AXI widths/max burst and controller CS count may be overridden | APB4, AXI4 XIP, separate controller/target engines sharing serial pads, TX/RX buffering | `m_qspi` and submodules in Section 14.2 | Elaborate Standard controller/target, Dual, Quad and QPI; validate each parameter set for address, data, FIFO and CDC constraints |
 
 
-Every parameter range above is checked during elaboration: an out-of-range value stops elaboration with an `$error` naming the parameter. `PARA_XIP_BASE_ADDR` is zero-extended to `PARA_AXI_ADDR_W` (BUG-029).
+Every parameter range above is checked during elaboration: an out-of-range value stops elaboration with an `$error` naming the parameter; `TC_TOP_PARAM` checks a value just outside every range and both range ends. `PARA_XIP_BASE_ADDR` is zero-extended to `PARA_AXI_ADDR_W` (BUG-029).
 
 ## 9. Data representation and arithmetic
 
@@ -502,8 +506,8 @@ The FIFO wrapper `m_qspi_async_fifo` uses the pointer, flag and synchronizer mod
 |---|---|
 | CSR workbook file | [`qspi_CSR_Specification_RTL.xlsx`](qspi_CSR_Specification_RTL.xlsx) beside this specification |
 | Sheet used for this IP | `CSR` |
-| Workbook revision / date | RTL working copy updated 2026-11-03; `qspi_ctrl` lane-format bits are reserved, indirect and XIP formats are transaction-specific, and `fl_err` follows the flash-agnostic behavior |
-| CSR generator | APB-CSR-Generator v3.3 local source tree based on commit `6a39186` (with uncommitted v3.3 updates); refreshed output is in `rtl/csr/` |
+| Workbook revision / date | Updated 2026-12-23 (`qspi_id` added, `qspi_sts.busy` defined); `qspi_ctrl` lane-format bits are reserved, indirect and XIP formats are transaction-specific, and `fl_err` follows the flash-agnostic behavior |
+| CSR generator | APB-CSR-Generator v3.3 local source tree based on commit `6a39186` (committed later as `2d651c0`, which reproduces the output); output is in `rtl/csr/`, manifest in `spec/csr/CSR_GENERATED.md` |
 | CSR module name | `m_vlsit_csr_qspi` (generated CSR module) |
 | Register prefix | `qspi`, selected by user |
 | Asynchronous | `0`: generated CSR bank is synchronous to APB; bus-to-engine CDC is outside the generated CSR logic |
@@ -532,6 +536,19 @@ Software uses the names from the CSR workbook. Startup loads the chosen flash pr
 | Status and interrupt state | Engine to CSR / CSR to interrupt output | Busy, FIFO state, completion/error causes, enable and W1C clear state | Engine/target to APB by CDC | `fl_err` means an IP-detected invalid command configuration or unsupported phase profile; it does not report flash-internal status. `tx_empty`/`rx_full` come from the APB-side FIFO pointers and reflect an APB push or pop at once; `busy` is registered at its source before it crosses (BUG-022) |
 | FIFO data window | APB to TX FIFO; RX FIFO to APB | TX push `0x1000`; RX pop `0x1004`; target TX head `0x1008` | APB/serial crossings use dual-clock FIFO; target head payload is held stable until acknowledged | Custom APB logic, not generated CSR; 32-bit little-endian words |
 
+
+**Identification register.** `qspi_id` at offset `0x0038` is read-only and reads `0x51530100`: `ip_id` `[31:16]` = `0x5153` (ASCII "QS"), `ver_major` `[15:8]` = 1, `ver_minor` `[7:0]` = 0. The major version changes when existing software may stop working, the minor version for a compatible update. The values are constants of `m_qspi.sv`; writes are ignored. The register is not at offset `0x0000`, because `qspi_ctrl` is there and moving it would break existing software (BUG-044).
+
+**Status register.** No bit of `qspi_sts` is stored or needs clearing; each one shows a current state, and `err_code` follows the sticky causes in `qspi_irq_raw`:
+
+| Bit | Reads 1 when |
+|---|---|
+| `busy` | At least one source is active: an indirect command is pending or running (from the `start` write until its result is back in APB); the serial engine or its arbiter is active; an XIP read burst is open, including while only RREADY holds it; or the IP is in target role and the target chip select is active. In controller role the target chip select does not count. |
+| `tx_full`, `tx_empty` | State of the TX FIFO of the selected role, seen from the APB side |
+| `rx_full`, `rx_empty` | State of the RX FIFO of the selected role; `rx_empty` is seen from the APB side |
+| `err_code` | Highest-priority pending raw error: 1 = `fl_err`, 2 = `tx_err`, 3 = `rx_err`, 0 = none |
+
+Sources in other clock domains reach APB through synchronizers, so `busy` follows an event there a few `i_clk_apb` cycles later. A role change is accepted only while `busy` is 0 and target CS is inactive (REQ-ARCH-002).
 
 ### 11.4 APB access behavior of the CSR
 
@@ -563,9 +580,9 @@ Software uses the names from the CSR workbook. Startup loads the chosen flash pr
 
 | Metric ID | Metric | Target / limit | Conditions | Measurement method | Hard / goal |
 |---|---|---|---|---|---|
-| PPA-001 | Maximum AXI/APB/core frequency and maximum generated SCLK | TBD; application and external flash profile required (DEC-005) | Process, voltage, temperature and configuration TBD | STA with named SDC constraints | TBD |
-| PPA-002 | Standard-cell area | TBD; target library and FIFO sizes required (DEC-005, DEC-010) | Library, utilization and configuration TBD | Synthesis/placed cell area | TBD |
-| PPA-003 | Dynamic and leakage power | TBD; activity, voltage and corner required (DEC-005) | Activity and corner TBD | Power analysis with documented vector/estimation method | TBD |
+| PPA-001 | Maximum AXI/APB/core frequency and maximum generated SCLK | 600 MHz for `i_clk_apb`, `i_clk_axi` and `i_clk_serial`; SCLK `f_serial / 2` = 300 MHz at divisor 0 (IP side) | FreePDK45 `gscl45nm.lib` (1.1 V), pre-layout | `syn/run_syn.sh`, `TC_TIMING_600`; sign-off STA with `constraints/m_qspi.sdc` by the integrator | Estimate: met with at most 15 cells per path; flash profile limits SCLK (DEC-005) |
+| PPA-002 | Standard-cell area | No limit set (DEC-005) | FreePDK45, cells only, no utilization; FIFO storage in flops | `syn/run_syn.sh` | Estimate: default 76 875 µm², XIP window on 105 710 µm², largest configuration 268 442 µm² |
+| PPA-003 | Dynamic and leakage power | No limit set (DEC-005) | Leakage: FreePDK45 `gscl45nm.lib` (1.1 V). Dynamic: needs a workload and a target library | Sum of Liberty leakage values; dynamic power by the integrator with a documented activity file | Leakage estimate: default 0.44 mW, XIP window on 0.63 mW, largest configuration 1.41 mW. Dynamic power not estimated |
 | PERF-001 | XIP first-beat latency, sustained read bandwidth, program/erase service and target-mode rate | TBD; application values required in Section 1.4/DEC-005 | AXI/flash traffic, SCLK and dummy cycles TBD | Simulation with flash model plus analytical lane-rate bound | TBD |
 
 
@@ -614,12 +631,12 @@ Identify structural top, state owners, and placement of protocol adapters, decod
 
 | Item | Value / source |
 |---|---|
-| Top / source file list | Top module `m_qspi`; refreshed source list is `rtl/filelist.f` and includes the v3.3 CSR output, `m_vlsit_csr_sync` adapter and common `m_vlsit_event_sync`. Earlier `rtl/` remains as the v2.4 baseline. Rule check: 0 errors/19 warnings; Verilator lint: 0 errors/51 warnings. |
-| Frontend version and options | SystemVerilog IEEE 1800-2017; local Slang and Verilator used for syntax/lint evidence; SoC signoff frontend may differ |
+| Top / source file list | Top module `m_qspi`; `rtl/filelist.f` is complete: it lists every shared cell and library module, so it elaborates alone (BUG-042, `TC_FILELIST`). |
+| Frontend version and options | SystemVerilog IEEE 1800-2017. Synthesis shall define `VLSIT_SYNTHESIS`: the shared synchronizers then use library cells instead of their simulation model with delays and random metastability. Simulation leaves it undefined. |
 | Parameters/configuration | AXI address/data/ID widths and maximum XIP burst are parameters with user-selected defaults; controller CS count is parameterized; legal values are checked at elaboration |
-| Libraries/corners | No library-specific RTL constructs; target PDK/library/PVT/RC constraints are supplied by SoC integration |
+| Libraries/corners | No library-specific RTL constructs; SoC integration supplies target library, corners and RC. The reproducible estimate uses `syn/run_syn.sh` with FreePDK45 (`syn/SYN_REPORT_2026-12-23.md`). |
 | Memory flow | TX/RX FIFO uses `m_vlsit_afifo_top`; inferred versus macro storage is selected by its parameter and target synthesis flow |
-| Lint rule configuration | VLSIT RTL Design Rules v2 (REF-003), `vlsit_rtl_check.py`; tool/version recorded with generated reports |
+| Lint and rule check | Verilator on `rtl/filelist.f`: 0 errors, 58 warnings. VLSIT rule check (`vlsit_rtl_check.py`) of `rtl/m_qspi*.sv`: 84 errors and 39 warnings, all older than v0.9; the rule check is not clean, see `syn/SYN_REPORT_2026-12-23.md`. |
 
 ## 15. Verification specification
 
@@ -670,17 +687,26 @@ Verification shall use protocol-aware block simulation with APB4, AXI4, Standard
 
 ## 16. DFT and testability
 
-DFT insertion, scan clocks, test controls and test-mode priority are owned by the SoC DFT flow; the IP exposes no dedicated test port in this baseline. Any test-enable or scan-control port requirement is TBD under DEC-007 before RTL freeze.
+The IP provides the controls that make every flop testable; scan insertion, chain order, compression and ATPG belong to the SoC DFT flow. In functional use `i_scan_mode` is tied to 0 and the other two scan pins have no effect.
+
+With `i_scan_mode = 1` (BUG-043):
+
+- The target sample clock, shift clock and CS-active clock are `i_clk_scan`. The multiplexers sit after the edge selection, because the selector is itself a scan flop.
+- The APB, AXI, serial and target domain resets and the target frame reset are `i_rst_n_scan`, so neither a synchronizer flop nor the chip-select pad can reset a flop.
+- The input flops of the four reset synchronizers keep `i_rst_n_apb`, `i_rst_n_axi` and `i_rst_n_serial`, which are pins.
+- The APB, AXI and serial domains keep their own clock pins.
+
+`TC_SCAN_CONTROL` traces the clock and reset of every flop to a pin in scan mode, and shows that no scan pin reaches a clock or reset in functional mode. `TC_TOP_SCAN` checks the same in simulation.
 
 | Topic | Requirement / decision |
 |---|---|
-| Scan architecture and scan eligibility | TBD; SoC DFT owner selects scan methodology and eligible registers (DEC-007) |
-| Scan/test clocks, controls, reset behavior | TBD; align with SoC test-clock and reset strategy (DEC-007) |
-| Test-mode entry/exit and safe state | TBD; serial outputs must enter safe inactive state during test mode |
+| Scan architecture and scan eligibility | Multiplexed-D scan; every flop is eligible. The synchronizer library cells may be kept off the chains if the SoC flow requires it (DEC-007) |
+| Scan/test clocks, controls, reset behavior | `i_scan_mode`, `i_clk_scan`, `i_rst_n_scan` as above; scan-enable is added by scan insertion |
+| Test-mode entry/exit and safe state | Change `i_scan_mode` only with every reset asserted and the clocks stopped, and reset the IP after leaving scan mode. The serial outputs follow the flops during shift: the SoC pad multiplexer shall hold CS inactive and the IO output enables off if a flash is connected during test |
 | MBIST, memory repair, LBIST | No memory macro, repair, or LBIST block is selected for the current RTL baseline; reassess if macros or a safety requirement is selected |
 | Test access, wrappers, test points | TBD; SoC DFT flow owns wrapper and access mechanism |
 | Clock-gating test enable | TBD; use approved SoC ICG cell only if clock gating is introduced |
-| ATPG constraints and exclusions | TBD in the SoC DFT constraints package (DEC-007) |
+| ATPG constraints and exclusions | `i_scan_mode = 1`; hold the functional reset pins inactive during shift. The rest is in the SoC DFT constraints package (DEC-007) |
 | DFT insertion architecture and generated test artifacts | Owned by the SoC DFT flow; version and deliverables TBD (DEC-007) |
 
 
@@ -724,7 +750,7 @@ DFT insertion, scan clocks, test controls and test-mode priority are owned by th
 
 
 
-The block SDC is `constraints/m_qspi.sdc` (BUG-035). The integrator sets `QSPI_APB_PERIOD`, `QSPI_AXI_PERIOD`, `QSPI_SERIAL_PERIOD` and `QSPI_TGT_PERIOD` in ns before sourcing it; an unset variable falls back to a default with a warning, which is not valid for sign-off. Every inter-domain path is bounded with `set_max_delay -datapath_only` to one destination period (half an SCLK period into the target domain) and its hold check is removed; target CS is also a clock (`CLK_TGT_CS`) for the TX-head flops. Flash I/O delays depend on the datasheet and the SoC pads and stay with the integrator; review every exception against the CDC/RDC analysis (EXC-001).
+The block SDC is `constraints/m_qspi.sdc` (BUG-035). The integrator sets `QSPI_APB_PERIOD`, `QSPI_AXI_PERIOD`, `QSPI_SERIAL_PERIOD` and `QSPI_TGT_PERIOD` in ns before sourcing it; an unset variable falls back to a default with a warning, which is not valid for sign-off. Every inter-domain path is bounded with `set_max_delay -datapath_only` to one destination period (half an SCLK period into the target domain) and its hold check is removed; target CS is also a clock (`CLK_TGT_CS`) for the TX-head flops. Flash I/O delays depend on the datasheet and the SoC pads and stay with the integrator; review every exception against the CDC/RDC analysis (EXC-001). The file describes functional mode and sets `i_scan_mode` to 0; scan shift and capture need a mode file from the SoC DFT flow.
 
 ### 17.2 Physical assumptions
 
@@ -787,12 +813,12 @@ All unresolved values marked `TBD` in other sections are tracked by DEC-002 thro
 |---|---|---|---|---|
 | ASM-001 | Confirmed terminology | The request term “Qual-SPI” means Quad-SPI (four data lanes); QPI is the separate 4-4-4 mode. | Distinguishes Quad I/O command formats from QPI operation. | Confirmed by user on 2026-11-02 when selecting 1-1-2, 1-2-2, 1-1-4, 1-4-4 and QPI 4-4-4. |
 | DEC-001 | Resolved decision | SoC control and XIP interfaces. | APB4 CSR/FIFO subordinate plus full AXI4 subordinate XIP; AXI interface and serial engine use separate clocks. | User confirmed CPU XIP reads through AXI4 subordinate; APB controls operation; `i_clk_axi` and `i_clk_serial` are separate asynchronous domains. AXI widths/burst default are defined in DEC-002. |
-| DEC-002 | Partially resolved | Define XIP opcode/dummy-cycle profile and accepted-read response handling. | Defines flash sequencing, serialization, bus response and multi-NOR compatibility. | User selected parameterized AXI defaults: 32-bit address/data, ID width 1, INCR bursts up to 16 beats, one outstanding burst. `PARA_XIP_BASE_ADDR` and `PARA_XIP_SIZE_BYTES` define the window; flash address is `ARADDR - BASE`; byte/halfword/word reads must be naturally aligned to ARSIZE; misaligned, out-of-window and unsupported reads return SLVERR without the rejected flash command. FIXED/WRAP, exclusive accesses and 4 KiB-crossing bursts are rejected. XIP and indirect requests use round-robin arbitration; a granted burst is atomic. AXI writes return BRESP=SLVERR with no flash side effect. Firmware configures the device-specific read profile. |
+| DEC-002 | Partially resolved | Define XIP opcode/dummy-cycle profile and accepted-read response handling. | Defines flash sequencing, serialization, bus response and multi-NOR compatibility. | User selected parameterized AXI defaults: 32-bit address/data, ID width 1, INCR bursts up to 16 beats, one outstanding burst. `PARA_XIP_BASE_ADDR` and `PARA_XIP_SIZE_BYTES` define the window; flash address is `ARADDR - BASE`; byte/halfword/word reads must be naturally aligned to ARSIZE; misaligned, out-of-window and unsupported reads return SLVERR without the rejected flash command. FIXED/WRAP, exclusive accesses and 4 KiB-crossing bursts are rejected; SLVERR on an exclusive read is an intended deviation (section 2.3). XIP and indirect requests use round-robin arbitration; a granted burst is atomic. AXI writes return BRESP=SLVERR with no flash side effect. Firmware configures the device-specific read profile. |
 | DEC-003 | Partially resolved | Define Standard SPI electrical timing and controller CS delays. | Affects controller/target timing, transfer framing and endpoint constraints. | User selected CPOL/CPHA modes 0–3 and 4–32-bit words with MSB/LSB order; multi-lane mapping is confirmed in Section 6.3. Target frames group bits into words; partial RX tail is discarded with sticky `rx_err`; target TX underflow sends ones; when target RX FIFO is full, drop the newest complete word, set sticky `rx_err` and continue until CS deasserts. Controller CS timing uses `qspi_cs_cfg`. Controller TX underflow/RX overflow finishes current byte, applies CS hold, deasserts CS, sets sticky error and does not set `done`. Active config snapshots at acceptance; busy CSR writes stage future values; busy `start` is ignored, cleared and sets `fl_err`. Firmware submits explicit phases; IP performs no WREN, busy polling, retry or status interpretation. |
 | DEC-004 | Partially resolved | Define clock frequency constraints and target-mode CDC. | APB, AXI, controller serial, external target SCLK, selected sample clock and selected shift clock are asynchronous domains. | User selected separate XIP and controller serial clocks, separate target sample/shift clocks (DEC-018), `m_vlsit_rst_sync`, and APB-synchronized target reset release (DEC-019). Target RX state/FIFO writes use the sample clock; target TX state/FIFO reads use the shift clock. Numeric limits remain SoC/endpoint constraints. |
 | DEC-005 | Unresolved decision | Set maximum SCLK, minimum core clock, throughput/latency, area and power targets. | Required for FIFO sizing, divider width, timing closure and PPA acceptance. | Partially resolved by the designer (2026-12-23): 600 MHz for APB, AXI and serial clocks and at most 15 cells per path (section 13). Throughput, area and power targets remain open. |
 | DEC-006 | Unresolved decision | Select DMA request/acknowledge, interrupts, error reporting and recovery behavior. | Changes ports, CSR fields, dataflow, backpressure and verification cases. | Open; not specified. |
-| DEC-007 | Unresolved decision | Identify target SoC, process/library/corners, security/privilege policy and DFT/physical-design ownership. | Required for integration, protected register access, test ports, timing constraints and PPA limits. | Open; platform details not supplied. |
+| DEC-007 | Unresolved decision | Identify target SoC, process/library/corners, security/privilege policy and DFT/physical-design ownership. | Required for integration, protected register access, test ports, timing constraints and PPA limits. | Open; platform details not supplied. The IP side of the scan interface is fixed (section 16); scan insertion and ATPG remain with the SoC. |
 | DEC-008 | Resolved | Firmware controls flash QPI entry, exit, and reset using indirect commands. The QSPI mode register selects the controller's 4-4-4 framing only; it does not automatically change flash state. The IP is flash-agnostic: `done` marks the end of the serial command/data phase; firmware handles WREN, busy/status polling, retry, and device-specific recovery. | Flash command codes, status bits and reset state are device-specific; a controller/flash state mismatch can prevent XIP and command decoding. | User confirmed 2026-11-02: do not embed vendor-specific flash policy. Firmware owns write-enable setup, status polling, retries and QPI entry/exit. |
 | DEC-009 | Resolved | APB4 CSR geometry and protection/error policy. | Generated CSR APB data width 32 bits, byte-address width 16 bits, four write strobes, word-aligned offsets; synchronous CSR (`async=0`). CSR aperture is `0x0000–0x0FFF`; TX/RX FIFO and target TX head windows are at `0x1000`/`0x1004`/`0x1008`. | User selected VLSIT CSR generator; `i_protect_en=0` ignores PPROT and `i_slverr_en=1`; partial and misaligned accesses return PSLVERR; aligned unmapped offsets inside the CSR aperture read as zero and ignore writes; addresses outside implemented windows return PSLVERR. |
 | DEC-010 | Resolved | Separate generated CSR registers from FIFO data push/pop behavior and define queue sizing. | Generator produces CSR state only; custom APB windows handle TX enqueue, RX dequeue and target TX head at `0x1000`/`0x1004`/`0x1008`. | User approved `m_vlsit_afifo_top` for dual-clock TX/RX/XIP queues. TX/RX entries are 32-bit; `PARA_FIFO_DEPTH` is overridable, default 16, power of two and at least 2. TX-full writes, RX-empty reads, and head-full/active-CS head writes return PSLVERR without changing queue/head state; FIFO/head writes require all four PSTRB bits. Bytes are little-endian; first TX byte is `[7:0]`, first RX byte is stored in `[7:0]`. |

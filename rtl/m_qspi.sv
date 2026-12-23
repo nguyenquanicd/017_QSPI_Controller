@@ -56,7 +56,11 @@ module m_qspi #(
   localparam logic [31:0] LPARA_FIFO_DATA_W = 32'd32,
   localparam logic [31:0] LPARA_ERR_CODE_CMD = 32'd1,
   localparam logic [31:0] LPARA_ERR_CODE_TX = 32'd2,
-  localparam logic [31:0] LPARA_ERR_CODE_RX = 32'd3
+  localparam logic [31:0] LPARA_ERR_CODE_RX = 32'd3,
+  // Identification register: ASCII "QS" and the RTL version major.minor.
+  localparam logic [31:0] LPARA_ID_CODE = 32'h5153,
+  localparam logic [31:0] LPARA_VER_MAJOR = 32'd1,
+  localparam logic [31:0] LPARA_VER_MINOR = 32'd0
 ) (
   // APB, AXI, controller, and target clocks/resets
   input  wire                          i_clk_apb,
@@ -65,6 +69,11 @@ module m_qspi #(
   input  wire                          i_rst_n_axi,
   input  wire                          i_clk_serial,
   input  wire                          i_rst_n_serial,
+
+  // Scan test controls: tie i_scan_mode to 0 in functional use (BUG-043)
+  input  wire                          i_scan_mode,
+  input  wire                          i_clk_scan,
+  input  wire                          i_rst_n_scan,
 
   // APB4 CSR and data-window subordinate interface
   input  wire                          i_apb_psel,
@@ -535,6 +544,8 @@ module m_qspi #(
     .i_rst_n_axi    (i_rst_n_axi),
     .i_clk_serial   (i_clk_serial),
     .i_rst_n_serial (i_rst_n_serial),
+    .i_scan_mode    (i_scan_mode),
+    .i_rst_n_scan   (i_rst_n_scan),
     .o_rst_n_apb    (w_rst_n_apb),
     .o_rst_n_axi    (w_rst_n_axi),
     .o_rst_n_serial (w_rst_n_serial),
@@ -829,7 +840,10 @@ module m_qspi #(
     .o_qspi_cs_cfg_cs_high      (w_cs_cfg_cs_high),
     .o_qspi_cs_cfg_cs_hold      (w_cs_cfg_cs_hold),
     .o_qspi_cs_cfg_cs_setup     (w_cs_cfg_cs_setup),
-    .o_qspi_cs_cfg_cs_sel       (w_cs_cfg_cs_sel)
+    .o_qspi_cs_cfg_cs_sel       (w_cs_cfg_cs_sel),
+    .i_qspi_id_ip_id            (LPARA_ID_CODE[15:0]),
+    .i_qspi_id_ver_major        (LPARA_VER_MAJOR[7:0]),
+    .i_qspi_id_ver_minor        (LPARA_VER_MINOR[7:0])
   );
 
   // Buffer controller TX/RX data between APB and the serial-engine clock.
@@ -965,6 +979,8 @@ module m_qspi #(
     .i_clk_spi_tgt    (i_clk_spi_tgt),
     .i_spi_cs_tgt_n   (i_spi_cs_tgt_n),
     .i_rst_n_tgt      (w_rst_n_target),
+    .i_scan_mode      (i_scan_mode),
+    .i_clk_scan       (i_clk_scan),
     .i_shift_edge_rise(reg_tgt_shift_rise_apb),
     .i_head_valid     (w_tgt_head_full),
     .i_head_token     (w_tgt_head_token),
@@ -981,6 +997,8 @@ module m_qspi #(
     .i_clk_tgt_sample  (w_clk_tgt_sample),
     .i_clk_tgt_shift   (w_clk_tgt_shift),
     .i_rst_n_tgt       (w_rst_n_target),
+    .i_scan_mode       (i_scan_mode),
+    .i_rst_n_scan      (i_rst_n_scan),
     .i_target_en       (w_tgt_en_cfg),
     .i_spi_cs_tgt_n    (i_spi_cs_tgt_n),
     .i_cpha_cfg        (w_tgt_cpha_cfg),

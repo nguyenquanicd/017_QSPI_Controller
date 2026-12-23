@@ -1,9 +1,30 @@
-# Master filelist: union of active synthesizable RTL profiles for this IP.
-# Select the required top module and profile-specific defines at the tool invocation.
-# Paths are relative to this file; invoke the simulator from this directory.
-# Shared FIFO version QSPI is verified with (BUG-037): show-ahead read, o_rd_blk output.
-# Changing it needs TC_AFIFO_CONTRACT and the full bug regression to pass before the pin moves.
-# DEPENDENCY 001_AsyncGrayFIFO 68f6a485c0f8bce8aaf8951777a3af653c685568
+// Master filelist: union of active synthesizable RTL profiles for this IP.
+// Select the required top module and profile-specific defines at the tool invocation.
+// Paths are relative to this file; invoke the simulator from this directory.
+// Shared FIFO version QSPI is verified with (BUG-037): show-ahead read, o_rd_blk output.
+// Changing it needs TC_AFIFO_CONTRACT and the full bug regression to pass before the pin moves.
+// DEPENDENCY 001_AsyncGrayFIFO 68f6a485c0f8bce8aaf8951777a3af653c685568
+// Synthesis must define VLSIT_SYNTHESIS: it replaces the simulation models of the shared
+// synchronizers (delays, random metastability) by library cells. Simulation leaves it undefined.
+../../000_Common/rtl_cells/VLSIT_CELL_CKINV.sv
+../../000_Common/rtl_cells/VLSIT_CELL_CKMUX2.sv
+../../000_Common/rtl_cells/VLSIT_CELL_DFF_RN.sv
+../../000_Common/rtl_cells/VLSIT_CELL_INV.sv
+../../000_Common/rtl_cells/VLSIT_CELL_MUX2.sv
+../../000_Common/rtl_cells/VLSIT_CELL_SYNC_DFF_RN.sv
+../../000_Common/rtl_cells/VLSIT_CELL_SYNC_DFF_SN.sv
+../../000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_RN.sv
+../../000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_SN.sv
+../../000_Common/rtl_cells/VLSIT_CELL_SYNC_3FF_RN.sv
+../../000_Common/rtl_cells/VLSIT_CELL_SYNC_3FF_SN.sv
+../../000_Common/rtl_cells/VLSIT_CELL_SYNC_4FF_RN.sv
+../../000_Common/rtl_cells/VLSIT_CELL_SYNC_4FF_SN.sv
+../../000_Common/rtl_cells/VLSIT_CELL_TIEH.sv
+../../000_Common/rtl_cells/VLSIT_CELL_TIEL.sv
+../../000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv
+../../000_Common/rtl_lib/m_vlsit_event_sync.sv
+../../000_Common/rtl_lib/m_vlsit_rst_sync.sv
+../../000_Common/rtl_lib/m_vlsit_tie.sv
 m_qspi_apb_decode.sv
 m_qspi_arbiter.sv
 ../../001_AsyncGrayFIFO/rtl/m_vlsit_afifo_mem.sv

@@ -2,12 +2,20 @@
 
 ## English
 
-`../VLSIT_QSPI_CONTROLLER_HDS.md` is the current normative specification. The files in this folder are retained for history and must not be used as the active design contract. `spec_revisions/` contains superseded HDS drafts. `legacy_qspi_dual_quad_ip_spec/` contains the earlier standalone QSPI specification package and its historical collateral. `legacy_diagrams/` contains diagrams retained from that package.
+`../spec/VLSIT_QSPI_CONTROLLER_HDS.md` is the current normative specification. The files in this folder are kept for history only and must not be used as design input.
 
-The revision drafts link to the canonical diagrams, waveforms, and CSR workbook in the package root so the historical text remains readable after reorganization.
+| File | Content |
+|---|---|
+| `rtl_ip_report.md` | Analysis and change plan for a different design, the FTEL QSPI RTL (`m_ftel_qspi_wrap`, 24 modules, AHB). It says nothing about `m_qspi`. Moved from `review/` on 2026-12-23 (review finding F-022) |
+
+Earlier specification drafts and the earlier QSPI package are not in this repository; use the Git history for older versions of the specification.
 
 ## Tiếng Việt
 
-`../VLSIT_QSPI_CONTROLLER_HDS.md` là đặc tả hiện hành có giá trị chuẩn. Các tài liệu trong thư mục này chỉ lưu lịch sử, không dùng làm hợp đồng thiết kế hiện tại. `spec_revisions/` chứa các bản HDS đã được thay thế. `legacy_qspi_dual_quad_ip_spec/` chứa gói đặc tả QSPI độc lập trước đây và tài liệu lịch sử đi kèm. `legacy_diagrams/` chứa sơ đồ lưu từ gói cũ.
+`../spec/VLSIT_QSPI_CONTROLLER_HDS.md` là đặc tả hiện hành có giá trị chuẩn. Các tài liệu trong thư mục này chỉ lưu lịch sử, không dùng làm đầu vào thiết kế.
 
-Các bản đặc tả cũ liên kết tới sơ đồ, waveform và workbook CSR chuẩn ở thư mục package để tiếp tục đọc được sau khi sắp xếp.
+| File | Nội dung |
+|---|---|
+| `rtl_ip_report.md` | Báo cáo phân tích và kế hoạch sửa của một thiết kế khác, FTEL QSPI RTL (`m_ftel_qspi_wrap`, 24 module, AHB). Báo cáo này không nói về `m_qspi`. Chuyển từ `review/` ngày 2026-12-23 (finding F-022) |
+
+Các bản nháp đặc tả cũ và gói QSPI trước đây không có trong repository này; xem lịch sử Git để đọc các phiên bản đặc tả cũ.

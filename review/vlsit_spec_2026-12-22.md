@@ -30,8 +30,8 @@ thuẫn của spec trước khi tích hợp.
 | Low | 6 |
 | Waivable | 0 |
 | Fixable | 29 |
-| Engineer confirmed | 0 |
-| Pending confirmation | 59 |
+| Engineer confirmed (2026-12-23) | 28 |
+| Pending confirmation (2026-12-23: F-001 and the 30 potential bugs, whose register rows are filled in phase 4) | 31 |
 
 The severity counts above are those of the 29 findings (`F-`); the 30 potential bugs carry their
 own severity: 5 Critical, 13 High, 10 Medium, 2 Low.
@@ -782,32 +782,32 @@ and writes `Pending` in `Engineer Confirmation`; the engineer replaces it with o
 | F-001 | Critical | No verification source set or test evidence | section 15, section 19; `verification/` | fix | Pending |  |  |  |
 | F-002 | High | `filelist.f` misses 10 dependencies | `rtl/filelist.f:1`; section 14.3 | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-042 |
 | F-003 | High | Quoted lint and verification evidence absent | section 14.3 line 595; README.md | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.9 section 14.3, README and syn/SYN_REPORT_2026-12-23.md quote reproducible results; verification evidence is tracked by F-001 |
-| F-004 | High | Normative references point to missing files | section 2.1 lines 110-116 | fix | Pending |  |  |  |
-| F-005 | High | REQ-ARCH-002 enforcement and "idle" undefined | section 3 line 164; section 11.2 line 510 | fix | Pending |  |  |  |
-| F-006 | High | Word length 4-32 versus byte-counted transfers | section 3 line 157; section 9 lines 408-410 | fix | Pending |  |  |  |
-| F-007 | High | XIP rejection per beat versus per burst | section 5.3 line 210; section 3 line 167 | fix | Pending |  |  |  |
-| F-008 | High | In-flight and partial reset policy undefined | section 7.3 lines 376-377 | fix | Pending |  |  |  |
-| F-009 | High | No performance target; one command per burst | section 13; DEC-005 | fix | Pending |  |  |  |
+| F-004 | High | Normative references point to missing files | section 2.1 lines 110-116 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 2.1: sources cited by document ID and clause, no path outside the repository; research/reference/README.md and archive/README.md corrected |
+| F-005 | High | REQ-ARCH-002 enforcement and "idle" undefined | section 3 line 164; section 11.2 line 510 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 5.5, REQ-ARCH-002: idle, veto and flush defined as in the RTL (BUG-007, BUG-008) |
+| F-006 | High | Word length 4-32 versus byte-counted transfers | section 3 line 157; section 9 lines 408-410 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 3 REQ-MODE-007, 9 and 10.2 OP-004: byte-counted and word-counted transfers separated (BUG-010) |
+| F-007 | High | XIP rejection per beat versus per burst | section 5.3 line 210; section 3 line 167 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 5.3, 6.3, 10 and 12: decision once per burst, every beat SLVERR, no flash command |
+| F-008 | High | In-flight and partial reset policy undefined | section 7.3 lines 376-377 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 7.3: in-flight work dropped without response, requesters reset together |
+| F-009 | High | No performance target; one command per burst | section 13; DEC-005 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 13: XIP latency and bandwidth measured in simulation at 600 MHz; 600 MHz is the clock target. Bandwidth target and prefetch are deferred to the product owner (DEC-005, DEC-021) |
 | F-010 | High | No DFT plan for generated target clocks | section 16 | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-043 |
-| F-011 | High | No SDC for generated clocks, latches and CDC | section 17.1 | fix | Pending |  |  |  |
-| F-012 | Medium | Event sources of done and errors undefined | section 6.5 line 347; ERR-003 | fix | Pending |  |  |  |
-| F-013 | Medium | Timing parameters without unit or reference | section 6.2 line 300; section 5.2 line 204 | fix | Pending |  |  |  |
-| F-014 | Medium | Traceability and hierarchy tables wrong | section 19 lines 744-745; section 14.2 | fix | Pending |  |  |  |
-| F-015 | Medium | Interrupt formula omits injection | section 6.5 line 347 | fix | Pending |  |  |  |
-| F-016 | Medium | WF-007 contradicts its caption and the RTL | section 10.3 line 452 | fix | Pending |  |  |  |
-| F-017 | Medium | STD_CTRL "to be confirmed" contradicts 6.3 | section 10.1 line 420 | fix | Pending |  |  |  |
-| F-018 | Low | CSR reset value stated in the port table | section 6.2 line 294; section 2.2 line 128 | fix | Pending |  |  |  |
-| F-019 | Medium | Latch allowance narrower than the RTL use | section 14.1 line 570 | fix | Pending |  |  |  |
-| F-020 | Medium | Security and access policy open | section 18; DEC-007, DEC-009 | fix | Pending |  |  |  |
+| F-011 | High | No SDC for generated clocks, latches and CDC | section 17.1 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 17.1: clocks and exceptions EXC-001..006 as in constraints/m_qspi.sdc; pad budgets stay with the integrator |
+| F-012 | Medium | Event sources of done and errors undefined | section 6.5 line 347; ERR-003 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 6.5: sources of the four raw causes per role |
+| F-013 | Medium | Timing parameters without unit or reference | section 6.2 line 300; section 5.2 line 204 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 6.6: chip-select times with unit, edge and formula, measured in all four modes |
+| F-014 | Medium | Traceability and hierarchy tables wrong | section 19 lines 744-745; section 14.2 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 6.4, 10.5, 14.2 and 19: names taken from the RTL and checked by script |
+| F-015 | Medium | Interrupt formula omits injection | section 6.5 line 347 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 6.5: formula includes injection; the level behavior differs from the workbook, BUG-046 pending |
+| F-016 | Medium | WF-007 contradicts its caption and the RTL | section 10.3 line 452 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec/figures/waveforms/qspi_wf_007 (JSON, SVG) redrawn from a simulated frame |
+| F-017 | Medium | STD_CTRL "to be confirmed" contradicts 6.3 | section 10.1 line 420 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 10.1: refers to ERR-004 |
+| F-018 | Low | CSR reset value stated in the port table | section 6.2 line 294; section 2.2 line 128 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 6.2: reset values removed, the workbook is the source |
+| F-019 | Medium | Latch allowance narrower than the RTL use | section 14.1 line 570 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 14.1: no latch allowed; the RTL has none since BUG-036 (TC_NO_LATCH) |
+| F-020 | Medium | Security and access policy open | section 18; DEC-007, DEC-009 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 18: IP behavior, SoC duties and impact stated; the access policy itself is deferred to the SoC integrator (DEC-007) |
 | F-021 | Medium | No ID/version register; busy undefined | section 11; section 3 line 158 | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-044 |
-| F-022 | Low | Review folder holds a report on other RTL | `review/rtl_ip_report.md` line 1 | fix | Pending |  |  |  |
+| F-022 | Low | Review folder holds a report on other RTL | `review/rtl_ip_report.md` line 1 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | moved to archive/rtl_ip_report.md with a note in archive/README.md |
 | F-023 | Low | ARLOCK answered with SLVERR | section 2.3 line 144; DEC-002 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | SLVERR kept as an intended deviation, spec v0.9 section 2.3 |
 | F-024 | High | Shared AFIFO semantics changed without QSPI regression | `001_AsyncGrayFIFO/rtl/m_vlsit_afifo_rd.sv:201`; section 10.5 | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-037: FIFO pinned in rtl/filelist.f, TC_AFIFO_PIN and TC_AFIFO_CONTRACT, spec 10.5 (branch fix/bug-037) |
 | F-025 | Low | No area or power figure | section 13 PPA-002, PPA-003 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | area and leakage estimate, spec v0.9 section 13; dynamic power needs a workload |
 | F-026 | Medium | Parameter ranges still "proposed" | section 8 lines 387-395 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | ranges final in spec v0.9 section 8, TC_TOP_PARAM |
-| F-027 | Low | Feature gap against commercial XIP controllers | section 1.4; section 13 | fix | Pending |  |  |  |
+| F-027 | Low | Feature gap against commercial XIP controllers | section 1.4; section 13 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 1.4: gaps and their impact listed; the market position is deferred to the product owner (DEC-021) |
 | F-028 | Medium | Open-tool synthesis blocked by a simulation model | section 14.3; `000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv:186` | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-042: VLSIT_SYNTHESIS stated in the filelist and spec v0.9 section 14.3 |
-| F-029 | Low | Draft with three unresolved decisions | front matter; section 20 DEC-005..007 | fix | Pending |  |  |  |
+| F-029 | Low | Draft with three unresolved decisions | front matter; section 20 DEC-005..007 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 20: DEC-002..DEC-006 closed, DEC-007 and DEC-021 deferred with owner and impact; no TBD left. The document stays Draft until phase 4 evidence exists (F-001) |
 | PB-01 | Critical | Invalid command still executed | `m_qspi_controller_engine.sv:189` | fix | Pending |  |  |  |
 | PB-02 | Critical | Command-only operation deadlocks arbiter | `m_qspi_controller_engine.sv:693` | fix | Pending |  |  |  |
 | PB-03 | Critical | CPHA=0 write duplicates first bit | `m_qspi_controller_engine.sv:436` | fix | Pending |  |  |  |

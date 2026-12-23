@@ -95,9 +95,9 @@
    "invalidation": "new logic combines both copies in one decision",
    "evidence": "m_qspi_async_fifo.sv:136",
    "traced": true,
-   "engineer_confirmation": "Pending",
-   "engineer": "",
-   "date": ""
+   "engineer_confirmation": "Waive",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-23"
   },
   {
    "id": "F-02",
@@ -115,9 +115,9 @@
    "invalidation": "the external controller cannot guarantee the time in specification section 6.6",
    "evidence": "m_qspi.sv:980",
    "traced": true,
-   "engineer_confirmation": "Pending",
-   "engineer": "",
-   "date": ""
+   "engineer_confirmation": "Waive",
+   "engineer": "Nguyen Quan (user, in chat)",
+   "date": "2026-12-23"
   }
  ]
 }

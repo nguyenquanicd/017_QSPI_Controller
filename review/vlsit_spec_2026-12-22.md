@@ -30,8 +30,8 @@ thuẫn của spec trước khi tích hợp.
 | Low | 6 |
 | Waivable | 0 |
 | Fixable | 29 |
-| Engineer confirmed (2026-12-23) | 58 |
-| Pending confirmation (2026-12-23: F-001, the tests and evidence of phase 4 are ready for the engineer to judge) | 1 |
+| Engineer confirmed (2026-12-23) | 59 |
+| Pending confirmation | 0 |
 
 The severity counts above are those of the 29 findings (`F-`); the 30 potential bugs carry their
 own severity: 5 Critical, 13 High, 10 Medium, 2 Low.
@@ -779,7 +779,7 @@ and writes `Pending` in `Engineer Confirmation`; the engineer replaces it with o
 
 | ID | Severity | Title | Evidence | Proposed verdict | Engineer Confirmation | Engineer | Date | Resolution |
 |---|---|---|---|---|---|---|---|---|
-| F-001 | Critical | No verification source set or test evidence | section 15, section 19; `verification/` | fix | Pending |  |  |  |
+| F-001 | Critical | No verification source set or test evidence | section 15, section 19; `verification/` | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | accepted as resolved: TEST-001..TEST-016 run in five configurations, 117 of 117 runs pass, all coverage bins hit; log `verification/sim/req_2026-12-23/summary.txt`; spec v0.12 section 15. Formal proofs, code coverage, gate-level simulation and RDC review are still open |
 | F-002 | High | `filelist.f` misses 10 dependencies | `rtl/filelist.f:1`; section 14.3 | fix | Fix RTL | Nguyen Quan (user, in chat) | 2026-12-23 | BUG-042 |
 | F-003 | High | Quoted lint and verification evidence absent | section 14.3 line 595; README.md | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.9 section 14.3, README and syn/SYN_REPORT_2026-12-23.md quote reproducible results; verification evidence is tracked by F-001 |
 | F-004 | High | Normative references point to missing files | section 2.1 lines 110-116 | fix | Update specification | Nguyen Quan (user, in chat) | 2026-12-23 | spec v0.10 section 2.1: sources cited by document ID and clause, no path outside the repository; research/reference/README.md and archive/README.md corrected |

@@ -50,10 +50,10 @@
 | BUG-035 | Block SDC clock periods are literal placeholders | Medium | SDC defect | Fix SDC | Fix SDC | Closed |
 | BUG-036 | Target frame configuration and TX-head state held by latches | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-037 | Shared FIFO dependency not pinned and not re-verified | High | RTL defect (integration) | Fix RTL | Fix RTL | Closed |
-| BUG-038 | Serial engine paths too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
-| BUG-039 | FIFO read, write and strobe paths too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
-| BUG-040 | AXI read address check too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
-| BUG-041 | Target engine paths too deep for 600 MHz logic depth limit | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-038 | Serial engine paths too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-039 | FIFO read, write and strobe paths too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-040 | AXI read address check too deep for 600 MHz | High | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-041 | Target engine paths too deep for 600 MHz logic depth limit | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 
 ## 2. Summary
 
@@ -65,9 +65,9 @@
 | Low | 3 |
 | Pending | 0 |
 | Confirmed | 41 |
-| Fixed - awaiting commit | 4 |
+| Fixed - awaiting commit | 0 |
 | Fixed - awaiting CDC evidence | 0 |
-| Closed | 37 |
+| Closed | 41 |
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
@@ -840,8 +840,8 @@ approved with "Fix all bugs").
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_TIMING_600: before FAIL, after PASS. Worst delay and depth of the paths of this clock: default 2237 ps / 26 cells (24 over) -> 1048 ps / 13 cells; XIP on 2120 ps / 29 cells (25 over) -> 1192 ps / 13 cells; largest 2782 ps / 40 cells (29 over) -> 1189 ps / 14 cells. Old/new engine comparison: 1 800 random commands on the final RTL (seeds 21-23) and 4 200 on its two previous revisions, 0 mismatches on driven pins, received data and status. Full bug regression 37/37 PASS; run IDs `BUG-038-TC_TIMING_600-before`, `BUG-038-TC_TIMING_600-after` in the session ledger; lint 56 -> 58: one UNSIGNED warning fixed, three PINCONNECTEMPTY added for shared FIFO outputs that the local storage and level logic replace (`o_full_thr`, `o_empty_thr`, `o_mem_rd_addr`). The timing numbers are a pre-layout estimate without wire load, clock tree or process corners |
-| Resolution | `m_qspi_controller_engine.sv`: new CHECK state, down-counting divider with registered tick, registered last-group flags, lane selects, next phase, SCLK, CS and OE. A command starts at most two `i_clk_serial` cycles later; the SCLK, CS and IO sequence inside a command is unchanged; spec v0.8; branch `fix/600mhz-findings`; commit PENDING_HASH |
-| Status | Fixed - awaiting commit |
+| Resolution | `m_qspi_controller_engine.sv`: new CHECK state, down-counting divider with registered tick, registered last-group flags, lane selects, next phase, SCLK, CS and OE. A command starts at most two `i_clk_serial` cycles later; the SCLK, CS and IO sequence inside a command is unchanged; spec v0.8; branch `fix/600mhz-findings`; commit c9101c3 |
+| Status | Closed |
 
 ### BUG-039 FIFO read, write and strobe paths too deep for 600 MHz
 
@@ -860,8 +860,8 @@ approved with "Fix all bugs").
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_TIMING_600: before FAIL, after PASS. Worst delay and depth of the paths of this clock: default 1665 ps / 22 cells (14 over) -> 993 ps / 12 cells; XIP on 1580 ps / 22 cells (14 over) -> 1147 ps / 13 cells; largest 1821 ps / 27 cells (82 over) -> 1098 ps / 14 cells. TC_AFIFO_CONTRACT now runs at FIFO depths 2, 16 and 64. Full bug regression 37/37 PASS; run IDs `BUG-039-TC_TIMING_600-before`, `BUG-039-TC_TIMING_600-after` in the session ledger; lint 56 -> 58: one UNSIGNED warning fixed, three PINCONNECTEMPTY added for shared FIFO outputs that the local storage and level logic replace (`o_full_thr`, `o_empty_thr`, `o_mem_rd_addr`). The timing numbers are a pre-layout estimate without wire load, clock tree or process corners |
-| Resolution | `m_qspi.sv`: registered FIFO strobes (no APB wait state added); new `m_qspi_fifo_mem.sv`: local storage with a registered one-hot read select; `m_qspi_async_fifo.sv`: uses `m_vlsit_afifo_wr` and `m_vlsit_afifo_rd` of the pinned shared FIFO unchanged, three-step write level, full flag from a Gray compare; `m_qspi_xip_serial.sv` and `m_qspi_xip_rsp_pack.sv`: registered push and pop; spec v0.8; branch `fix/600mhz-findings`; commit PENDING_HASH |
-| Status | Fixed - awaiting commit |
+| Resolution | `m_qspi.sv`: registered FIFO strobes (no APB wait state added); new `m_qspi_fifo_mem.sv`: local storage with a registered one-hot read select; `m_qspi_async_fifo.sv`: uses `m_vlsit_afifo_wr` and `m_vlsit_afifo_rd` of the pinned shared FIFO unchanged, three-step write level, full flag from a Gray compare; `m_qspi_xip_serial.sv` and `m_qspi_xip_rsp_pack.sv`: registered push and pop; spec v0.8; branch `fix/600mhz-findings`; commit c9101c3 |
+| Status | Closed |
 
 ### BUG-040 AXI read address check too deep for 600 MHz
 
@@ -880,8 +880,8 @@ approved with "Fix all bugs").
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_TIMING_600: before FAIL, after PASS. Worst delay and depth of the paths of this clock: default 714 ps / 11 cells (0 over) -> 736 ps / 11 cells; XIP on 1629 ps / 28 cells (9 over) -> 972 ps / 11 cells; largest 2221 ps / 36 cells (19 over) -> 1153 ps / 12 cells. Old/new comparison of 40 000 random and boundary bursts in 5 address and window configurations: 0 mismatches; a deliberately wrong window compare is detected. Full bug regression 37/37 PASS; run IDs `BUG-040-TC_TIMING_600-before`, `BUG-040-TC_TIMING_600-after` in the session ledger; lint 56 -> 58: one UNSIGNED warning fixed, three PINCONNECTEMPTY added for shared FIFO outputs that the local storage and level logic replace (`o_full_thr`, `o_empty_thr`, `o_mem_rd_addr`). The timing numbers are a pre-layout estimate without wire load, clock tree or process corners |
-| Resolution | `m_qspi_axi_xip.sv`: the address is captured first, then decoded, added and compared in three steps; `o_axi_arready` is a flop. The accept or reject decision comes three `i_clk_axi` cycles later; spec v0.8; branch `fix/600mhz-findings`; commit PENDING_HASH |
-| Status | Fixed - awaiting commit |
+| Resolution | `m_qspi_axi_xip.sv`: the address is captured first, then decoded, added and compared in three steps; `o_axi_arready` is a flop. The accept or reject decision comes three `i_clk_axi` cycles later; spec v0.8; branch `fix/600mhz-findings`; commit c9101c3 |
+| Status | Closed |
 
 ### BUG-041 Target engine paths too deep for 600 MHz logic depth limit
 
@@ -900,8 +900,8 @@ approved with "Fix all bugs").
 | Proposed action | Fix RTL |
 | Engineer Confirmation | Fix RTL |
 | Evidence | TC_TIMING_600: before FAIL, after PASS. Worst delay and depth of the paths of this clock: default 1592 ps / 18 cells (21 over) -> 912 ps / 12 cells; XIP on 1592 ps / 19 cells (20 over) -> 912 ps / 12 cells; largest 1752 ps / 21 cells (70 over) -> 1014 ps / 11 cells. Old/new comparison of 18 000 random frames (seeds 1-6), 0 mismatches on pins, FIFO strobes, received data and events; a deliberately wrong word-end flag is detected. Full bug regression 37/37 PASS; run IDs `BUG-041-TC_TIMING_600-before`, `BUG-041-TC_TIMING_600-after` in the session ledger; lint 56 -> 58: one UNSIGNED warning fixed, three PINCONNECTEMPTY added for shared FIFO outputs that the local storage and level logic replace (`o_full_thr`, `o_empty_thr`, `o_mem_rd_addr`). The timing numbers are a pre-layout estimate without wire load, clock tree or process corners |
-| Resolution | `m_qspi_target_engine.sv`: the frame configuration is decoded in APB flops, the word-end flags and the output bit index are registered one bit ahead. A frame configuration write takes effect one `i_clk_apb` cycle later; spec v0.8; branch `fix/600mhz-findings`; commit PENDING_HASH |
-| Status | Fixed - awaiting commit |
+| Resolution | `m_qspi_target_engine.sv`: the frame configuration is decoded in APB flops, the word-end flags and the output bit index are registered one bit ahead. A frame configuration write takes effect one `i_clk_apb` cycle later; spec v0.8; branch `fix/600mhz-findings`; commit c9101c3 |
+| Status | Closed |
 
 ## 4. Closing rules
 

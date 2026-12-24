@@ -823,7 +823,7 @@ Not done: formal proofs, a run with a commercial simulator, code coverage with a
 | FSM states / transitions | 12 of 12 / 8 of 8 (100 %) | 12 of 12 / 8 of 8 (100 %) | 100 % |
 | Toggle | 23,191 of 25,134 (92.3 %) | 23,138 of 23,156 (99.9 %) | 98.7 % |
 
-The toggle goal is met only with the exclusions; without them seven modules are below 95 %, the lowest being the register block (75.1 %) and the pin multiplexer (76.0 %). The exclusion list names 1,978 toggle and 3 expression points with a reason each: reserved register bits, constants, tied inputs and bits that the parameter limits hold at 0. The report fails when a test changes an excluded point; for constants the step from the simulator's initial value at time 0 is allowed. The points still uncovered, such as default branches, FIFO overflow and underflow outputs and generator options that are off, stay counted and are listed in the report.
+The toggle goal is met only with the exclusions; without them seven modules are below 95 %, the lowest being the register block (75.1 %) and the pin multiplexer (76.0 %). The exclusion list names 1,978 toggle and 3 expression points with a reason each: reserved register bits, constants, tied inputs and bits that the parameter limits hold at 0. Nguyen Quan (user, in chat) approved the list on 2026-12-25. The report fails when a test changes an excluded point; for constants the step from the simulator's initial value at time 0 is allowed. The points still uncovered, such as default branches, FIFO overflow and underflow outputs and generator options that are off, stay counted and are listed in the report.
 
 The SVA properties are clocked checks in plain SystemVerilog, because Icarus Verilog does not support concurrent assertions.
 

@@ -87,10 +87,12 @@ module pad_checker #(parameter integer NCS = 1) (
     a_cpol = cpol; a_cpha = cpha; a_lsb = lsb;
   end
 
-  // SVA-002, looked at 0.2 ns after any change so that zero-time delta glitches do not count.
+  // SVA-002, looked at 0.2 ns after any change so that zero-time delta glitches do not count. The pads are
+  // undefined before the first reset: X in a 4-state simulator, any value in a 2-state one (Verilator).
+  reg seen_rst = 0; always @(negedge rst_n) seen_rst = 1;
   always @(ctrl_oe or tgt_oe or io_oe or cs_n or tgt_role_en or tgt_cs_n) begin
     #0.2;
-    if (rst_n) begin
+    if (rst_n && seen_rst) begin
       assert (!(|ctrl_oe && |tgt_oe)) else bad("SVA-002", "both engines drive the pads");
       if (tgt_role_en) assert (cs_any_n === 1'b1 && (io_oe & 4'b1101) === 4'b0) else bad("SVA-002", "controller drive in target role");
       if (tgt_cs_n) assert (tgt_oe === 4'b0) else bad("SVA-002", "target drives with its CS high");

@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.14"
+version: "0.15"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.15 | 2026-12-24 | Code coverage measured with Verilator (15.1, 15.3): line, expression, FSM and toggle above 95 % in every module without the points that cannot change. TEST-017 (full value ranges) added. No RTL change. |
 | 0.14 | 2026-12-24 | Reset-domain review (15.4). BUG-051: the target ignores a frame that is running when its reset is released. BUG-052: a command waits for the newest CTRL value. New integration rules: last SCLK edge to CS rising (6.6), common reset overlap and software start after reset (7.3), XIP settling time (11.2). SDC: CS-rise margin and reset exceptions (17.1.3). |
 | 0.13 | 2026-12-23 | Target TX FIFO deadline added to section 6.6; CDC findings F-01 and F-02 waived (15.4). No RTL change. |
 | 0.12 | 2026-12-23 | Verification evidence (review F-001): TEST-001..TEST-016, SVA-001..SVA-003 and COV-001/002 are built and run (section 15); second CDC review (15.4). BUG-048: XIP mode bits with a count below 8 follow the workbook. BUG-049: a refused partial-strobe CTRL write sets no `fl_err` (11.4). BUG-050: the workbook states that `qspi_cmd.dummy_cyc` applies to every indirect command. |
@@ -767,12 +768,13 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 
 ### 15.1 Scope and strategy
 
-**Evidence today.** Two suites run with Icarus Verilog.
+**Evidence today.** Two suites run with Icarus Verilog; Verilator runs the simulation tests of both for code coverage.
 
-- Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-016 of section 15.2 with the checkers and coverage of section 15.3 in five configurations. The runs of 2026-12-23 and 2026-12-24 (after BUG-051 and BUG-052) passed all 117 runs. The first runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. The checkers found no violation in 13,763 AXI read beats, 284,677 APB transfers and 5,335 serial commands. 875 of 875 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-24/summary.txt`.
+- Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-017 of section 15.2 with the checkers and coverage of section 15.3 in five configurations, and TEST-017 also with an XIP window of 4 GiB - 4 KiB. The run of 2026-12-24 passed all 126 runs. Earlier runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. The checkers found no violation in 21,347 AXI read beats, 661,394 APB transfers and 5,653 serial commands. 875 of 875 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-24_r2/summary.txt`.
 - Bug tests: `verification/tests/run_bug_tests.sh` runs 46 testcases for the fixed defects, with structural checks for CDC cells, latches, scan control, SDC and timing. All 46 pass.
+- Code coverage: `verification/tests/run_coverage.sh` runs the specification tests with two seed sets and the simulation testcases of the bug benches in Verilator. All 289 runs passed. The result is in section 15.3.
 
-Not done: formal proofs, a run with a commercial simulator, code coverage and gate-level simulation.
+Not done: formal proofs, a run with a commercial simulator, code coverage with a commercial tool and gate-level simulation.
 
 **Method.** The bench is written from this specification: APB4 and AXI4 drivers, a generic serial device for every format and word length, a NOR-flash model with 24-bit and 32-bit addresses and QPI, and an external controller for target role. Random stimulus uses a seed argument. The five configurations vary the bus widths, FIFO depth, chip selects, burst limit and XIP window, and the clock ratios, including all three clocks near 600 MHz with drifting phases. Emulation and silicon validation depend on the SoC project. Every random test shall log its seed and accept it as an argument; the log shall name the tool version and the commit.
 
@@ -797,6 +799,7 @@ Not done: formal proofs, a run with a commercial simulator, code coverage and ga
 | TEST-014 | REQ-MODE-009 | Fill target RX FIFO; receive 8-bit `0xA5` and more frame data before CS rises (WF-016) | `0xA5` is dropped, no FIFO write occurs, `rx_err` sets, and sampling continues until CS rises | Directed | CFG-STD-TGT |
 | TEST-015 | REQ-IF-002, REQ-IF-005 | Issue 2-byte AXI XIP read at `ARADDR=0x6000_0101`, `ARSIZE=1` (WF-017) | RRESP=SLVERR, RLAST=1, no flash request and controller CS remains inactive | Directed + AXI assertions | XIP configurations |
 | TEST-016 | REQ-MODE-011, REQ-MODE-010 | Exercise all CPOL/CPHA combinations; for mode 1, transfer 8 bits and deassert CS immediately after the eighth falling sample edge (WF-018) | Sample/shift selectors choose correct opposite edges; RX contains the final bit without a ninth edge; first MISO is valid before the first SCLK edge; target head is acknowledged only after a full word is sampled | Directed + generated-clock checks | CFG-STD-TGT |
+| TEST-017 | REQ-IF-001, REQ-IF-002, REQ-IF-004, REQ-MODE-003, REQ-MODE-004, REQ-MODE-005 | Full value ranges: chip-select timing, dummy counts, addresses, opcodes and clock divisors with every bit set and cleared; reads longer than 32 KiB; bursts up to 256 beats; addresses above 4 GiB and at the end of the address space; unmapped APB addresses; AXI writes of any kind; a reset after traffic | Data and pin timing are correct for legal values; illegal bursts, writes and addresses get an error response without a flash command; registers return to their reset values | Random + directed | All configurations and an XIP window of 4 GiB - 4 KiB |
 
 
 ### 15.3 Assertions and coverage
@@ -809,6 +812,18 @@ Not done: formal proofs, a run with a commercial simulator, code coverage and ga
 | SVA-003 | SPI output lane enables match the selected phase width; unused lanes are not driven | REQ-MODE-003, REQ-MODE-004, REQ-MODE-005 | `pad_checker` in `verification/env/qspi_checkers.sv` | All legal phase/mode crosses covered; no illegal drive |
 | COV-001 | Cross role, lane format, CPOL/CPHA, word length and bit order | REQ-MODE-001 through REQ-MODE-007 | Counters in `verification/env/tb_qspi_env.svh` | Every legal configured cross covered or excluded with rationale |
 | COV-002 | AXI backpressure, APB errors, FIFO full/empty and overlapping requests | REQ-IF-001 through REQ-IF-003, REQ-ARCH-003 | Counters in `verification/env/tb_qspi_env.svh` | Success/error and stall bins hit for each enabled interface |
+| COV-003 | Line (with branches), expression, FSM and toggle coverage of the RTL files of this IP | All | Verilator, `verification/tests/run_coverage.sh` | Every type above 95 % in every module without the points of `verification/tests/cov_exclusions.txt` |
+
+**Code coverage, 2026-12-24** (`verification/sim/cov_2026-12-24/coverage.txt`). A point is one place in the RTL; its count is summed over instances, configurations, benches and seeds. The shared cells of `000_Common` and `001_AsyncGrayFIFO` are not counted.
+
+| Type | Nothing excluded | Without points that cannot change | Lowest module |
+|---|---|---|---|
+| Line, with branches | 591 of 593 (99.7 %) | 591 of 593 (99.7 %) | 98.8 % |
+| Expression | 1,277 of 1,290 (99.0 %) | 1,277 of 1,287 (99.2 %) | 97.8 % |
+| FSM states / transitions | 12 of 12 / 8 of 8 (100 %) | 12 of 12 / 8 of 8 (100 %) | 100 % |
+| Toggle | 23,191 of 25,134 (92.3 %) | 23,138 of 23,156 (99.9 %) | 98.7 % |
+
+The toggle goal is met only with the exclusions; without them seven modules are below 95 %, the lowest being the register block (75.1 %) and the pin multiplexer (76.0 %). The exclusion list names 1,978 toggle and 3 expression points with a reason each: reserved register bits, constants, tied inputs and bits that the parameter limits hold at 0. The report fails when a test changes an excluded point; for constants the step from the simulator's initial value at time 0 is allowed. The points still uncovered, such as default branches, FIFO overflow and underflow outputs and generator options that are off, stay counted and are listed in the report.
 
 The SVA properties are clocked checks in plain SystemVerilog, because Icarus Verilog does not support concurrent assertions.
 

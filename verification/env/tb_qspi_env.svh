@@ -43,6 +43,10 @@
   wire awready, wready, bvalid, arready, rvalid, rlast; wire [IDW-1:0] bid, rid; wire [1:0] bresp, rresp;
   wire [DW-1:0] rdata; wire sclk; wire [3:0] io_i, io_o, io_oe; wire [NCS-1:0] cs_n;
   reg h_sclk = 0, h_cs_n = 0, h_mosi = 1, host_on = 0;
+  // AXI attributes the IP ignores: a new random value after every request, stable while VALID is high.
+  integer sb_seed = 1; reg [15:0] aw_sb = 0, ar_sb = 0;
+  always @(negedge awvalid) aw_sb = $random(sb_seed);
+  always @(negedge arvalid) ar_sb = $random(sb_seed);
 
   m_qspi #(.PARA_AXI_ADDR_W(AW), .PARA_AXI_DATA_W(DW), .PARA_AXI_ID_W(IDW), .PARA_AXI_MAX_BURST(MAXB),
     .PARA_XIP_BASE_ADDR(XBASE), .PARA_XIP_SIZE_BYTES(XSIZE), .PARA_NUM_CS(NCS), .PARA_FIFO_DEPTH(DEPTH)) dut (
@@ -51,12 +55,12 @@
     .i_apb_psel(psel), .i_apb_penable(penable), .i_apb_pwrite(pwrite), .i_apb_paddr(paddr), .i_apb_pwdata(pwdata),
     .i_apb_pstrb(pstrb), .i_apb_pprot(pprot), .o_apb_pready(pready), .o_apb_prdata(prdata), .o_apb_pslverr(pslverr),
     .i_axi_awaddr(awaddr), .i_axi_awid(awid), .i_axi_awlen(awlen), .i_axi_awsize(awsize), .i_axi_awburst(awburst),
-    .i_axi_awlock(1'b0), .i_axi_awcache(4'h0), .i_axi_awprot(3'h0), .i_axi_awqos(4'h0), .i_axi_awregion(4'h0),
+    .i_axi_awlock(aw_sb[15]), .i_axi_awcache(aw_sb[3:0]), .i_axi_awprot(aw_sb[6:4]), .i_axi_awqos(aw_sb[10:7]), .i_axi_awregion(aw_sb[14:11]),
     .i_axi_awvalid(awvalid), .o_axi_awready(awready), .i_axi_wdata(wdata), .i_axi_wstrb(wstrb), .i_axi_wlast(wlast),
     .i_axi_wvalid(wvalid), .o_axi_wready(wready), .o_axi_bid(bid), .o_axi_bresp(bresp), .o_axi_bvalid(bvalid),
     .i_axi_bready(bready), .i_axi_araddr(araddr), .i_axi_arid(arid), .i_axi_arlen(arlen), .i_axi_arsize(arsize),
-    .i_axi_arburst(arburst), .i_axi_arlock(arlock), .i_axi_arcache(4'h0), .i_axi_arprot(3'h0), .i_axi_arqos(4'h0),
-    .i_axi_arregion(4'h0), .i_axi_arvalid(arvalid), .o_axi_arready(arready), .o_axi_rid(rid), .o_axi_rdata(rdata),
+    .i_axi_arburst(arburst), .i_axi_arlock(arlock), .i_axi_arcache(ar_sb[3:0]), .i_axi_arprot(ar_sb[6:4]), .i_axi_arqos(ar_sb[10:7]),
+    .i_axi_arregion(ar_sb[14:11]), .i_axi_arvalid(arvalid), .o_axi_arready(arready), .o_axi_rid(rid), .o_axi_rdata(rdata),
     .o_axi_rresp(rresp), .o_axi_rlast(rlast), .o_axi_rvalid(rvalid), .i_axi_rready(rready),
     .o_clk_spi_ctrl(sclk), .i_clk_spi_tgt(h_sclk), .i_spi_cs_tgt_n(h_cs_n), .i_spi_io_i(io_i), .o_spi_io_o(io_o),
     .o_spi_io_oe(io_oe), .o_spi_cs_ctrl_n(cs_n), .o_int_qspi(irq));
@@ -88,7 +92,7 @@
     .qpi(m_qpi), .peer_oe(p_oe));
 
   // ------------------------------------------------------------ controller pin timing (section 6.6)
-  integer n_cs = 0, n_te = 0; reg tm_on = 0; integer tm_h = 1, tm_su = 0, tm_ho = 0, tm_hi = 0; reg tm_cpha = 0;
+  integer n_cs = 0, n_te = 0; reg tm_on = 0; integer tm_h = 1, tm_su = 0, tm_ho = 0, tm_hi = 0, tm_hi_q = 0; reg tm_cpha = 0;
   realtime t_f = 0, t_r = 0, t_e = 0; integer n_e = 0; wire cs_any = &cs_n;
   task tm_chk(input real got, input real cyc, input integer exact, input [30*8-1:0] what);
     if ((exact != 0) ? (got > cyc * Tser + 0.05 || got < cyc * Tser - 0.05) : (got < cyc * Tser - 0.05)) begin
@@ -96,7 +100,7 @@
     end
   endtask
   always @(negedge cs_any) begin
-    n_cs = n_cs + 1; if (tm_on && n_cs > 1 && t_r > 0) tm_chk($realtime - t_r, tm_hi + 5, 0, "CS high");
+    n_cs = n_cs + 1; if (tm_on && n_cs > 1 && t_r > 0) tm_chk($realtime - t_r, tm_hi_q + 5, 0, "CS high");
     t_f = $realtime; n_e = 0;
   end
   always @(sclk) if (cs_any === 1'b0) begin
@@ -107,7 +111,7 @@
   end
   always @(posedge cs_any) begin
     if (tm_on && n_e > 0) tm_chk($realtime - t_e, tm_ho + 1 + (tm_cpha ? tm_h : 0), 1, "CS hold");
-    t_r = $realtime;
+    t_r = $realtime; tm_hi_q = tm_hi;                // the high time belongs to the command that ends here
   end
 
   // ------------------------------------------------------------ scoreboard helpers
@@ -199,8 +203,10 @@
       wr(A_CMD, 32'h8000_0000 | (rdn << 21) | (dummy << 13) | (((ab == 0) ? 0 : ab - 2) << 11) | (fmt << 8) | op);
     end
   endtask
+  // Polls, AXI cycles and time without progress before a wait gives up; TEST-017 raises them for its slowest clocks.
+  integer idle_lim = 30000, rd_lim = 400000; realtime t_lim = 200_000;
   task wait_idle; reg [31:0] v; integer n;
-    begin n = 0; v = 1; while (v[0] && n < 30000) begin rd(A_STS, v); n = n + 1; end `CHK(v[0], 0, "STS.busy after the command time"); end
+    begin n = 0; v = 1; while (v[0] && n < idle_lim) begin rd(A_STS, v); n = n + 1; end `CHK(v[0], 0, "STS.busy after the command time"); end
   endtask
   task finish_op(input [31:0] exp_raw, input string what); reg [31:0] v, e;
     begin wait_idle; rd(A_RAW, v); `CHK(v, exp_raw, {what, ": IRQ_RAW"}); rd(A_IEN, e);
@@ -266,7 +272,7 @@
       @(posedge clk_axi); #0.1; araddr = a[AW-1:0]; arlen = len; arsize = size; arburst = burst; arlock = lock; arid = id; arvalid = 1;
       @(posedge clk_axi); while (arready !== 1'b1) @(posedge clk_axi);
       #0.1; arvalid = 0; araddr = rnd32(0); arlen = rnd32(0); arid = ~id;
-      while (!fin && t < 400000) begin
+      while (!fin && t < rd_lim) begin
         rready = (t >= hold) && (rnd(1, 100) <= pct);
         @(posedge clk_axi); t = t + 1;
         if (rvalid && !rready) st = st + 1;
@@ -311,7 +317,7 @@
       fork
         begin : aw_p
           if (order == 1) begin #(Taxi * 4); hit(E_WFIRST); end
-          @(posedge clk_axi); #0.1; awaddr = a[AW-1:0]; awlen = len; awsize = size; awburst = 1; awid = id; awvalid = 1;
+          @(posedge clk_axi); #0.1; awaddr = a[AW-1:0]; awlen = len; awsize = size; awburst = aw_sb[1:0]; awid = id; awvalid = 1;
           @(posedge clk_axi); while (awready !== 1'b1) @(posedge clk_axi); #0.1; awvalid = 0; awid = ~id;
         end
         begin : w_p

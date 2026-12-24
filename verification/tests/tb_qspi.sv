@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
-// Requirement tests TEST-001..TEST-016 of the design specification, section 15.2.
-//   +TEST=<1..16> +SEED=<n> +CLK=<0..3>; +PART=<0..3> runs one SPI mode of the long matrices of
-//   TEST-001, 005 and 006 (four parallel runs make the whole test); +LIGHT=1 samples a quarter of them; elaboration parameters select the DUT configuration.
+// Requirement tests TEST-001..TEST-017 of the design specification, section 15.2.
+//   +TEST=<1..17> +SEED=<n> +CLK=<0..3>; +PART=<0..3> runs one SPI mode of the long matrices of
+//   TEST-001, 005 and 006, or one section of TEST-017 (four parallel runs make the whole test); +LIGHT=1 samples a quarter of them; elaboration parameters select the DUT configuration.
 // Expected values come from the specification and the register workbook, never from the RTL.
 module tb_qspi #(
   parameter integer AW = 32, DW = 32, IDW = 1, MAXB = 16, NCS = 1, DEPTH = 16,
@@ -524,15 +524,98 @@ module tb_qspi #(
     end
   endtask
 
+  // ---------------------------------------------------------------- TEST-017 full value ranges
+  // The fields the other tests keep small take values over their whole width; every value is checked
+  // on the pins or on the bus. Parts: 0 ranges, 1 long reads, 2 and 3 the two slowest clock divisors.
+  task xip_dev_rd(input integer mode, input integer lsb, input integer fmt, input integer ab4, input integer dum, input integer mc, input integer one);
+    begin
+      peer = 1; set_mode(mode, lsb); m_qpi = (fmt == 5);
+      for (j = 0; j < 80; j = j + 1) dev.tx[j] = rnd32(0) & 255;
+      dev.cfg_cpol = m_cpol; dev.cfg_cpha = m_cpha; dev.cfg_lsb = lsb; dev.cfg_rd = 1; dev.cfg_wl = 8;
+      dev.cfg_lop = m_qpi ? 4 : 1; dev.cfg_lad = alanes(fmt); dev.cfg_lda = dlanes(fmt);
+      dev.cfg_abits = ab4 ? 32 : 24; dev.cfg_mbits = mc; dev.cfg_dummy = dum;
+      op = rnd32(0); v0 = rnd32(0) & 255; set_xip(1, op, fmt, ab4, dum, mc, v0);
+      pick(a, i, j); if (one) begin i = 0; j = 0; end
+      a = ((rnd32(0) % XSIZE) & 32'hFFFF_F000) | (a & 32'hFFF); axi_rd(XBASE + a, i, j, 1, 0, 100, 0);
+      for (v = 0; v < rn; v = v + 1) begin
+        `CHK(rs[v], 0, "RRESP, full-range XIP read");
+        for (e = 0; e < (1 << j); e = e + 1) `CHK(rq[v][8 * ((a + (v << j) + e) % BB) +: 8], dev.tx[(v << j) + e], "XIP byte, full-range read");
+      end
+      `CHK(dev.got_op, op, "XIP opcode"); `CHK(dev.got_addr, ab4 ? a : (a & 32'hFF_FFFF), "XIP address, full range");
+      if (mc > 0) `CHK(dev.got_mode, v0 & ((1 << mc) - 1), "XIP mode bits");
+      wait_idle; wait (&cs_n); m_qpi = 0;            // the last beat arrives before the CS hold time ends
+    end
+  endtask
+  task test_017;
+    begin
+      // A start with en = 0 and a head write with a partial strobe are refused.
+      set_mode(0, 0); set_div(1); wr(A_CTRL, 0); #(12.0 * (Tapb + Tser)); c0 = n_cs;
+      cmd(8'h9F, 0, 1, 0, 0, 0, 4); finish_op(R_FL, "start with en = 0"); `CHK(n_cs - c0, 0, "chip selects of a start with en = 0");
+      tgt_setup(0, 0, 8); for (i = 0; i < 15; i = i + 1) begin apb(1, A_HEAD, rnd32(0), i); `CHK(last_err, 1, "head write with a partial strobe"); end
+      rd_chk(A_HEAD, 0, "head after refused writes"); to_ctrl;
+      // The APB address is decoded over all 16 bits: no alias of a register above 0x1008.
+      for (i = 0; i < 24; i = i + 1) begin a = rnd(32'h404, 32'h3FFF) * 4; apb(i % 2, a, rnd32(0), 4'hF); `CHK(last_err, 1, "PSLVERR above the last address"); end
+      rd_chk(A_RAW, 0, "IRQ_RAW after refused accesses");
+      // Chip-select timing, dummy cycles, address and opcode over their whole ranges.
+      tm_on = 1;
+      if (on(0)) for (n = 0; n < 24; n = n + 1) begin
+        set_div(rnd(0, 6)); set_cs(rnd(0, NCS - 1), rnd(0, 255), rnd(0, 255), rnd(0, 255)); f = rnd(0, 5); k = rnd(0, 1);
+        dev_op(rnd(0, 3), rnd(0, 1), f, 8, k, rnd(1, imin(32, 4 * DEPTH)), rnd(3, 4), k ? rnd(0, 255) : 0);
+      end
+      if (on(0) && XSIZE != 0) for (n = 0; n < 32; n = n + 1) begin
+        set_div(rnd(0, 6)); set_cs(rnd(0, NCS - 1), rnd(0, 255), rnd(0, 255), rnd(0, 255)); f = rnd(0, 5);
+        xip_dev_rd(rnd(0, 3), rnd(0, 1), f, (n % 4) != 0, rnd(0, 255), alanes(f) * rnd(0, 8 / alanes(f)), 0);
+      end
+      if (on(0) && XSIZE != 0) begin
+        // Illegal mode counts of the upper half range, bursts up to 256 beats and the end of the address space.
+        for (n = 0; n < 4; n = n + 1) begin set_xip(1, 8'h0B, 0, 0, 8, rnd(16, 31), rnd32(0)); axi_err(XBASE, 0, 2, 1, 0, E_XMODE); end
+        set_xip(1, 8'h0B, 0, 0, 8, 0, 0);
+        for (n = 0; n < 8; n = n + 1) axi_err(XBASE, n ? rnd(MAXB, 255) : 255, 2, 1, 0, E_LEN);
+        axi_err({64{1'b1}} - 3, 1, 2, 1, 0, E_ABOVE);
+        // A reset after traffic returns every register to its reset value.
+        wait_idle; do_reset; m_cpol = 0; m_cpha = 0; m_lsb = 0; c0 = n_cs;
+        rd_chk(A_CTRL, 0, "CTRL after a reset"); rd_chk(A_CLKDIV, 32'hFFFF, "CLKDIV after a reset"); rd_chk(A_FRAME, 7, "FRAME after a reset"); rd_chk(A_XIP_CFG, 32'h300, "XIP_CFG after a reset");
+        rd_chk(A_CS, 0, "CS_CFG after a reset"); rd_chk(A_RAW, 0, "IRQ_RAW after a reset"); axi_err(XBASE, 0, 2, 1, 0, E_CDIS); set_div(1);
+      end
+      // Clock divisors with every bit set and cleared; the pin timing check measures each half period.
+      if (light == 0) begin
+        idle_lim = 2_000_000; rd_lim = 4_000_000; t_lim = 600_000; set_cs(0, 1, 1, 1);
+        for (n = 0; n < 2; n = n + 1) if (on(2 + n)) begin
+          set_div(n ? 32'h5555 : 32'hAAAA); dev_op(0, 0, 5, 8, 1, 1, 0, 0);
+          if (XSIZE != 0) xip_dev_rd(3, 0, 5, 0, 0, 0, 1);
+          set_div(1); dev_op(0, 0, 0, 8, 1, 2, 0, 0); if (XSIZE != 0) xip_dev_rd(0, 0, 0, 0, 0, 0, 1);
+        end
+        set_div(1); idle_lim = 30000; rd_lim = 400000;
+      end
+      `CHK(n_te, 0, "pin timing violations"); tm_on = 0; m_qpi = 0; peer = 0; set_mode(0, 0); set_cs(0, 1, 1, 4);
+      // Byte counts above 32 KiB, compared with the flash image.
+      if (on(1) && light == 0) for (n = 0; n < 2; n = n + 1) begin
+        k = n ? 32'h5A3C : 32'hA5C3; a = rnd(0, 32'hFFFF); set_div(imax(1, stream_div(4))); cmd(8'h6B, 3, 1, 3, a, 8, k);
+        for (i = 0; i < k; i = i + 4) begin v = 16; while (v[4]) rd(A_STS, v); rd(A_RXF, v);
+          for (j = 0; j < 4 && i + j < k; j = j + 1) `CHK(v[8 * j +: 8], refm[a + i + j], "byte of a long read"); end
+        finish_op(R_DONE, "long read"); read_cmd(8'h03, 0, 3, a, 0, 1); `CHK(qb[0], refm[a], "short read after a long one"); finish_op(R_DONE, "short read");
+      end
+      // Reads above 4 GiB: the upper address bits take part in the window check.
+      if (on(0) && XSIZE != 0 && AW > 32) begin
+        set_xip(1, 8'h0B, 0, 0, 8, 0, 0); xip_flash_read(100, 0);
+        for (n = 0; n < 16; n = n + 1) axi_err({rnd32(0) | 32'd1, XBASE | (rnd32(0) & 32'h1_FFFC)}, 0, 2, 1, 0, E_ABOVE);
+        for (n = 0; n < 16; n = n + 1) axi_err({rnd32(0) | 32'd1, rnd32(0) & ~32'd3}, 0, 2, 1, 0, E_ABOVE);
+      end
+      // AXI writes of any address, length, size and burst type are answered with SLVERR.
+      if (on(0)) for (n = 0; n < 16; n = n + 1) axi_wr({rnd32(0), rnd32(0)}, n ? rnd(0, 255) : 255, rnd(0, 7), rnd(0, 2), rnd(0, 3));
+      rd_chk(A_RAW, 0, "IRQ_RAW at the end"); `CHK(flash.n_viol, 0, "flash protocol violations");
+    end
+  endtask
+
   // ---------------------------------------------------------------- control
   initial begin
     if (!$value$plusargs("TEST=%d", test_id)) test_id = 1; if (!$value$plusargs("SEED=%d", seed0)) seed0 = 1; if (!$value$plusargs("PART=%d", part)) part = -1; if (!$value$plusargs("LIGHT=%d", light)) light = 0;
-    seed = seed0 * 7919 + test_id * 16 + part;
+    seed = seed0 * 7919 + test_id * 16 + part; sb_seed = seed + 1;
     #1; $display("RUN TEST-%03d part %0d seed %0d clk %0d AW%0d DW%0d ID%0d MAXB%0d NCS%0d DEPTH%0d XSIZE%0h", test_id, part, seed0, clkset, AW, DW, IDW, MAXB, NCS, DEPTH, XSIZE);
     do_reset;
     case (test_id)
       1: test_001; 2: test_002; 3: test_003; 4: test_004; 5: test_005; 6: test_006; 7: test_007; 8: test_008; 9: test_009; 10: test_010;
-      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; default: errors = errors + 1;
+      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; 17: test_017; default: errors = errors + 1;
     endcase
     #(50.0 * (Tapb + Taxi + Tser)); report(0);
   end
@@ -542,7 +625,7 @@ module tb_qspi #(
   always @(cs_n or sclk or h_cs_n or h_sclk or rst_n) t_prog = $realtime;
   always @(posedge clk_axi) if ((arvalid && arready) || (rvalid && rready) || (awvalid && awready) || (wvalid && wready) || (bvalid && bready)) t_prog = $realtime;
   always @(posedge clk_apb) if (psel && penable && pready && (pwrite || paddr != A_STS)) t_prog = $realtime;
-  always #1000 if ($realtime - t_prog > 200_000) begin $display("  CHECK FAIL %0d: no progress for 200 us, the design hangs", $time); report(1); end
+  always #1000 if ($realtime - t_prog > t_lim) begin $display("  CHECK FAIL %0d: no progress for %.0f us, the design hangs", $time, t_lim / 1000.0); report(1); end
   task report(input to);
     begin
       cov_print;

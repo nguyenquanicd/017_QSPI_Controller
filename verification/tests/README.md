@@ -4,17 +4,17 @@ Two suites: the specification tests below and the bug testcases after them.
 
 ## Specification tests
 
-`tb_qspi.sv` holds TEST-001..TEST-016 of specification section 15.2. `run_req_tests.sh` runs them:
+`tb_qspi.sv` holds TEST-001..TEST-017 of specification section 15.2. `run_req_tests.sh` runs them:
 
 ```sh
-sh verification/tests/run_req_tests.sh                     # all tests, five configurations
+sh verification/tests/run_req_tests.sh                     # all tests, all configurations
 sh verification/tests/run_req_tests.sh -s 100              # the same with other random seeds
 sh verification/tests/run_req_tests.sh -c def -t "1 9"     # some tests in one configuration
 sh verification/tests/run_req_tests.sh -r /path/to/rtl     # an RTL copy
 ```
 
-The full set takes about 10 minutes with 10 parallel runs (`-j 10`). `summary.log` in the output folder names
-the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-24/summary.txt`.
+The full set took 26 minutes with 6 parallel runs (`-j 6`) on a loaded 12-core machine. `summary.log` in the output folder names
+the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-24_r2/summary.txt`.
 
 | Configuration | Parameters | Clocks APB / AXI / serial (ns) | Matrices |
 |---|---|---|---|
@@ -23,17 +23,34 @@ the date, tool, commit and seeds, and lists every run and the merged coverage. T
 | max | 64-bit address, 128-bit data, 16-bit ID, 16 chip selects, FIFO depth 64 | 20 / 1.668 / 3 | random quarter |
 | min | burst limit 1, FIFO depth 2 | 1.668 / 20 / 1.664 | random quarter |
 | noxip | no XIP window | 10 / 8 / 6 | random quarter |
+| big | XIP window from 0 to 4 GiB - 4 KiB | about 1.667 each, drifting | TEST-017 only |
 
 The environment is in `../env`: `tb_qspi_env.svh` (clocks, drivers, pin timing monitor, coverage), `nor_flash_model.sv`,
 `qspi_dev_bfm.sv` (serial device for any format and word length) and `qspi_checkers.sv` (SVA-001..SVA-003, APB protocol).
 The library synchroniser models add random latency in every run. They take the last clock period as their window,
 and the external SCLK stops between frames, so the external controller waits 12 % of the idle gap before CS.
 With 4-bit target words the second word must be in the TX FIFO before the first SCLK edge: the FIFO needs the
-three edges before the word boundary. A design that makes no progress for 200 us fails.
+three edges before the word boundary. A design that makes no progress for 200 us fails (600 us in the slow-divider part of TEST-017).
 
 Detection check, 2026-12-23: 17 RTL copies with one deliberate fault each (chip-select hold, output enables,
 address bytes, target word commit, partial word, head acknowledge, FIFO full, role lock, arbiter flush and priority, AXI
 responses and RLAST, busy start, alignment) were all reported as FAIL by the test for that function.
+
+## Code coverage
+
+`run_coverage.sh` builds the benches with Verilator, runs the specification tests and the simulation testcases of the
+bug benches, and writes `<out>/coverage.txt`. It fails when a run fails or a coverage type is not above 95 % in a module.
+
+```sh
+export VERILATOR_ROOT=/path/to/share/verilator             # verilator_bin, g++ and python in PATH
+bash verification/tests/run_coverage.sh -o /path/to/out -j 6 -s "0 100"    # two seed sets
+bash verification/tests/run_coverage.sh -o /path/to/out -s "200" -b 0      # reuse the simulators
+```
+
+Nine simulators are built: the six configurations above and one per bug bench. Building took about 45 minutes and the
+runs about 15 on a loaded 12-core machine. `cov_report.py` prints one table with nothing excluded and one without the points of
+`cov_exclusions.txt`. That list holds only points that cannot change, each with its reason; an entry that a test hits
+or that names nothing fails the report. The stored result is `../sim/cov_2026-12-24/coverage.txt`.
 
 ## Bug testcases
 

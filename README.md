@@ -102,7 +102,7 @@ This package contains the current QSPI controller/target Hardware Design Specifi
 
 ### Verification status
 
-Verilator lint of `rtl/filelist.f`: 0 errors, 58 warnings. The VLSIT rule check is not clean: 84 errors, 39 warnings (`syn/SYN_REPORT_2026-12-23.md`). The CSR manifest matches the workbook (15 registers, 77 ports). The specification tests TEST-001..TEST-016 pass in all 117 runs. The 46 bug tests pass. Formal verification, sign-off STA and dynamic power are not done. Timing, area and leakage are pre-layout estimates.
+Verilator lint of `rtl/filelist.f`: 0 errors, 58 warnings. The VLSIT rule check is not clean: 84 errors, 39 warnings (`syn/SYN_REPORT_2026-12-23.md`). The CSR manifest matches the workbook (15 registers, 77 ports). The specification tests TEST-001..TEST-017 pass in all 126 runs. The 46 bug tests pass. Code coverage (Verilator) is above 95 % for line, expression, FSM and toggle in every module without the points that cannot change; with nothing excluded, toggle coverage is 92.3 % (`verification/sim/cov_2026-12-24/coverage.txt`). Formal verification, sign-off STA and dynamic power are not done. Timing, area and leakage are pre-layout estimates.
 
 Compile from `rtl/` with `rtl/filelist.f`; it lists every file, including those of the sibling `000_Common` and `001_AsyncGrayFIFO` folders. Define `VLSIT_SYNTHESIS` for synthesis only. Tie `i_scan_mode` to 0 when scan is not used. The earlier `rtl/` source set remains as a comparison baseline.
 
@@ -144,7 +144,7 @@ Thư mục này chứa đặc tả thiết kế hiện hành cho QSPI controller
 
 ### Trạng thái kiểm tra
 
-Verilator lint trên `rtl/filelist.f`: 0 lỗi, 58 cảnh báo. Rule check VLSIT chưa sạch: 84 lỗi, 39 cảnh báo (`syn/SYN_REPORT_2026-12-23.md`). Manifest CSR khớp workbook (15 thanh ghi, 77 port). Bộ test theo đặc tả TEST-001..TEST-016 đạt cả 117 lần chạy. 46 test lỗi đều đạt. Chưa có formal verification, STA sign-off và công suất động. Timing, diện tích và dòng rò là ước lượng trước layout.
+Verilator lint trên `rtl/filelist.f`: 0 lỗi, 58 cảnh báo. Rule check VLSIT chưa sạch: 84 lỗi, 39 cảnh báo (`syn/SYN_REPORT_2026-12-23.md`). Manifest CSR khớp workbook (15 thanh ghi, 77 port). Bộ test theo đặc tả TEST-001..TEST-017 đạt cả 126 lần chạy. 46 test lỗi đều đạt. Code coverage (Verilator) của line, expression, FSM và toggle đều trên 95 % ở mọi module khi bỏ các điểm không thể thay đổi; nếu không loại trừ gì, toggle coverage là 92,3 % (`verification/sim/cov_2026-12-24/coverage.txt`). Chưa có formal verification, STA sign-off và công suất động. Timing, diện tích và dòng rò là ước lượng trước layout.
 
 Biên dịch từ `rtl/` bằng `rtl/filelist.f`; file này liệt kê đủ mọi file, gồm cả file của thư mục anh em `000_Common` và `001_AsyncGrayFIFO`. Chỉ định nghĩa `VLSIT_SYNTHESIS` khi synthesis. Nối `i_scan_mode` xuống 0 khi không dùng scan. Bộ `rtl/` cũ được giữ làm bản đối chiếu.
 

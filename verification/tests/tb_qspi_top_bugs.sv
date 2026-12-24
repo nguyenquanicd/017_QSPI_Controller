@@ -639,7 +639,7 @@ module tb_qspi_top_bugs;
           reset_all(1'b1);
           apb_wr(A_FRAME, 32'd7); apb_wr(A_CTRL, 32'h3);   // target, enabled, mode 0, 8-bit words
           repeat (4) @(posedge clk_apb);
-          io_i = 4'h1; seen_bad = 1'b0;
+          flash_drive = 1'b0; io_i = 4'h1; seen_bad = 1'b0;   // this test drives the pads, not the flash model
           cs_tgt_n = 1'b0; #60;
           for (i = 0; i < 48; i++) begin
             if (i == k) ser_rst_hold = 1'b0;

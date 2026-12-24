@@ -1,15 +1,15 @@
 #!/bin/sh
-# Run the specification tests TEST-001..TEST-016 (tb_qspi.sv) with Icarus Verilog (in PATH).
+# Run the specification tests TEST-001..TEST-017 (tb_qspi.sv) with Icarus Verilog (in PATH).
 # usage: sh run_req_tests.sh [-o <output dir>] [-j <parallel runs>] [-s <seed offset>] [-r <rtl dir>]
 #                            [-c "<configurations>"] [-t "<tests>"]
 #   -s  added to the seed of every run, so another offset gives another random regression
 #   -r  take the m_qspi*.sv files from this folder (an RTL copy, for example a mutant)
-#   -c  subset of: def wide max min noxip          -t  subset of: 1 2 ... 16
+#   -c  subset of: def wide max min noxip big      -t  subset of: 1 2 ... 17
 # Output: <out>/summary.log (date, tool, commit, seeds, one line per run, merged coverage) and one
 # log per run. Exit status 0 only when every run passed and no coverage bin is empty (the bin check
 # needs the full set, so it is skipped with -c or -t).
 HERE=$(cd "$(dirname "$0")" && pwd); RTL=$HERE/../../rtl; RTL_ARG=; OUT=$HERE/out/req; JOBS=8; OFS=0
-CFGS="def wide max min noxip"; TESTS="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16"; FULL=1
+CFGS="def wide max min noxip big"; TESTS="17 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16"; FULL=1
 while [ $# -gt 0 ]; do case "$1" in
   -o) OUT=$2 ;; -j) JOBS=$2 ;; -s) OFS=$2 ;; -r) RTL_ARG=$2 ;;
   -c) CFGS=$2; FULL=0 ;; -t) TESTS=$2; FULL=0 ;; *) echo "unknown argument $1"; exit 2 ;; esac; shift 2; done
@@ -23,21 +23,24 @@ config() { case $1 in
   wide)  echo "-Ptb_qspi.AW=40 -Ptb_qspi.DW=64 -Ptb_qspi.IDW=4 -Ptb_qspi.NCS=4 -Ptb_qspi.DEPTH=4|1|2|1" ;;
   max)   echo "-Ptb_qspi.AW=64 -Ptb_qspi.DW=128 -Ptb_qspi.IDW=16 -Ptb_qspi.NCS=16 -Ptb_qspi.DEPTH=64|2|3|1" ;;
   min)   echo "-Ptb_qspi.MAXB=1 -Ptb_qspi.DEPTH=2|3|4|1" ;;
-  noxip) echo "-Ptb_qspi.XSIZE=0|0|5|1" ;; esac; }
+  noxip) echo "-Ptb_qspi.XSIZE=0|0|5|1" ;;
+  big)   echo "-Ptb_qspi.XBASE=0 -Ptb_qspi.XSIZE=4294963200|1|6|1" ;; esac; }   # window 0 to 4 GiB - 4 KiB, TEST-017 only
 for c in $CFGS; do
   P=$(config $c | cut -d'|' -f1)
   iverilog -g2012 -I "$HERE/../env" $P -s tb_qspi -o "$OUT/$c.vvp" "$HERE/tb_qspi.sv" "$HERE"/../env/*.sv $FILES \
     > "$OUT/$c.compile.log" 2>&1 || { echo "COMPILE FAIL $c"; head -5 "$OUT/$c.compile.log"; exit 1; } &
 done; wait
 for c in $CFGS; do [ -f "$OUT/$c.vvp" ] || exit 1; done
-# Tests 1, 5 and 6 run as four parts, one per SPI mode. Tests of the XIP window need XIP.
+# Test 17 comes first because its long reads and slow dividers take longest.
+# Tests 1, 5 and 6 run as four parts, one per SPI mode; test 17 has four sections in the full (not LIGHT) set. Tests of the XIP window need XIP.
 for t in $TESTS; do for c in $CFGS; do
   [ $c = noxip ] && case $t in 1|3|4|11|15) continue ;; esac
+  [ $c = big ] && [ $t != 17 ] && continue
   config $c | { IFS='|' read -r p k s l; s=$((s + OFS))
-    case $t in 1|5|6) for q in 0 1 2 3; do echo "$c $t $k $s $l $q"; done ;; *) echo "$c $t $k $s $l -1" ;; esac; }
+    case $t.$l in 1.*|5.*|6.*|17.0) for q in 0 1 2 3; do echo "$c $t $k $s $l $q"; done ;; *) echo "$c $t $k $s $l -1" ;; esac; }
 done; done > "$OUT/jobs"
 export OUT
-xargs -P "$JOBS" -L 1 sh -c 'L="$OUT/$0.t$1.p$5.log"; timeout 600 vvp -n "$OUT/$0.vvp" +TEST=$1 +CLK=$2 +SEED=$3 +LIGHT=$4 +PART=$5 > "$L" 2>&1 || echo "RUN ENDED WITH STATUS $?" >> "$L"' < "$OUT/jobs"
+xargs -P "$JOBS" -L 1 sh -c 'L="$OUT/$0.t$1.p$5.log"; timeout 1800 vvp -n "$OUT/$0.vvp" +TEST=$1 +CLK=$2 +SEED=$3 +LIGHT=$4 +PART=$5 > "$L" 2>&1 || echo "RUN ENDED WITH STATUS $?" >> "$L"' < "$OUT/jobs"
 
 S=$OUT/summary.log; cd "$HERE"
 { echo "Specification test regression of m_qspi"

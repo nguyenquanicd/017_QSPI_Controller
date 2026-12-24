@@ -1,0 +1,164 @@
+# Coverage exclusions of m_qspi, read by cov_report.py.
+# Only points that cannot change in any legal configuration are listed. Points that a test could reach but
+# does not are never excluded: they stay in the list of uncovered points.
+# toggle <file> <signal>[<hi>:<lo>] # reason        expr|line <file> <text in the point name> # reason
+# const is toggle for a net with a fixed value: only its 0->1 step at time 0 may be hit
+
+# Register block: reserved bits read 0
+toggle m_vlsit_csr_qspi.sv w_qspi_ctrl_value[31:5] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_clkdiv_value[31:16] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_frame_value[31:6] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_xip_cfg_value[31:29] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_xip_cfg_value[7:1] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_xip_mode_value[31:13] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_cmd_value[30:22] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_len_value[31:16] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_sts_value[31:8] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_irq_raw_value[31:4] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_irq_en_value[31:4] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_irq_inj_value[31:4] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_irq_sts_value[31:4] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_cs_cfg_value[31:28] # reserved register bits, constant 0
+# Register block: identification and tied inputs
+const m_vlsit_csr_qspi.sv i_qspi_id_ip_id # identification constants
+const m_vlsit_csr_qspi.sv i_qspi_id_ver_major # identification constants
+const m_vlsit_csr_qspi.sv i_qspi_id_ver_minor # identification constants
+const m_vlsit_csr_qspi.sv w_qspi_id_value # identification constants
+const m_vlsit_csr_qspi.sv i_protect_en # tied in m_qspi: protection off, error response on
+const m_vlsit_csr_qspi.sv i_slverr_en # tied in m_qspi: protection off, error response on
+const m_vlsit_csr_qspi.sv w_apb_prot_ok # tied in m_qspi: protection off, error response on
+toggle m_vlsit_csr_qspi.sv i_hw_wdata_qspi_cmd_start # hardware only clears CMD.start, the write data is constant 0
+toggle m_vlsit_csr_qspi.sv w_rd_ack_fall # read acknowledge of a generator option that is off (PARA_ASYNCHRONOUS = 0)
+toggle m_vlsit_csr_qspi.sv reg_addr[1:0] # m_qspi_apb_decode refuses misaligned addresses before the register block
+toggle m_vlsit_csr_qspi.sv reg_addr[15:12] # m_qspi_apb_decode answers addresses from 0x1000 up itself
+toggle m_vlsit_csr_qspi.sv i_qspi_sts_err_code[2] # error codes are 0 to 3
+toggle m_vlsit_csr_qspi.sv w_qspi_sts_value[7] # error codes are 0 to 3
+toggle m_qspi.sv w_qspi_sts_err_code[2] # error codes are 0 to 3
+const m_qspi.sv w_tie_protect_en # constants
+const m_qspi.sv w_tie_slverr_en # constants
+toggle m_qspi.sv w_ind_cmd_start_hw_data # hardware only clears CMD.start, constant 0
+toggle m_qspi_indirect.sv o_cmd_start_hw_data # hardware only clears CMD.start, constant 0
+const m_qspi_indirect.sv o_rsp_dst_ready # constant 1, the response is always taken
+# AXI responses are OKAY (00) or SLVERR (10)
+toggle m_qspi.sv o_axi_bresp[0] # bit 0 of OKAY and SLVERR is 0
+toggle m_qspi.sv o_axi_rresp[0] # bit 0 of OKAY and SLVERR is 0
+toggle m_qspi.sv w_xip_rsp_resp_axi[0] # bit 0 of OKAY and SLVERR is 0
+toggle m_qspi_axi_xip.sv o_axi_bresp[0] # bit 0 of OKAY and SLVERR is 0
+toggle m_qspi_axi_xip.sv o_axi_rresp[0] # bit 0 of OKAY and SLVERR is 0
+toggle m_qspi_axi_xip.sv i_xip_rsp_resp[0] # bit 0 of OKAY and SLVERR is 0
+toggle m_qspi_xip_rsp_pack.sv o_rsp_resp[0] # bit 0 of OKAY and SLVERR is 0
+toggle m_qspi_xip_rsp_pack.sv reg_rsp_resp[0] # bit 0 of OKAY and SLVERR is 0
+const m_qspi.sv o_axi_bresp[1] # every write is answered with SLVERR, constant
+const m_qspi_axi_xip.sv o_axi_bresp[1] # every write is answered with SLVERR, constant
+# Target role drives IO1 only
+toggle m_qspi.sv w_tgt_io_o[0] # the target transmits on IO1 only, constant 0
+toggle m_qspi.sv w_tgt_io_o[3:2] # the target transmits on IO1 only, constant 0
+toggle m_qspi.sv w_tgt_io_oe[0] # the target transmits on IO1 only, constant 0
+toggle m_qspi.sv w_tgt_io_oe[3:2] # the target transmits on IO1 only, constant 0
+toggle m_qspi_pin_mux.sv i_tgt_io_o[0] # the target transmits on IO1 only, constant 0
+toggle m_qspi_pin_mux.sv i_tgt_io_o[3:2] # the target transmits on IO1 only, constant 0
+toggle m_qspi_pin_mux.sv i_tgt_io_oe[0] # the target transmits on IO1 only, constant 0
+toggle m_qspi_pin_mux.sv i_tgt_io_oe[3:2] # the target transmits on IO1 only, constant 0
+toggle m_qspi_target_engine.sv o_spi_io_o[0] # the target transmits on IO1 only, constant 0
+toggle m_qspi_target_engine.sv o_spi_io_o[3:2] # the target transmits on IO1 only, constant 0
+toggle m_qspi_target_engine.sv o_spi_io_oe[0] # the target transmits on IO1 only, constant 0
+toggle m_qspi_target_engine.sv o_spi_io_oe[3:2] # the target transmits on IO1 only, constant 0
+# Elaboration constants
+const m_qspi_axi_xip.sv w_xip_base # XIP window from the parameters
+const m_qspi_axi_xip.sv w_xip_limit # XIP window from the parameters
+const m_qspi_async_fifo.sv gen_wr_level.w_wr_thr # threshold parameter
+# Command bundle: {word length 135:130, format, cpol, cpha, lsb, divisor, CS timing, CS select, opcode, address,
+# address bytes 39:38, mode value 37:30, mode count 29:25, dummy, read 16, byte count 15:0}
+toggle m_qspi_indirect.sv reg_cmd_data_apb[37:25] # indirect commands have no mode bits: value and count are constant 0 (see m_qspi_indirect.sv)
+toggle m_qspi_indirect.sv o_cmd_src_data[37:25] # indirect commands have no mode bits: value and count are constant 0 (see m_qspi_indirect.sv)
+toggle m_qspi_cdc.sv i_ind_cmd_data_apb[37:25] # indirect commands have no mode bits: value and count are constant 0 (see m_qspi_indirect.sv)
+toggle m_qspi_cdc.sv o_ind_cmd_data_serial[37:25] # indirect commands have no mode bits: value and count are constant 0 (see m_qspi_indirect.sv)
+toggle m_qspi_arbiter.sv i_indirect_data[37:25] # indirect commands have no mode bits: value and count are constant 0 (see m_qspi_indirect.sv)
+toggle m_qspi.sv w_ind_cmd_data_apb[37:25] # indirect commands have no mode bits: value and count are constant 0 (see m_qspi_indirect.sv)
+toggle m_qspi.sv w_ind_cmd_data_serial[37:25] # indirect commands have no mode bits: value and count are constant 0 (see m_qspi_indirect.sv)
+toggle m_qspi_axi_xip.sv reg_req_cmd_data[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi_axi_xip.sv o_xip_req_cmd_data[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi_axi_xip.sv reg_req_cmd_data[15:11] # a burst of 256 beats of 4 bytes needs 11 bits
+toggle m_qspi_axi_xip.sv o_xip_req_cmd_data[15:11] # a burst of 256 beats of 4 bytes needs 11 bits
+toggle m_qspi.sv w_xip_req_cmd_axi[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi.sv w_xip_req_bundle_axi[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi.sv w_xip_req_cmd_axi[15:11] # a burst of 256 beats of 4 bytes needs 11 bits
+toggle m_qspi.sv w_xip_req_bundle_axi[15:11] # a burst of 256 beats of 4 bytes needs 11 bits
+toggle m_qspi_cdc.sv i_xip_req_data_axi[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi_cdc.sv i_xip_req_data_axi[15:11] # a burst of 256 beats of 4 bytes needs 11 bits
+toggle m_qspi_xip_serial.sv i_req_data[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi_xip_serial.sv o_xip_cmd_data[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi_xip_serial.sv i_req_data[15:7] # an accepted burst has at most 16 beats of 4 bytes = 64 bytes
+toggle m_qspi_xip_serial.sv o_xip_cmd_data[15:7] # an accepted burst has at most 16 beats of 4 bytes = 64 bytes
+toggle m_qspi_cdc.sv o_xip_req_data_serial[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi_cdc.sv o_xip_req_data_serial[15:7] # an accepted burst has at most 16 beats of 4 bytes = 64 bytes
+toggle m_qspi_arbiter.sv i_xip_data[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi_arbiter.sv i_xip_data[15:7] # an accepted burst has at most 16 beats of 4 bytes = 64 bytes
+toggle m_qspi.sv w_xip_req_bundle_serial[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi.sv w_arb_xip_data[135:133] # XIP words have 8 bits: word length minus one is the constant 7
+toggle m_qspi.sv w_xip_req_bundle_serial[15:7] # an accepted burst has at most 16 beats of 4 bytes = 64 bytes
+toggle m_qspi.sv w_arb_xip_data[15:7] # an accepted burst has at most 16 beats of 4 bytes = 64 bytes
+# Counters and sizes limited by the accepted burst (16 beats, 4 bytes per beat)
+toggle m_qspi_xip_serial.sv w_req_total_bytes[16:7] # an accepted burst has at most 64 bytes
+toggle m_qspi_xip_serial.sv reg_bytes_left[16:7] # an accepted burst has at most 64 bytes
+toggle m_qspi_xip_rsp_pack.sv reg_beats_left[8:5] # an accepted burst has at most 16 beats
+toggle m_qspi_xip_rsp_pack.sv reg_beat_size[2] # an accepted beat has at most 4 bytes
+toggle m_qspi_xip_rsp_pack.sv reg_word_byte_idx[2] # index 0 to 3 inside a word
+toggle m_qspi_axi_xip.sv reg_ar_last_byte[16:10] # 256 beats of 4 bytes end at offset 1023
+toggle m_qspi_axi_xip.sv reg_ar_end_low[16:13] # page offset plus 1023 stays below 8192
+# Library FIFO wrapper: its software reset is tied off (i_rst_n_sw = 1), so its handshake never starts
+toggle m_qspi_async_fifo.sv w_req_wr # software reset request, tied off
+toggle m_qspi_async_fifo.sv w_ack_rd # software reset acknowledge, tied off
+const m_qspi.sv w_ind_rsp_ready_apb # constant 1, the response is always taken
+const m_qspi_cdc.sv i_ind_rsp_ready_apb # constant 1, the response is always taken
+expr m_qspi_indirect.sv (o_rsp_dst_ready==0) => 0 # the operand is the constant 1
+expr m_qspi_indirect.sv (reg_cmd_pending==1) => 0 # reg_busy_apb is set with reg_cmd_pending and cleared only by the response to it, so busy is 1 whenever pending is
+expr m_qspi_indirect.sv (w_start_event==1 && reg_cmd_pending==1) => 1 # reg_busy_apb is set with reg_cmd_pending and cleared only by the response to it, so busy is 1 whenever pending is
+# Values limited by construction in the engine: opcode on 1 or 4 lanes; the phase after a phase is ADDR to HOLD (3 to 7)
+toggle m_qspi_controller_engine.sv reg_opcode_lanes[1] # values 1 and 4 only
+toggle m_qspi_controller_engine.sv w_seq_nxt_state[3] # states 3 to 7 only
+toggle m_qspi_controller_engine.sv reg_seq_nxt_state[3] # states 3 to 7 only
+toggle m_qspi_async_fifo.sv gen_wr_level.reg_wr_level[6:5] # this FIFO holds one XIP burst, at most 16 words
+# XIP request bundle above the command: AXI address, length, size and ID. The window ends below 2^32, so the address
+# bits 63:32 are 0 (199:168 with a 64-bit address, 175:168 with a 40-bit one; length and size follow the address).
+toggle m_qspi.sv w_xip_req_addr_axi[63:32] # address bits above 31 of an XIP request are 0
+toggle m_qspi_axi_xip.sv o_xip_req_addr[63:32] # address bits above 31 of an XIP request are 0
+toggle m_qspi.sv w_xip_req_bundle_axi[199:191] # address bits above 31 of an XIP request are 0
+toggle m_qspi_cdc.sv i_xip_req_data_axi[199:191] # address bits above 31 of an XIP request are 0
+toggle m_qspi.sv w_xip_req_bundle_serial[199:191] # address bits above 31 of an XIP request are 0
+toggle m_qspi.sv w_xip_req_bundle_serial[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
+toggle m_qspi.sv w_xip_req_bundle_serial[183:180] # upper address or length bits, 0 in every configuration
+toggle m_qspi.sv w_xip_req_bundle_serial[186] # upper address or size bit 2, 0 in every configuration
+toggle m_qspi.sv w_xip_req_bundle_serial[207:204] # length bits 7:4: an accepted burst has at most 16 beats
+toggle m_qspi.sv w_xip_req_bundle_serial[210] # size bit 2: an accepted beat has at most 4 bytes
+toggle m_qspi_cdc.sv o_xip_req_data_serial[199:191] # address bits above 31 of an XIP request are 0
+toggle m_qspi_cdc.sv o_xip_req_data_serial[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
+toggle m_qspi_cdc.sv o_xip_req_data_serial[183:180] # upper address or length bits, 0 in every configuration
+toggle m_qspi_cdc.sv o_xip_req_data_serial[186] # upper address or size bit 2, 0 in every configuration
+toggle m_qspi_cdc.sv o_xip_req_data_serial[207:204] # length bits 7:4: an accepted burst has at most 16 beats
+toggle m_qspi_cdc.sv o_xip_req_data_serial[210] # size bit 2: an accepted beat has at most 4 bytes
+toggle m_qspi_xip_serial.sv i_req_data[199:191] # address bits above 31 of an XIP request are 0
+toggle m_qspi_xip_serial.sv i_req_data[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
+toggle m_qspi_xip_serial.sv i_req_data[183:180] # upper address or length bits, 0 in every configuration
+toggle m_qspi_xip_serial.sv i_req_data[186] # upper address or size bit 2, 0 in every configuration
+toggle m_qspi_xip_serial.sv i_req_data[207:204] # length bits 7:4: an accepted burst has at most 16 beats
+toggle m_qspi_xip_serial.sv i_req_data[210] # size bit 2: an accepted beat has at most 4 bytes
+toggle m_qspi_mailbox.sv reg_src_data[199:191] # address bits above 31 of an XIP request are 0
+toggle m_qspi_mailbox.sv reg_src_data[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
+toggle m_qspi_mailbox.sv reg_src_data[183:180] # upper address or length bits, 0 in every configuration
+toggle m_qspi_mailbox.sv reg_src_data[186] # upper address or size bit 2, 0 in every configuration
+toggle m_qspi_mailbox.sv reg_src_data[207:204] # length bits 7:4: an accepted burst has at most 16 beats
+toggle m_qspi_mailbox.sv reg_src_data[210] # size bit 2: an accepted beat has at most 4 bytes
+toggle m_qspi_mailbox.sv reg_dst_data[199:191] # address bits above 31 of an XIP request are 0
+toggle m_qspi_mailbox.sv reg_dst_data[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
+toggle m_qspi_mailbox.sv reg_dst_data[183:180] # upper address or length bits, 0 in every configuration
+toggle m_qspi_mailbox.sv reg_dst_data[186] # upper address or size bit 2, 0 in every configuration
+toggle m_qspi_mailbox.sv reg_dst_data[207:204] # length bits 7:4: an accepted burst has at most 16 beats
+toggle m_qspi_mailbox.sv reg_dst_data[210] # size bit 2: an accepted beat has at most 4 bytes
+toggle m_qspi_mailbox.sv o_dst_data[199:191] # address bits above 31 of an XIP request are 0
+toggle m_qspi_mailbox.sv o_dst_data[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
+toggle m_qspi_mailbox.sv o_dst_data[183:180] # upper address or length bits, 0 in every configuration
+toggle m_qspi_mailbox.sv o_dst_data[186] # upper address or size bit 2, 0 in every configuration
+toggle m_qspi_mailbox.sv o_dst_data[207:204] # length bits 7:4: an accepted burst has at most 16 beats
+toggle m_qspi_mailbox.sv o_dst_data[210] # size bit 2: an accepted beat has at most 4 bytes
+toggle m_qspi_mailbox.sv i_src_data[199:191] # address bits above 31 of an XIP request are 0

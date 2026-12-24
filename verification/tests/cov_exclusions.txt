@@ -1,6 +1,7 @@
 # Coverage exclusions of m_qspi, read by cov_report.py.
 # Only points that cannot change in any legal configuration are listed. Points that a test could reach but
 # does not are never excluded: they stay in the list of uncovered points.
+# Approved by Nguyen Quan (user, in chat) on 2026-12-25; a new or changed entry needs a new approval.
 # toggle <file> <signal>[<hi>:<lo>] # reason        expr|line <file> <text in the point name> # reason
 # const is toggle for a net with a fixed value: only its 0->1 step at time 0 may be hit
 

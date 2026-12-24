@@ -14,10 +14,10 @@
         "FACT: spec ở trạng thái Draft với ba quyết định chưa chốt, chặn việc performance, DFT và SDC",
         "Close or defer each decision with its impact"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 20: DEC-002..DEC-006 closed, DEC-007 and DEC-021 deferred with owner and impact; no TBD left. The document stays Draft until phase 4 evidence exists (F-001)"
     },
     {
       "id": "F-006",
@@ -32,10 +32,10 @@
         "FACT: REQ-MODE-007 yêu cầu word 4-32 bit cho controller trong khi mục 9 và OP-004 nói đếm theo byte; cách đóng gói FIFO chưa định nghĩa",
         "Restrict to 8 bits or define word count and packing"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 3 REQ-MODE-007, 9 and 10.2 OP-004: byte-counted and word-counted transfers separated (BUG-010)"
     },
     {
       "id": "F-012",
@@ -50,10 +50,10 @@
         "FACT: spec không liệt kê event nào set done, tx_err, rx_err, fl_err (indirect, XIP, target)",
         "Add an event-source table"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 6.5: sources of the four raw causes per role"
     },
     {
       "id": "F-017",
@@ -68,10 +68,10 @@
         "FACT: STD_CTRL ghi hành vi lỗi FIFO \"còn chờ xác nhận\" dù 6.3, OP-004 và ERR-004 đã định nghĩa",
         "Delete the open remark"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 10.1: refers to ERR-004"
     },
     {
       "id": "F-007",
@@ -86,10 +86,10 @@
         "FACT: \"SLVERR cho từng beat bị từ chối\" mâu thuẫn với từ chối cả burst ở REQ-IF-002/DEC-002; RTL từ chối cả burst",
         "State per-burst rejection"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 5.3, 6.3, 10 and 12: decision once per burst, every beat SLVERR, no flash command"
     },
     {
       "id": "F-015",
@@ -104,10 +104,10 @@
         "FACT: công thức ngắt thiếu `qspi_irq_inj` mà RTL dùng",
         "Update formula"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.11 section 6.5: injection sets the raw cause, so the formula needs no separate term (BUG-046)"
     },
     {
       "id": "F-023",
@@ -122,10 +122,10 @@
         "INFERENCE: ARLOCK=1 trả SLVERR; AXI chương A7 cho phép trả OKAY",
         "Record rationale or return OKAY"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "SLVERR kept as an intended deviation, spec v0.9 section 2.3"
     },
     {
       "id": "F-008",
@@ -140,10 +140,10 @@
         "FACT: \"in-flight reset policy\" được nhắc nhưng không định nghĩa; chưa nói reset có được assert riêng lẻ không",
         "Define the reset contract"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 7.3: in-flight work dropped without response, requesters reset together"
     },
     {
       "id": "F-013",
@@ -158,10 +158,10 @@
         "FACT: đơn vị CS setup/hold/high, điểm turnaround OE và CS-high tối thiểu so với APB chưa định nghĩa",
         "Define unit, edge and minimum"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 6.6: chip-select times with unit, edge and formula, measured in all four modes"
     },
     {
       "id": "F-026",
@@ -176,10 +176,10 @@
         "FACT: phạm vi độ rộng AXI và số CS còn là đề xuất; `PARA_APB_ADDR_W` không phải tham số RTL",
         "Decide ranges and add checks"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "ranges final in spec v0.9 section 8, TC_TOP_PARAM"
     },
     {
       "id": "F-028",
@@ -194,10 +194,10 @@
         "INFERENCE: Yosys-slang dừng ở model timing mô phỏng tại `m_vlsit_afifo_cell_sync.sv:186`; chưa chứng minh QSPI tổng hợp được",
         "Guard the model and run synthesis"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "BUG-042: VLSIT_SYNTHESIS stated in the filelist and spec v0.9 section 14.3"
     },
     {
       "id": "F-011",
@@ -212,10 +212,10 @@
         "FACT: chưa có SDC cho clock chính, generated clock sample/shift, clock group, CDC hay latch",
         "Write and review the IP SDC"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 17.1: clocks and exceptions EXC-001..006 as in constraints/m_qspi.sdc; pad budgets stay with the integrator"
     },
     {
       "id": "F-025",
@@ -230,10 +230,10 @@
         "FACT: mục tiêu diện tích và công suất TBD; chưa synthesis với thư viện cụ thể",
         "Synthesise per configuration"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "area and leakage estimate, spec v0.9 section 13; dynamic power needs a workload"
     },
     {
       "id": "F-009",
@@ -248,10 +248,10 @@
         "FACT: mọi mục tiêu hiệu năng TBD; INFERENCE: kiến trúc không có prefetch hay continuous read",
         "Set targets, then size the XIP path"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 13: XIP latency and bandwidth measured in simulation at 600 MHz; 600 MHz is the clock target. Bandwidth target and prefetch are deferred to the product owner (DEC-005, DEC-021)"
     },
     {
       "id": "F-005",
@@ -266,10 +266,10 @@
         "FACT: quy tắc đổi role là \"shall\" của phần cứng ở chỗ này, nghĩa vụ phần mềm ở chỗ khác; \"idle\" và phản hồi khi từ chối chưa định nghĩa",
         "Define idle, enforcement and response"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 5.5, REQ-ARCH-002: idle, veto and flush defined as in the RTL (BUG-007, BUG-008)"
     },
     {
       "id": "F-021",
@@ -284,10 +284,10 @@
         "FACT: không có thanh ghi ID/version; \"busy\" dùng để từ chối start chưa định nghĩa",
         "Add ID register, define busy"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "BUG-044"
     },
     {
       "id": "F-010",
@@ -302,10 +302,10 @@
         "INFERENCE: flop target có thể không điều khiển được bằng scan; chưa ghi quyết định DFT",
         "Add test-mode clock/reset control"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "BUG-043"
     },
     {
       "id": "F-020",
@@ -320,10 +320,10 @@
         "FACT: chưa có chính sách kiểm soát truy cập hay toàn vẹn cho khối nối flash boot",
         "Decide with the SoC security owner"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 18: IP behavior, SoC duties and impact stated; the access policy itself is deferred to the SoC integrator (DEC-007)"
     },
     {
       "id": "F-001",
@@ -338,10 +338,10 @@
         "FACT: không có testbench, BFM, flash model, test hay log; không requirement nào được chứng minh",
         "Build the planned environment"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "accepted as resolved: TEST-001..TEST-016 run in five configurations, 117 of 117 runs pass, all coverage bins hit; log `verification/sim/req_2026-12-23/summary.txt`; spec v0.12 section 15. Formal proofs, code coverage, gate-level simulation and RDC review are still open"
     },
     {
       "id": "F-003",
@@ -356,10 +356,10 @@
         "FACT: log lint và baseline được trích dẫn không tồn tại; README nói có 16 file verification nhưng không có",
         "Store dated evidence; fix README"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.9 section 14.3, README and syn/SYN_REPORT_2026-12-23.md quote reproducible results; verification evidence is tracked by F-001"
     },
     {
       "id": "F-004",
@@ -374,10 +374,10 @@
         "FACT: đường dẫn REF-001, REF-008, REF-009, REF-010 không tồn tại",
         "Cite by ID and reachable location"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 2.1: sources cited by document ID and clause, no path outside the repository; research/reference/README.md and archive/README.md corrected"
     },
     {
       "id": "F-014",
@@ -392,10 +392,10 @@
         "FACT: hai dòng truy vết chứa nhầm nội dung requirement; 14.2 liệt kê bốn module không có và thiếu bảy module thật",
         "Regenerate from RTL"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 6.4, 10.5, 14.2 and 19: names taken from the RTL and checked by script"
     },
     {
       "id": "F-016",
@@ -410,10 +410,10 @@
         "FACT: WF-007 vẽ word đầy đủ, OE target trên MOSI và OE sau khi CS lên, trái với chú thích",
         "Redraw from RTL ports"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec/figures/waveforms/qspi_wf_007 (JSON, SVG) redrawn from a simulated frame"
     },
     {
       "id": "F-018",
@@ -428,10 +428,10 @@
         "FACT: giá trị reset CSR nằm trong bảng port, trái quy tắc 2.2 mục 5",
         "Refer to the workbook"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 6.2: reset values removed, the workbook is the source"
     },
     {
       "id": "F-019",
@@ -446,10 +446,10 @@
         "FACT: cho phép latch chỉ cho CPOL/CPHA và ghi ngược pha giữ; RTL latch năm thiết lập",
         "Extend and correct the allowance"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 14.1: no latch allowed; the RTL has none since BUG-036 (TC_NO_LATCH)"
     },
     {
       "id": "F-022",
@@ -464,10 +464,10 @@
         "FACT: thư mục review chứa báo cáo của RTL khác (FTEL `m_ftel_qspi_wrap`)",
         "Archive or delete"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "moved to archive/rtl_ip_report.md with a note in archive/README.md"
     },
     {
       "id": "F-002",
@@ -482,10 +482,10 @@
         "FACT: filelist thiếu mười file phụ thuộc trong `000_Common` nên không tự elaborate được",
         "Complete the filelist"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "BUG-042"
     },
     {
       "id": "F-024",
@@ -500,10 +500,10 @@
         "INFERENCE: AFIFO chuyển sang show-ahead (DEC-022) và thêm `o_rd_blk`; QSPI không được kiểm lại, gây PB-05",
         "Pin dependency versions and rerun regression"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Fix RTL",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "BUG-037: FIFO pinned in rtl/filelist.f, TC_AFIFO_PIN and TC_AFIFO_CONTRACT, spec 10.5 (branch fix/bug-037)"
     },
     {
       "id": "F-027",
@@ -518,10 +518,10 @@
         "INFERENCE: không có DDR, Octal, prefetch hay DMA so với ba controller thương mại",
         "State the target segment"
       ],
-      "engineer_confirmation": "Pending",
-      "engineer": "",
-      "date": "",
-      "resolution": ""
+      "engineer_confirmation": "Update specification",
+      "engineer": "Nguyen Quan (user, in chat)",
+      "date": "2026-12-23",
+      "resolution": "spec v0.10 section 1.4: gaps and their impact listed; the market position is deferred to the product owner (DEC-021)"
     }
   ],
   "matrix_rows": 0,

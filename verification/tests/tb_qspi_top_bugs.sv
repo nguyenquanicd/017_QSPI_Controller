@@ -34,6 +34,10 @@
 //                      frame: that frame is ignored, the next one is received (BUG-051)
 //   TC_TOP_CMD_ORDER   a command started right after CTRL writes uses the newest CTRL value, with a
 //                      slow serial clock and before the serial reset release (BUG-052)
+//   TC_TOP_AXI_RST     AXI reads and writes sent at the first clock edges after the reset pins rise are
+//                      all answered, and both address READY outputs are 0 in reset (BUG-053)
+//   TC_TOP_APB_RST     APB transfers that start at the first clock edges after the reset pins rise all end
+//                      with PREADY and take effect; later ones have no added wait state (BUG-054)
 // The run script defines NO_SCAN when the RTL under test has no scan ports.
 module tb_qspi_top_bugs;
   localparam logic [31:0] XIP_BASE = 32'h8000_0000;
@@ -69,6 +73,7 @@ module tb_qspi_top_bugs;
   wire cs0_n = cs_ctrl_n[0];
   wire irq;
   logic sclk_tgt, cs_tgt_n; logic [3:0] io_i;
+  logic awvalid = 1'b0, wvalid = 1'b0;
   wire awready, wready, bid, bvalid; wire [1:0] bresp;
 
   m_qspi #(
@@ -86,8 +91,8 @@ module tb_qspi_top_bugs;
     .o_apb_pready(pready), .o_apb_prdata(prdata), .o_apb_pslverr(pslverr),
     .i_axi_awaddr(32'h0), .i_axi_awid(1'b0), .i_axi_awlen(8'h0), .i_axi_awsize(3'h0),
     .i_axi_awburst(2'h0), .i_axi_awlock(1'b0), .i_axi_awcache(4'h0), .i_axi_awprot(3'h0),
-    .i_axi_awqos(4'h0), .i_axi_awregion(4'h0), .i_axi_awvalid(1'b0), .o_axi_awready(awready),
-    .i_axi_wdata(32'h0), .i_axi_wstrb(4'h0), .i_axi_wlast(1'b0), .i_axi_wvalid(1'b0),
+    .i_axi_awqos(4'h0), .i_axi_awregion(4'h0), .i_axi_awvalid(awvalid), .o_axi_awready(awready),
+    .i_axi_wdata(32'h0), .i_axi_wstrb(4'h0), .i_axi_wlast(1'b1), .i_axi_wvalid(wvalid),
     .o_axi_wready(wready), .o_axi_bid(bid), .o_axi_bresp(bresp), .o_axi_bvalid(bvalid),
     .i_axi_bready(1'b1),
     .i_axi_araddr(araddr), .i_axi_arid(1'b0), .i_axi_arlen(arlen), .i_axi_arsize(arsize),
@@ -681,6 +686,52 @@ module tb_qspi_top_bugs;
             if (k == 4 && i < 3) begin reset_all(1'b1); #2000; end
             else repeat (4) apb_rd(A_RXF, v);           // drain the four RX words
           end
+        end
+      end
+      "TC_TOP_AXI_RST": for (i = 0; i < 2; i++) for (k = 0; k < 8; k++) begin
+        // i: 0 read, 1 write; the request is raised at the k-th AXI edge after the reset release
+        rst_n = 1'b0; #400;
+        expect_eq({arready, awready}, 2'b00, "ARREADY and AWREADY in reset");
+        @(posedge clk_axi); #1; rst_n = 1'b1; repeat (k) @(posedge clk_axi); #1;
+        seen_bad = 1'b1; used = 0;
+        if (i == 0) begin
+          araddr = XIP_BASE; arlen = 8'd0; arsize = 3'd2; arvalid = 1'b1; rready = 1'b1;
+          @(posedge clk_axi); while (!arready) @(posedge clk_axi);
+          #1; arvalid = 1'b0;
+          while (seen_bad && used < 200) begin @(posedge clk_axi); used++; seen_bad = !rvalid; end
+          v = rresp; #1; rready = 1'b0;
+        end else begin
+          awvalid = 1'b1;
+          @(posedge clk_axi); while (!awready) @(posedge clk_axi);
+          #1; awvalid = 1'b0; wvalid = 1'b1;
+          while (seen_bad && used < 200) begin
+            @(posedge clk_axi); used++; seen_bad = !bvalid;
+            if (wready) begin #1; wvalid = 1'b0; end
+          end
+          v = bresp; #1; wvalid = 1'b0;
+        end
+        $display("  [axi reset] %s at edge %0d: %s", (i == 0) ? "read" : "write", k, seen_bad ? "no response" : "answered");
+        expect_eq(seen_bad, 0, "missing AXI response after reset");
+        if (!seen_bad) expect_eq(v, 2'b10, "response with XIP disabled, or of a write");
+      end
+      "TC_TOP_APB_RST": for (i = 0; i < 4; i++) for (k = 0; k < 8; k++) begin
+        // i: 0 CSR write, 1 CSR read, 2 TX FIFO write, 3 unmapped read; SETUP starts after edge k
+        rst_n = 1'b0; #400; @(posedge clk_apb); #1; rst_n = 1'b1; repeat (k) @(posedge clk_apb); #1;
+        psel = 1'b1; penable = 1'b0; pwrite = (i == 0) || (i == 2); pwdata = 32'h5;
+        paddr = (i == 0) ? A_CS_CFG : (i == 1) ? A_ID : (i == 2) ? A_TXF : 16'h2000;
+        @(posedge clk_apb); #1; penable = 1'b1;
+        seen_bad = 1'b1; used = 0;
+        while (seen_bad && used < 20) begin @(posedge clk_apb); used++; seen_bad = !pready; end
+        v = prdata; v2 = pslverr;
+        #1; psel = 1'b0; penable = 1'b0; pwrite = 1'b0;
+        $display("  [apb reset] case %0d after edge %0d: %s, %0d ACCESS cycles", i, k, seen_bad ? "no PREADY" : "done", used);
+        expect_eq(seen_bad, 0, "missing PREADY after reset");
+        if (k == 7) expect_eq(used, (i < 2) ? 2 : 1, "ACCESS cycles of a transfer long after the reset");
+        if (!seen_bad) begin
+          expect_eq(v2, (i == 3) ? 1 : 0, "PSLVERR after reset");
+          if (i == 1) expect_eq(v, 32'h5153_0100, "identification register after reset");
+          if (i == 0) begin apb_rd(A_CS_CFG, v); expect_eq(v, 32'h5, "register written right after reset"); end
+          if (i == 2) begin apb_rd(A_STS, v); expect_eq(v[2], 0, "STS.tx_empty after a push right after reset"); end
         end
       end
       default: begin errors++; $display("unknown testcase %s", tc); end

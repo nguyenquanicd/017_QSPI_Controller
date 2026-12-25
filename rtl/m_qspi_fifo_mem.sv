@@ -5,8 +5,8 @@
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
  * Date         : 2026-12-23
  * Description  : Storage of one QSPI asynchronous FIFO. The current and the next entry are read in
- *                parallel with a registered one-hot select and the pop only selects between them, so the
- *                pop does not pass the storage multiplexer (BUG-039).
+ *                parallel with a registered one-hot select and the pop only selects between them,
+ *                so the pop does not pass the storage multiplexer (BUG-039).
  */
 `timescale 1ns/1ps
 
@@ -26,6 +26,7 @@ module m_qspi_fifo_mem #(
   input  wire                         i_wr_en,
   input  wire  [LPARA_ADDR_W-1:0]     i_wr_addr,
   input  wire  [PARA_FIFO_DATA_W-1:0] i_wr_data,
+
   // Read port: accepted pop of the pointer controller
   input  wire                         i_clk_rd,
   input  wire                         i_rst_n_rd,
@@ -37,29 +38,35 @@ module m_qspi_fifo_mem #(
   logic [PARA_FIFO_DATA_W-1:0] reg_mem [PARA_FIFO_DEPTH-1:0];
   logic [PARA_FIFO_DATA_W-1:0] reg_rd_data;
   logic [PARA_FIFO_DEPTH-1:0]  reg_rd_sel;
+  logic [PARA_FIFO_DEPTH-1:0]  w_rd_sel_nxt;
   logic [PARA_FIFO_DATA_W-1:0] w_rd_cur;
   logic [PARA_FIFO_DATA_W-1:0] w_rd_nxt;
 
+  // Write port: one entry per accepted push.
   always_ff @(posedge i_clk_wr) begin : p_ff_wr_port
     if (i_wr_en)
       reg_mem[i_wr_addr] <= i_wr_data;
   end
 
   // One-hot copy of the read pointer: it starts at entry 0 with the pointer and moves with every
-  // accepted pop. The software reset of the pointer controller is tied off, so nothing else moves it.
+  // accepted pop. The software reset of the pointer controller is tied off, so nothing else moves
+  // it.
   always_ff @(posedge i_clk_rd, negedge i_rst_n_rd) begin : p_ff_rd_sel
     if (!i_rst_n_rd)
       reg_rd_sel <= {{(PARA_FIFO_DEPTH-32'd1){1'b0}}, 1'b1};
     else if (i_rd_acc)
-      reg_rd_sel <= {reg_rd_sel[PARA_FIFO_DEPTH-2:0], reg_rd_sel[PARA_FIFO_DEPTH-1]};
+      reg_rd_sel <= w_rd_sel_nxt;
   end
 
+  // AND-OR read of the entry at the pointer and of the entry after it. The rotated select wraps
+  // from the last entry to entry 0.
   always_comb begin : p_com_rd_mux
+    w_rd_sel_nxt = {reg_rd_sel[PARA_FIFO_DEPTH-2:0], reg_rd_sel[PARA_FIFO_DEPTH-1]};
     w_rd_cur = '0;
     w_rd_nxt = '0;
     for (int idx = 0; idx < PARA_FIFO_DEPTH; idx++) begin
       w_rd_cur = w_rd_cur | (reg_mem[idx] & {PARA_FIFO_DATA_W{reg_rd_sel[idx]}});
-      w_rd_nxt = w_rd_nxt | (reg_mem[(idx + 1) % PARA_FIFO_DEPTH] & {PARA_FIFO_DATA_W{reg_rd_sel[idx]}});
+      w_rd_nxt = w_rd_nxt | (reg_mem[idx] & {PARA_FIFO_DATA_W{w_rd_sel_nxt[idx]}});
     end
   end
 
@@ -68,6 +75,7 @@ module m_qspi_fifo_mem #(
     reg_rd_data <= i_rd_acc ? w_rd_nxt : w_rd_cur;
   end
 
+  // The read data leaves from a register.
   assign o_rd_data = reg_rd_data;
 
 endmodule

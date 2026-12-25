@@ -24,26 +24,26 @@ module m_qspi_xip_rsp_pack #(
   localparam logic [31:0] LPARA_RESP_SLVERR = 32'd2
 ) (
   // AXI response clock and reset
-  input  wire                          i_clk_axi,
-  input  wire                          i_rst_n_axi,
+  input  wire                           i_clk_axi,
+  input  wire                           i_rst_n_axi,
 
   // Current accepted burst metadata from the AXI XIP subordinate
-  input  wire                          i_burst_active,
+  input  wire                           i_burst_active,
   input  wire  [LPARA_BUS_BYTE_LSB-1:0] i_burst_lane,
-  input  wire  [7:0]                   i_burst_len,
-  input  wire  [2:0]                   i_burst_size,
+  input  wire  [7:0]                    i_burst_len,
+  input  wire  [2:0]                    i_burst_size,
 
   // Asynchronous FIFO read side
-  input  wire  [LPARA_FIFO_DATA_W-1:0] i_fifo_data,
-  input  wire                          i_fifo_empty,
-  output logic                         o_fifo_pop,
+  input  wire  [LPARA_FIFO_DATA_W-1:0]  i_fifo_data,
+  input  wire                           i_fifo_empty,
+  output logic                          o_fifo_pop,
 
   // AXI response stream toward the XIP subordinate
-  output logic                         o_rsp_valid,
-  input  wire                          i_rsp_ready,
-  output logic [PARA_AXI_DATA_W-1:0]   o_rsp_data,
-  output logic [1:0]                   o_rsp_resp,
-  output logic                         o_rsp_last
+  output logic                          o_rsp_valid,
+  input  wire                           i_rsp_ready,
+  output logic [PARA_AXI_DATA_W-1:0]    o_rsp_data,
+  output logic [1:0]                    o_rsp_resp,
+  output logic                          o_rsp_last
 );
 
   logic reg_active;
@@ -62,6 +62,7 @@ module m_qspi_xip_rsp_pack #(
   logic [2:0] w_beat_bytes;
   logic w_fifo_pop;
   logic w_rsp_handshake;
+  logic w_burst_start;
   logic w_word_byte_consume;
   logic w_beat_complete;
   logic w_stream_err_rsp;
@@ -85,6 +86,7 @@ module m_qspi_xip_rsp_pack #(
                       ((reg_beat_byte_count + 3'd1) >= w_beat_bytes);
     w_stream_err_rsp = reg_active & reg_stream_err & ~reg_rsp_valid;
     w_rsp_handshake = reg_rsp_valid & i_rsp_ready;
+    w_burst_start = i_burst_active & ~reg_active;
     o_rsp_valid = reg_rsp_valid;
     o_rsp_data = reg_rsp_data;
     o_rsp_resp = reg_rsp_resp;
@@ -113,74 +115,70 @@ module m_qspi_xip_rsp_pack #(
     end else begin
       // The word is taken from the show-ahead FIFO first and popped one cycle later (BUG-039).
       reg_fifo_pop <= w_fifo_pop;
-      if (i_burst_active && !reg_active) begin
-        reg_active <= 1'b1;
-        reg_stream_err <= 1'b0;
-        reg_word_valid <= 1'b0;
-        reg_word_bytes <= 3'd0;
-        reg_word_byte_idx <= 3'd0;
-        reg_beat_byte_count <= 3'd0;
-        reg_beats_left <= {1'b0, i_burst_len} + 9'd1;
-        reg_beat_size <= i_burst_size;
-        reg_lane_idx <= i_burst_lane;
-        reg_pack_data <= '0;
-        reg_rsp_valid <= 1'b0;
-      end
-
-      if (w_fifo_pop) begin
-        if (i_fifo_data[LPARA_FIFO_DATA_W-1] ||
-            (i_fifo_data[LPARA_FIFO_COUNT_LSB +: LPARA_COUNT_W] == 3'd0)) begin
-          reg_word_valid <= 1'b0;
-          reg_word_bytes <= 3'd0;
-          reg_word_byte_idx <= 3'd0;
-          reg_stream_err <= 1'b1;
-        end else begin
-          reg_word_valid <= 1'b1;
-          reg_word_data <= i_fifo_data[31:0];
-          reg_word_bytes <= i_fifo_data[LPARA_FIFO_COUNT_LSB +: LPARA_COUNT_W];
-          reg_word_byte_idx <= 3'd0;
+      // One event per cycle: an open response (w_rsp_handshake) blocks the three word events, all
+      // four need an active burst, and a burst starts only while none is active.
+      casez ({w_rsp_handshake, w_fifo_pop, w_word_byte_consume, w_stream_err_rsp, w_burst_start})
+        5'b1????: begin
+          reg_rsp_valid <= 1'b0;
+          reg_active <= (reg_beats_left != 9'd1);
+          reg_beats_left <= reg_beats_left - 9'd1;
+          reg_pack_data <= '0;
+          reg_beat_byte_count <= 3'd0;
         end
-      end
-
-      if (w_word_byte_consume) begin
-        // An accepted burst is aligned and incrementing, so its bytes use consecutive lanes.
-        reg_pack_data <= w_pack_data_nxt;
-        reg_lane_idx <= reg_lane_idx + 1'b1;
-        reg_beat_byte_count <= reg_beat_byte_count + 3'd1;
-        if (reg_word_bytes == 3'd1) begin
-          reg_word_valid <= 1'b0;
-          reg_word_bytes <= 3'd0;
+        5'b01???: begin
           reg_word_byte_idx <= 3'd0;
-        end else begin
-          reg_word_bytes <= reg_word_bytes - 3'd1;
-          reg_word_byte_idx <= reg_word_byte_idx + 3'd1;
+          if (i_fifo_data[LPARA_FIFO_DATA_W-1] ||
+              (i_fifo_data[LPARA_FIFO_COUNT_LSB +: LPARA_COUNT_W] == 3'd0)) begin
+            reg_word_valid <= 1'b0;
+            reg_word_bytes <= 3'd0;
+            reg_stream_err <= 1'b1;
+          end else begin
+            reg_word_valid <= 1'b1;
+            reg_word_data <= i_fifo_data[31:0];
+            reg_word_bytes <= i_fifo_data[LPARA_FIFO_COUNT_LSB +: LPARA_COUNT_W];
+          end
         end
-        if (w_beat_complete) begin
+        5'b001??: begin
+          // An accepted burst is aligned and incrementing, so its bytes use consecutive lanes.
+          reg_pack_data <= w_pack_data_nxt;
+          reg_lane_idx <= reg_lane_idx + 1'b1;
+          reg_beat_byte_count <= reg_beat_byte_count + 3'd1;
+          if (reg_word_bytes == 3'd1) begin
+            reg_word_valid <= 1'b0;
+            reg_word_bytes <= 3'd0;
+            reg_word_byte_idx <= 3'd0;
+          end else begin
+            reg_word_bytes <= reg_word_bytes - 3'd1;
+            reg_word_byte_idx <= reg_word_byte_idx + 3'd1;
+          end
+          if (w_beat_complete) begin
+            reg_rsp_valid <= 1'b1;
+            reg_rsp_data <= w_pack_data_nxt;
+            reg_rsp_resp <= LPARA_RESP_OKAY[1:0];
+            reg_rsp_last <= (reg_beats_left == 9'd1);
+          end
+        end
+        5'b0001?: begin
           reg_rsp_valid <= 1'b1;
-          reg_rsp_data <= w_pack_data_nxt;
-          reg_rsp_resp <= LPARA_RESP_OKAY[1:0];
+          reg_rsp_data <= '0;
+          reg_rsp_resp <= LPARA_RESP_SLVERR[1:0];
           reg_rsp_last <= (reg_beats_left == 9'd1);
         end
-      end
-
-      if (w_stream_err_rsp) begin
-        reg_rsp_valid <= 1'b1;
-        reg_rsp_data <= '0;
-        reg_rsp_resp <= LPARA_RESP_SLVERR[1:0];
-        reg_rsp_last <= (reg_beats_left == 9'd1);
-      end
-
-      if (w_rsp_handshake) begin
-        reg_rsp_valid <= 1'b0;
-        if (reg_beats_left == 9'd1) begin
-          reg_active <= 1'b0;
-          reg_beats_left <= 9'd0;
-        end else begin
-          reg_beats_left <= reg_beats_left - 9'd1;
+        5'b00001: begin
+          reg_active <= 1'b1;
+          reg_stream_err <= 1'b0;
+          reg_word_valid <= 1'b0;
+          reg_word_bytes <= 3'd0;
+          reg_word_byte_idx <= 3'd0;
+          reg_beat_byte_count <= 3'd0;
+          reg_beats_left <= {1'b0, i_burst_len} + 9'd1;
+          reg_beat_size <= i_burst_size;
+          reg_lane_idx <= i_burst_lane;
+          reg_pack_data <= '0;
+          reg_rsp_valid <= 1'b0;
         end
-        reg_pack_data <= '0;
-        reg_beat_byte_count <= 3'd0;
-      end
+        default: reg_active <= reg_active;
+      endcase
     end
   end
 

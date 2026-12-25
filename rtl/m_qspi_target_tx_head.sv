@@ -65,6 +65,7 @@ module m_qspi_target_tx_head (
     .Q  (w_ack_sync)
   );
 
+  // Return the consumed token as the acknowledge level.
   always_ff @(posedge i_clk_tgt_sample, negedge i_rst_n_tgt_sample) begin : p_ff_head_tgt
     if (!i_rst_n_tgt_sample)
       reg_ack_tgl_tgt <= 1'b0;

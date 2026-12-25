@@ -44,6 +44,9 @@ module m_qspi_axi_xip #(
   localparam logic [31:0] LPARA_CMD_ADDR_LSB = 32'd40,
   localparam logic [31:0] LPARA_AXI_ADDR_W_MINUS_ONE = 32'd31,
   localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
+  localparam logic [31:0] LPARA_FLASH_ADDR_W = 32'd32,
+  localparam logic [31:0] LPARA_BYTE_W = 32'd8,
+  localparam logic [31:0] LPARA_RSP_LANE_W = $clog2(PARA_AXI_DATA_W / LPARA_BYTE_W),
   // XIP reads always use 8-bit controller words.
   localparam logic [31:0] LPARA_XIP_WORD_LEN_M1 = 32'd7
 ) (
@@ -130,7 +133,7 @@ module m_qspi_axi_xip #(
   output logic [LPARA_CMD_DATA_W-1:0]  o_xip_req_cmd_data,
 
   // Accepted burst metadata for the AXI-side response packer
-  output logic [$clog2(PARA_AXI_DATA_W / 32'd8)-1:0] o_xip_rsp_lane,
+  output logic [LPARA_RSP_LANE_W-1:0]  o_xip_rsp_lane,
   output logic [7:0]                   o_xip_rsp_len,
   output logic [2:0]                   o_xip_rsp_size,
   output logic                         o_xip_rsp_active,
@@ -162,6 +165,8 @@ module m_qspi_axi_xip #(
   logic reg_chk_add;
   logic reg_chk_cmp;
   logic reg_ar_ready;
+  logic reg_aw_ready;
+  logic w_ar_idle;
   logic [1:0] reg_ar_burst;
   logic reg_ar_lock;
   logic reg_ar_cfg_ok;
@@ -179,6 +184,10 @@ module m_qspi_axi_xip #(
   logic w_r_err_handshake;
   logic w_r_data_handshake;
   logic w_w_handshake;
+  logic w_err_last;
+  logic w_rd_last;
+  logic w_wr_last;
+  logic w_aw_accept;
 
   // Validate the captured burst geometry before issuing any controller request. A burst inside one
   // 4 KiB page has the page number of its start address, so only the page offset is added.
@@ -190,6 +199,7 @@ module m_qspi_axi_xip #(
     w_xip_base  = {{(PARA_AXI_ADDR_W-LPARA_AXI_ADDR_W_MINUS_ONE){1'b0}}, PARA_XIP_BASE_ADDR};
     w_xip_limit = w_xip_base +
                   {{(PARA_AXI_ADDR_W-LPARA_AXI_ADDR_W_MINUS_ONE){1'b0}}, PARA_XIP_SIZE_BYTES};
+    w_ar_aligned = 1'b0;
     case (reg_req_size)
       LPARA_AXI_SIZE_BYTE[2:0]: w_ar_aligned = 1'b1;
       LPARA_AXI_SIZE_HALF[2:0]: w_ar_aligned = ~reg_rsp_addr[0];
@@ -244,7 +254,7 @@ module m_qspi_axi_xip #(
 
   // AXI output decode is registered-state based; only CDC queue response signals pass through.
   always_comb begin : p_com_axi_out
-    o_axi_awready = ~reg_wr_active & ~reg_bvalid;
+    o_axi_awready = reg_aw_ready;
     o_axi_wready  = reg_wr_active;
     o_axi_bid     = reg_wr_id;
     o_axi_bresp   = LPARA_AXI_RESP_SLVERR[1:0];
@@ -257,12 +267,12 @@ module m_qspi_axi_xip #(
     o_axi_rvalid  = 1'b0;
     o_xip_req_valid = reg_req_pending;
     o_xip_req_addr  = '0;
-    o_xip_req_addr[31:0] = reg_req_cmd_data[LPARA_CMD_ADDR_LSB +: 32];
+    o_xip_req_addr[31:0] = reg_req_cmd_data[LPARA_CMD_ADDR_LSB +: LPARA_FLASH_ADDR_W];
     o_xip_req_len   = reg_req_len;
     o_xip_req_size  = reg_req_size;
     o_xip_req_id    = reg_rd_id;
     o_xip_req_cmd_data = reg_req_cmd_data;
-    o_xip_rsp_lane = reg_rsp_addr[$clog2(PARA_AXI_DATA_W / 32'd8)-1:0];
+    o_xip_rsp_lane = reg_rsp_addr[LPARA_RSP_LANE_W-1:0];
     o_xip_rsp_len = reg_req_len;
     o_xip_rsp_size = reg_req_size;
     o_xip_rsp_active = reg_rd_active;
@@ -287,6 +297,15 @@ module m_qspi_axi_xip #(
     w_w_handshake = reg_wr_active & i_axi_wvalid;
   end
 
+  // Last beat of an error response, of a data response and of a drained write burst.
+  always_comb begin : p_com_axi_last
+    w_ar_idle = ~(reg_chk_decode | reg_chk_add | reg_chk_cmp | reg_rd_active | reg_err_active);
+    w_err_last = w_r_err_handshake & (reg_err_beats_left == 9'd1);
+    w_rd_last = w_r_data_handshake & i_xip_rsp_last;
+    w_aw_accept = i_axi_awvalid & o_axi_awready;
+    w_wr_last = w_w_handshake & (i_axi_wlast | (reg_wr_beats_left == 9'd1));
+  end
+
   // Hold AXI channel state until handshakes complete; writes are drained then answered SLVERR.
   always_ff @(posedge i_clk_axi, negedge i_rst_n_axi) begin : p_ff_axi_xip
     if (!i_rst_n_axi) begin
@@ -295,7 +314,8 @@ module m_qspi_axi_xip #(
       reg_err_active       <= 1'b0;
       reg_err_beats_left   <= 9'd0;
       reg_rd_id          <= '0;
-      reg_ar_ready         <= 1'b1;
+      reg_ar_ready         <= 1'b0;
+      reg_aw_ready         <= 1'b0;
       reg_rsp_addr         <= '0;
       reg_req_len          <= 8'd0;
       reg_req_size         <= 3'd0;
@@ -306,13 +326,22 @@ module m_qspi_axi_xip #(
       reg_bvalid           <= 1'b0;
     end else begin
       if (w_ar_accept) begin
-        reg_ar_ready <= 1'b0;
         reg_rd_id <= i_axi_arid;
         reg_req_len <= i_axi_arlen;
         reg_req_size <= i_axi_arsize;
         reg_rsp_addr <= i_axi_araddr;
-        // The address and byte-count fields are completed in the check steps.
-        reg_req_cmd_data <= {
+      end
+      // ARREADY is low from the accepted address to the last response beat, so the check steps of
+      // one address never meet the next address. READY is 0 in reset and rises when the channel is
+      // idle: the internal reset ends after the reset pin, and a request accepted before that would
+      // be lost (BUG-053).
+      if (w_ar_accept)
+        reg_ar_ready <= 1'b0;
+      else if (w_err_last || w_rd_last || w_ar_idle)
+        reg_ar_ready <= 1'b1;
+      // The address and byte-count fields are completed in the check steps.
+      casez ({w_ar_accept, reg_chk_decode, reg_chk_add})
+        3'b1??: reg_req_cmd_data <= {
           LPARA_XIP_WORD_LEN_M1[5:0],
           i_xip_cfg_format,
           i_ctrl_cpol,
@@ -332,56 +361,46 @@ module m_qspi_axi_xip #(
           1'b1,
           16'd0
         };
-      end
-      if (reg_chk_decode)
-        reg_req_cmd_data[LPARA_CMD_ADDR_LSB +: 32] <= reg_rsp_addr[31:0] - PARA_XIP_BASE_ADDR;
-      if (reg_chk_add)
-        reg_req_cmd_data[15:0] <= reg_ar_last_byte[15:0] + 16'd1;
-      if (reg_chk_cmp) begin
-        if (w_ar_bad) begin
-          reg_err_active <= 1'b1;
-          reg_err_beats_left <= {1'b0, reg_req_len} + 9'd1;
-        end else begin
-          reg_rd_active <= 1'b1;
-          reg_req_pending <= 1'b1;
-        end
-      end
+        3'b01?: reg_req_cmd_data[LPARA_CMD_ADDR_LSB +: LPARA_FLASH_ADDR_W] <=
+                  reg_rsp_addr[31:0] - PARA_XIP_BASE_ADDR;
+        3'b001: reg_req_cmd_data[15:0] <= reg_ar_last_byte[15:0] + 16'd1;
+        default: reg_req_cmd_data <= reg_req_cmd_data;
+      endcase
       if (reg_req_pending && i_xip_req_ready)
         reg_req_pending <= 1'b0;
-
-      if (w_r_err_handshake) begin
-        if (reg_err_beats_left == 9'd1) begin
-          reg_err_active <= 1'b0;
-          reg_ar_ready <= 1'b1;
-          reg_err_beats_left <= 9'd0;
-        end else begin
-          reg_err_beats_left <= reg_err_beats_left - 9'd1;
-        end
-      end
-
-      if (w_r_data_handshake && i_xip_rsp_last) begin
+      else if (reg_chk_cmp && !w_ar_bad)
+        reg_req_pending <= 1'b1;
+      if (w_rd_last)
         reg_rd_active <= 1'b0;
-        reg_ar_ready <= 1'b1;
-      end
+      else if (reg_chk_cmp && !w_ar_bad)
+        reg_rd_active <= 1'b1;
+      if (w_err_last)
+        reg_err_active <= 1'b0;
+      else if (reg_chk_cmp && w_ar_bad)
+        reg_err_active <= 1'b1;
+      if (w_r_err_handshake)
+        reg_err_beats_left <= reg_err_beats_left - 9'd1;
+      else if (reg_chk_cmp && w_ar_bad)
+        reg_err_beats_left <= {1'b0, reg_req_len} + 9'd1;
 
-      if (i_axi_awvalid && o_axi_awready) begin
-        reg_wr_active <= 1'b1;
+      if (w_aw_accept)
+        reg_aw_ready <= 1'b0;
+      else if (!reg_wr_active && (!reg_bvalid || i_axi_bready))
+        reg_aw_ready <= 1'b1;
+      if (w_aw_accept)
         reg_wr_id <= i_axi_awid;
+      if (w_wr_last)
+        reg_wr_active <= 1'b0;
+      else if (w_aw_accept)
+        reg_wr_active <= 1'b1;
+      if (w_w_handshake)
+        reg_wr_beats_left <= w_wr_last ? 9'd0 : (reg_wr_beats_left - 9'd1);
+      else if (w_aw_accept)
         reg_wr_beats_left <= {1'b0, i_axi_awlen} + 9'd1;
-      end
-
-      if (w_w_handshake) begin
-        if (i_axi_wlast || (reg_wr_beats_left == 9'd1)) begin
-          reg_wr_active <= 1'b0;
-          reg_wr_beats_left <= 9'd0;
-          reg_bvalid <= 1'b1;
-        end else begin
-          reg_wr_beats_left <= reg_wr_beats_left - 9'd1;
-        end
-      end
-
       if (reg_bvalid && i_axi_bready)
         reg_bvalid <= 1'b0;
+      else if (w_wr_last)
+        reg_bvalid <= 1'b1;
     end
   end
 

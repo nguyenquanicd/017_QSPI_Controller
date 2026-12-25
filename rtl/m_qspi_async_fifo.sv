@@ -153,15 +153,20 @@ module m_qspi_async_fifo #(
       logic [LPARA_PTR_W-1:0] reg_wr_level;
       logic reg_wr_thr;
 
+      // Threshold in pointer width.
       assign w_wr_thr = PARA_WR_THR[LPARA_PTR_W-1:0];
 
+      // Gray to binary conversion of both pointers.
       always_comb begin : p_com_wr_level
+        w_wr_bin = '0;
+        w_rd_bin = '0;
         for (int idx = 0; idx < LPARA_PTR_W; idx++) begin
           w_wr_bin[idx] = ^(w_wr_gray >> idx);
           w_rd_bin[idx] = ^(w_rd_gray_sync >> idx);
         end
       end
 
+      // Register the binary pointers, then their difference, then the threshold compare.
       always_ff @(posedge i_clk_wr, negedge i_rst_n_wr) begin : p_ff_wr_level
         if (!i_rst_n_wr) begin
           reg_wr_bin <= '0;
@@ -176,6 +181,7 @@ module m_qspi_async_fifo #(
         end
       end
 
+      // The threshold flag leaves from a register.
       assign o_wr_thr = reg_wr_thr;
     end else begin : gen_wr_not_empty
       // Not empty: the pointers differ, so no subtraction is needed.
@@ -197,6 +203,7 @@ module m_qspi_async_fifo #(
     .o_data      (w_wr_gray_sync)
   );
 
+  // Full as seen from the read side: the pointers differ in the two upper gray bits only.
   assign o_rd_full = (w_wr_gray_sync == (w_rd_gray ^ LPARA_FULL_MSK[LPARA_PTR_W-1:0]));
 
 endmodule

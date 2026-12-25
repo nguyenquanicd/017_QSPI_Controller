@@ -14,7 +14,7 @@ sh verification/tests/run_req_tests.sh -r /path/to/rtl     # an RTL copy
 ```
 
 The full set took 26 minutes with 6 parallel runs (`-j 6`) on a loaded 12-core machine. `summary.log` in the output folder names
-the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-24_r2/summary.txt`.
+the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-25/summary.txt`.
 
 | Configuration | Parameters | Clocks APB / AXI / serial (ns) | Matrices |
 |---|---|---|---|
@@ -50,7 +50,7 @@ bash verification/tests/run_coverage.sh -o /path/to/out -s "200" -b 0      # reu
 Nine simulators are built: the six configurations above and one per bug bench. Building took about 45 minutes and the
 runs about 15 on a loaded 12-core machine. `cov_report.py` prints one table with nothing excluded and one without the points of
 `cov_exclusions.txt`. That list holds only points that cannot change, each with its reason; an entry that a test hits
-or that names nothing fails the report. The stored result is `../sim/cov_2026-12-24/coverage.txt`.
+or that names nothing fails the report. The stored result is `../sim/cov_2026-12-26/coverage.txt`.
 
 ## Bug testcases
 
@@ -105,6 +105,8 @@ the target pins. Together they are the regression of the fixed bugs.
 | TC_TOP_IRQ_INJ | `tb_qspi_top_bugs.sv` | BUG-046 | A 0 to 1 change of a `qspi_irq_inj` bit sets the raw cause once, and W1C clears it |
 | TC_TOP_TGT_LATE_RST | `tb_qspi_top_bugs.sv` | BUG-051 | target enabled before the serial reset is released at 48 points of an external frame: no output drive, no RX word, next frame complete |
 | TC_TOP_CMD_ORDER | `tb_qspi_top_bugs.sv` | BUG-052 | command right after CTRL writes, serial period 2 to 16 times the APB period, and before the serial reset release: always done, never flushed |
+| TC_TOP_AXI_RST | `tb_qspi_top_bugs.sv` | BUG-053 | AXI reads and writes raised 0 to 7 clock edges after the reset pins rise are all answered; both address READY outputs are 0 in reset |
+| TC_TOP_APB_RST | `tb_qspi_top_bugs.sv` | BUG-054 | register write and read, TX FIFO write and unmapped read started 0 to 7 clock edges after the reset pins rise all complete and take effect; no added wait state later |
 | TC_TIMING_600 | `syn/run_syn.sh`, `syn/sta.py` | BUG-038..BUG-041 | no path over 1667 ps or 15 cells in three configurations |
 
 Run from any folder with Icarus Verilog in `PATH`; TC_TOP_PARAM, TC_SCAN_CONTROL and TC_TIMING_600 also need Yosys with the

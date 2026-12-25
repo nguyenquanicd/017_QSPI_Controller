@@ -12,7 +12,9 @@
 module m_qspi_target_engine #(
   localparam logic [31:0] LPARA_TX_ONES = 32'hFFFF_FFFF,
   localparam logic [31:0] LPARA_MIN_WORD_BITS = 32'd4,
-  localparam logic [31:0] LPARA_MAX_WORD_BITS = 32'd32
+  localparam logic [31:0] LPARA_MAX_WORD_BITS = 32'd32,
+  // Distance in bits from the current bit to the one a registered look-ahead decides on.
+  localparam logic [31:0] LPARA_LOOK_AHEAD = 32'd2
 ) (
   // APB status clock and reset
   input  wire         i_clk_apb,
@@ -136,13 +138,13 @@ module m_qspi_target_engine #(
       reg_start_idx_apb <= 5'd0;
     end else begin
       reg_cfg_ok_apb <= (i_word_bits_cfg >= LPARA_MIN_WORD_BITS[5:0]) &
-                        (i_word_bits_cfg <= LPARA_MAX_WORD_BITS[5:0]);
+                        (LPARA_MAX_WORD_BITS[5:0] >= i_word_bits_cfg);
       reg_first_idx_apb <= i_lsb_first_cfg ? 5'd0 : (i_word_bits_cfg[4:0] - 5'd1);
       // In CPHA=0 the first bit is on the pad before the first shift edge.
       if (i_lsb_first_cfg)
         reg_start_idx_apb <= i_cpha_cfg ? 5'd0 : 5'd1;
       else
-        reg_start_idx_apb <= i_word_bits_cfg[4:0] - (i_cpha_cfg ? 5'd1 : 5'd2);
+        reg_start_idx_apb <= i_word_bits_cfg[4:0] - (i_cpha_cfg ? 5'd1 : LPARA_LOOK_AHEAD[4:0]);
     end
   end
 
@@ -194,7 +196,7 @@ module m_qspi_target_engine #(
     end else if (i_target_en && w_rx_config_valid) begin
       // A word has at least four bits, so neither the first bit of a frame nor of a word ends it.
       reg_rx_word_end <= reg_rx_frame_active & ~reg_rx_word_end &
-                         ((reg_rx_bit_count + 6'd2) >= reg_rx_word_bits);
+                         ((reg_rx_bit_count + LPARA_LOOK_AHEAD[5:0]) >= reg_rx_word_bits);
       if (!reg_rx_frame_active) begin
         reg_rx_frame_active <= 1'b1;
         reg_rx_word_bits <= i_word_bits_cfg;
@@ -310,7 +312,7 @@ module m_qspi_target_engine #(
         end
         2'b10: begin
           reg_tx_bit_idx <= reg_tx_bit_idx + 6'd1;
-          reg_tx_word_end <= ((reg_tx_bit_idx + 6'd2) == reg_tx_word_bits);
+          reg_tx_word_end <= ((reg_tx_bit_idx + LPARA_LOOK_AHEAD[5:0]) == reg_tx_word_bits);
           reg_tx_sel <= reg_tx_lsb_first ? (reg_tx_sel + 5'd1) : (reg_tx_sel - 5'd1);
         end
         default: begin

@@ -58,6 +58,7 @@ module m_qspi_arbiter #(
   logic w_accept_indirect;
   logic w_unservable;
   logic w_flush;
+  logic w_cmd_end;
 
   // Grant one source according to the round-robin preference while the engine is free.
   // Requests are granted even when the controller cannot serve them, so they can be flushed.
@@ -68,6 +69,7 @@ module m_qspi_arbiter #(
     o_indirect_ready = 1'b0;
     w_unservable = ~i_ctrl_en | i_target_role;
     w_flush = reg_cmd_valid & w_unservable;
+    w_cmd_end = reg_active & (i_cmd_done | i_cmd_err);
     if (!reg_cmd_valid && !reg_active && !reg_flush_pulse) begin
       if (reg_rr_xip_first) begin
         if (i_xip_valid) begin
@@ -99,29 +101,25 @@ module m_qspi_arbiter #(
       reg_rr_xip_first <= 1'b1;
       reg_flush_pulse <= 1'b0;
     end else begin
-      reg_flush_pulse <= 1'b0;
+      // The engine never accepts while unservable, so a flushed request completes here once.
+      reg_flush_pulse <= w_flush;
       if (w_accept_xip) begin
         reg_cmd_data <= i_xip_data;
-        reg_cmd_valid <= 1'b1;
         reg_owner_xip <= 1'b1;
       end else if (w_accept_indirect) begin
         reg_cmd_data <= i_indirect_data;
-        reg_cmd_valid <= 1'b1;
         reg_owner_xip <= 1'b0;
       end
-      if (w_flush) begin
-        // The engine never accepts while unservable, so the request completes here once.
+      if (w_flush || (reg_cmd_valid && i_cmd_ready))
         reg_cmd_valid <= 1'b0;
-        reg_flush_pulse <= 1'b1;
-        reg_rr_xip_first <= ~reg_owner_xip;
-      end else if (reg_cmd_valid && i_cmd_ready) begin
-        reg_cmd_valid <= 1'b0;
-        reg_active <= 1'b1;
-      end
-      if (reg_active && (i_cmd_done || i_cmd_err)) begin
+      else if (w_accept_xip || w_accept_indirect)
+        reg_cmd_valid <= 1'b1;
+      if (w_cmd_end)
         reg_active <= 1'b0;
+      else if (reg_cmd_valid && i_cmd_ready && !w_flush)
+        reg_active <= 1'b1;
+      if (w_cmd_end || w_flush)
         reg_rr_xip_first <= ~reg_owner_xip;
-      end
     end
   end
 

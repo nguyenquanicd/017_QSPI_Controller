@@ -2,6 +2,7 @@
 # Only points that cannot change in any legal configuration are listed. Points that a test could reach but
 # does not are never excluded: they stay in the list of uncovered points.
 # Approved by Nguyen Quan (user, in chat) on 2026-12-25; a new or changed entry needs a new approval.
+# On 2026-12-26 the user approved deleting one entry of m_qspi_indirect.sv that tests now reach.
 # toggle <file> <signal>[<hi>:<lo>] # reason        expr|line <file> <text in the point name> # reason
 # const is toggle for a net with a fixed value: only its 0->1 step at time 0 may be hit
 
@@ -113,7 +114,6 @@ toggle m_qspi_async_fifo.sv w_ack_rd # software reset acknowledge, tied off
 const m_qspi.sv w_ind_rsp_ready_apb # constant 1, the response is always taken
 const m_qspi_cdc.sv i_ind_rsp_ready_apb # constant 1, the response is always taken
 expr m_qspi_indirect.sv (o_rsp_dst_ready==0) => 0 # the operand is the constant 1
-expr m_qspi_indirect.sv (reg_cmd_pending==1) => 0 # reg_busy_apb is set with reg_cmd_pending and cleared only by the response to it, so busy is 1 whenever pending is
 expr m_qspi_indirect.sv (w_start_event==1 && reg_cmd_pending==1) => 1 # reg_busy_apb is set with reg_cmd_pending and cleared only by the response to it, so busy is 1 whenever pending is
 # Values limited by construction in the engine: opcode on 1 or 4 lanes; the phase after a phase is ADDR to HOLD (3 to 7)
 toggle m_qspi_controller_engine.sv reg_opcode_lanes[1] # values 1 and 4 only

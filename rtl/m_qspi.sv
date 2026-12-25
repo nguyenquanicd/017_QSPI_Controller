@@ -44,6 +44,18 @@ module m_qspi #(
   parameter logic [31:0] PARA_FIFO_DEPTH = 32'd16,
   localparam logic [31:0] LPARA_XIP_LEN_W = 32'd8,
   localparam logic [31:0] LPARA_XIP_SIZE_W = 32'd3,
+  localparam logic [31:0] LPARA_BYTE_W = 32'd8,
+  // Legal parameter ranges of specification section 8.
+  localparam logic [31:0] LPARA_AXI_ADDR_W_MIN = 32'd32,
+  localparam logic [31:0] LPARA_AXI_ADDR_W_MAX = 32'd64,
+  localparam logic [31:0] LPARA_AXI_DATA_W_32 = 32'd32,
+  localparam logic [31:0] LPARA_AXI_DATA_W_64 = 32'd64,
+  localparam logic [31:0] LPARA_AXI_DATA_W_128 = 32'd128,
+  localparam logic [31:0] LPARA_AXI_ID_W_MAX = 32'd16,
+  localparam logic [31:0] LPARA_AXI_BURST_MAX = 32'd16,
+  localparam logic [31:0] LPARA_NUM_CS_MAX = 32'd16,
+  localparam logic [31:0] LPARA_FIFO_DEPTH_MIN = 32'd2,
+  localparam logic [31:0] LPARA_TGT_WORD_BITS_RST = 32'd8,
   localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
   localparam logic [31:0] LPARA_XIP_REQ_DATA_W = LPARA_CMD_DATA_W + PARA_AXI_ADDR_W +
                                                 LPARA_XIP_LEN_W + LPARA_XIP_SIZE_W + PARA_AXI_ID_W,
@@ -338,7 +350,7 @@ module m_qspi #(
   logic [PARA_AXI_ID_W-1:0] w_xip_req_id_axi;
   logic [LPARA_CMD_DATA_W-1:0] w_xip_req_cmd_axi;
   logic [LPARA_XIP_REQ_DATA_W-1:0] w_xip_req_bundle_axi;
-  logic [$clog2(PARA_AXI_DATA_W / 32'd8)-1:0] w_xip_rsp_lane_axi;
+  logic [$clog2(PARA_AXI_DATA_W / LPARA_BYTE_W)-1:0] w_xip_rsp_lane_axi;
   logic [LPARA_XIP_LEN_W-1:0] w_xip_rsp_len_axi;
   logic [LPARA_XIP_SIZE_W-1:0] w_xip_rsp_size_axi;
   logic w_xip_rsp_active_axi;
@@ -498,6 +510,7 @@ module m_qspi #(
   // Combine controller and target events in the APB domain before setting sticky CSR causes.
   assign w_sticky_fl_err_event = w_ctrl_event_apb[2] | w_ind_err_event_apb | reg_role_veto |
                                  w_tgt_frame_cfg_err;
+  // RX errors: controller overflow, full target RX FIFO, partial target word.
   assign w_sticky_rx_err_event = w_ctrl_event_apb[1] | w_tgt_rx_err_apb |
                                  w_tgt_rx_partial_err;
   // Indirect done comes only from the response mailbox; XIP has no sticky cause (BUG-013, BUG-026).
@@ -526,30 +539,39 @@ module m_qspi #(
                       (w_irq_raw_done & w_irq_en_done);
 
   // Elaboration-time checks of every section 8 parameter range (BUG-029).
+  // An illegal value selects a module that does not exist on purpose, so the tool stops with an
+  // unknown-module error that names the parameter. Do not add these modules to a filelist.
   generate
-    if ((PARA_AXI_ADDR_W < 32'd32) || (PARA_AXI_ADDR_W > 32'd64)) begin : gen_err_addr_w
-      $error("m_qspi: PARA_AXI_ADDR_W must be 32 through 64");
+    if ((PARA_AXI_ADDR_W < LPARA_AXI_ADDR_W_MIN) || (PARA_AXI_ADDR_W > LPARA_AXI_ADDR_W_MAX)) begin : gen_err_addr_w
+      // PARA_AXI_ADDR_W must be 32 through 64.
+      m_qspi_illegal_para_axi_addr_w u_illegal_para_axi_addr_w ();
     end
-    if ((PARA_AXI_DATA_W != 32'd32) && (PARA_AXI_DATA_W != 32'd64) &&
-        (PARA_AXI_DATA_W != 32'd128)) begin : gen_err_data_w
-      $error("m_qspi: PARA_AXI_DATA_W must be 32, 64 or 128");
+    if ((PARA_AXI_DATA_W != LPARA_AXI_DATA_W_32) && (PARA_AXI_DATA_W != LPARA_AXI_DATA_W_64) &&
+        (PARA_AXI_DATA_W != LPARA_AXI_DATA_W_128)) begin : gen_err_data_w
+      // PARA_AXI_DATA_W must be 32, 64 or 128.
+      m_qspi_illegal_para_axi_data_w u_illegal_para_axi_data_w ();
     end
-    if ((PARA_AXI_ID_W < 32'd1) || (PARA_AXI_ID_W > 32'd16)) begin : gen_err_id_w
-      $error("m_qspi: PARA_AXI_ID_W must be 1 through 16");
+    if ((PARA_AXI_ID_W < 32'd1) || (PARA_AXI_ID_W > LPARA_AXI_ID_W_MAX)) begin : gen_err_id_w
+      // PARA_AXI_ID_W must be 1 through 16.
+      m_qspi_illegal_para_axi_id_w u_illegal_para_axi_id_w ();
     end
-    if ((PARA_AXI_MAX_BURST < 32'd1) || (PARA_AXI_MAX_BURST > 32'd16)) begin : gen_err_burst
-      $error("m_qspi: PARA_AXI_MAX_BURST must be 1 through 16");
+    if ((PARA_AXI_MAX_BURST < 32'd1) || (PARA_AXI_MAX_BURST > LPARA_AXI_BURST_MAX)) begin : gen_err_burst
+      // PARA_AXI_MAX_BURST must be 1 through 16.
+      m_qspi_illegal_para_axi_max_burst u_illegal_para_axi_max_burst ();
     end
-    if ((PARA_NUM_CS < 32'd1) || (PARA_NUM_CS > 32'd16)) begin : gen_err_num_cs
-      $error("m_qspi: PARA_NUM_CS must be 1 through 16");
+    if ((PARA_NUM_CS < 32'd1) || (PARA_NUM_CS > LPARA_NUM_CS_MAX)) begin : gen_err_num_cs
+      // PARA_NUM_CS must be 1 through 16.
+      m_qspi_illegal_para_num_cs u_illegal_para_num_cs ();
     end
-    if ((PARA_FIFO_DEPTH < 32'd2) ||
+    if ((PARA_FIFO_DEPTH < LPARA_FIFO_DEPTH_MIN) ||
         ((PARA_FIFO_DEPTH & (PARA_FIFO_DEPTH - 32'd1)) != 32'd0)) begin : gen_err_fifo_depth
-      $error("m_qspi: PARA_FIFO_DEPTH must be a power of two, 2 or greater");
+      // PARA_FIFO_DEPTH must be a power of two, 2 or greater.
+      m_qspi_illegal_para_fifo_depth u_illegal_para_fifo_depth ();
     end
     if (({1'b0, PARA_XIP_BASE_ADDR} + {1'b0, PARA_XIP_SIZE_BYTES}) > 33'h1_0000_0000)
     begin : gen_err_xip_window
-      $error("m_qspi: PARA_XIP_BASE_ADDR + PARA_XIP_SIZE_BYTES must not exceed 2^32");
+      // PARA_XIP_BASE_ADDR + PARA_XIP_SIZE_BYTES must not exceed 2^32.
+      m_qspi_illegal_para_xip_size_bytes u_illegal_para_xip_size_bytes ();
     end
   endgenerate
 
@@ -572,6 +594,7 @@ module m_qspi #(
   // The XIP profile crosses APB->AXI as one bundle and is re-sent whenever it changes, so an
   // AXI read never sees a mixture of old and new fields (BUG-015).
   assign w_cfg_mbx_valid = reg_cfg_init_apb | (w_cfg_csr_bus != reg_cfg_sent_apb);
+  // Remember the profile that was sent last.
   always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_cfg_mbx_src
     if (!w_rst_n_apb) begin
       reg_cfg_sent_apb <= '0;
@@ -611,6 +634,7 @@ module m_qspi #(
   // is re-sent whenever it changes, so the serial domain never sees a mixed value (BUG-034).
   // The mailbox output resets to 0, the CSR reset value of all three fields.
   assign w_ctrl_mbx_valid = reg_ctrl_init_apb | (w_cfg_serial_bus != reg_ctrl_sent_apb);
+  // Remember the CTRL value that was sent last.
   always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_ctrl_mbx_src
     if (!w_rst_n_apb) begin
       reg_ctrl_sent_apb <= '0;
@@ -704,6 +728,7 @@ module m_qspi #(
     .o_data_dst  (w_tgt_err_tgl_apb)
   );
 
+  // Previous level of the target error toggles.
   always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_tgt_err_edge
     if (!w_rst_n_apb)
       reg_tgt_err_tgl_apb_d <= '0;
@@ -711,11 +736,14 @@ module m_qspi #(
       reg_tgt_err_tgl_apb_d <= w_tgt_err_tgl_apb;
   end
 
+  // A level change of a toggle is one target error event.
   assign w_tgt_tx_err_apb = w_tgt_err_tgl_apb[1] ^ reg_tgt_err_tgl_apb_d[1];
   assign w_tgt_rx_err_apb = w_tgt_err_tgl_apb[0] ^ reg_tgt_err_tgl_apb_d[0];
 
   // Decode CSR, FIFO-data, and target-head APB accesses into one subordinate response.
   m_qspi_apb_decode u_apb_decode (
+    .i_clk_apb           (i_clk_apb),
+    .i_rst_n_apb         (w_rst_n_apb),
     .i_apb_psel          (i_apb_psel),
     .i_apb_penable       (i_apb_penable),
     .i_apb_pwrite        (i_apb_pwrite),
@@ -986,7 +1014,7 @@ module m_qspi #(
     if (!w_rst_n_target) begin
       reg_tgt_en_apb        <= 1'b0;
       reg_tgt_lsb_first_apb <= 1'b0;
-      reg_tgt_word_bits_apb <= 6'd8;
+      reg_tgt_word_bits_apb <= LPARA_TGT_WORD_BITS_RST[5:0];
     end else if (!w_tgt_cs_active_bus_apb) begin
       reg_tgt_en_apb        <= w_target_apb;
       reg_tgt_lsb_first_apb <= w_qspi_ctrl_lsb_first;
@@ -994,6 +1022,7 @@ module m_qspi #(
     end
   end
 
+  // Target configuration as held for the whole frame.
   assign w_tgt_en_cfg        = reg_tgt_en_apb;
   assign w_tgt_cpha_cfg      = reg_tgt_cpha_apb;
   assign w_tgt_lsb_first_cfg = reg_tgt_lsb_first_apb;

@@ -114,28 +114,19 @@ module m_qspi_xip_serial #(
       reg_bytes_left <= 17'd0;
       reg_err_marker_pending <= 1'b0;
     end else begin
-      if (w_req_accept) begin
+      if (reg_xip_active && (i_xip_cmd_err || i_xip_cmd_done))
+        reg_xip_active <= 1'b0;
+      else if (w_req_accept)
         reg_xip_active <= 1'b1;
+      if (w_rx_word_accept)
+        reg_bytes_left <= reg_last_word ? 17'd0 : (reg_bytes_left - LPARA_BYTES_PER_WORD[16:0]);
+      else if (w_req_accept)
         reg_bytes_left <= w_req_total_bytes;
-        reg_err_marker_pending <= 1'b0;
-      end
-      if (w_rx_word_accept) begin
-        if (!reg_last_word)
-          reg_bytes_left <= reg_bytes_left - LPARA_BYTES_PER_WORD[16:0];
-        else
-          reg_bytes_left <= 17'd0;
-      end
-      if (w_err_marker_accept)
-        reg_err_marker_pending <= 1'b0;
       if (reg_xip_active && (i_xip_cmd_err ||
-          (i_xip_cmd_done && (reg_bytes_left != 17'd0)))) begin
-        reg_xip_active <= 1'b0;
+          (i_xip_cmd_done && (reg_bytes_left != 17'd0))))
         reg_err_marker_pending <= 1'b1;
-      end else if (reg_xip_active && i_xip_cmd_done) begin
-        reg_xip_active <= 1'b0;
-      end
-      if (reg_xip_active && i_xip_cmd_err)
-        reg_xip_active <= 1'b0;
+      else if (w_req_accept || w_err_marker_accept)
+        reg_err_marker_pending <= 1'b0;
     end
   end
 

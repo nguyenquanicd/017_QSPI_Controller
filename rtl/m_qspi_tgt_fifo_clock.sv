@@ -14,22 +14,26 @@
 
 module m_qspi_tgt_fifo_clock (
   // External target SCLK and frame control
-  input  wire        i_clk_spi_tgt,
-  input  wire        i_spi_cs_tgt_n,
-  input  wire        i_rst_n_tgt,
+  input  wire  i_clk_spi_tgt,
+  input  wire  i_spi_cs_tgt_n,
+  input  wire  i_rst_n_tgt,
+
   // Scan mode select and scan clock
-  input  wire        i_scan_mode,
-  input  wire        i_clk_scan,
+  input  wire  i_scan_mode,
+  input  wire  i_clk_scan,
+
   // Quasi-static edge selector from APB: 1 = shift on the rising SCLK edge
-  input  wire        i_shift_edge_rise,
+  input  wire  i_shift_edge_rise,
+
   // APB TX-head slot state, sampled at the CS-active edge
-  input  wire        i_head_valid,
-  input  wire        i_head_token,
-  output logic       o_head_valid_cfg,
-  output logic       o_head_token_cfg,
+  input  wire  i_head_valid,
+  input  wire  i_head_token,
+  output logic o_head_valid_cfg,
+  output logic o_head_token_cfg,
+
   // Selected positive-edge target clocks
-  output logic       o_clk_tgt_shift,
-  output logic       o_clk_tgt_sample
+  output logic o_clk_tgt_shift,
+  output logic o_clk_tgt_sample
 );
 
   logic w_clk_spi_tgt_n;

@@ -4,8 +4,8 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.14 |
-| Date | 2026-12-24 |
+| Version | 0.15 |
+| Date | 2026-12-25 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
 
@@ -65,20 +65,25 @@
 | BUG-050 | Workbook limits dummy cycles to reads, the RTL applies them to all commands | Low | Specification defect | Update specification | Update specification | Closed |
 | BUG-051 | Target can start inside an external frame when the serial reset is released late | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-052 | A command can overtake the CTRL value it depends on and is flushed | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-053 | AXI request accepted during the internal reset is never answered | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-054 | APB access that starts during the internal reset hangs or loses a FIFO word | High | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
 
 ## 2. Summary
 
 | Item | Count |
 |---|---|
 | Critical | 5 |
-| High | 23 |
+| High | 25 |
 | Medium | 18 |
 | Low | 6 |
 | Pending | 0 |
-| Confirmed | 52 |
-| Fixed - awaiting commit | 0 |
+| Confirmed | 54 |
+| Fixed - awaiting commit | 2 |
 | Fixed - awaiting CDC evidence | 0 |
 | Closed | 52 |
+
+BUG-053 and BUG-054 come from a review comment of the user and were confirmed by the user in chat on 2026-12-25
+("Approve the fix").
 
 The engineer decision `Fix RTL` for BUG-001..BUG-005 was given by the user in chat on 2026-12-22
 ("Sửa PB-01 đến PB-05 trong RTL QSPI"). BUG-006..BUG-031 (review PB-06..PB-30, BUG-(n+1) = PB-n) were
@@ -1140,6 +1145,46 @@ The user approved both fixes in chat on 2026-12-24 ("Approve all seven").
 | Evidence | `TC_TOP_CMD_ORDER` starts a command right after CTRL writes at serial periods of 2, 4, 8 and 16 times the APB period, and before the serial release. Before: FAIL, 16 of 20 commands flushed with `fl_err`. After: PASS, 20 of 20 done. XIP reads were checked for the same defect: they can get one SLVERR, a wait rule covers it (spec 11.2). Full bug regression 46/46 PASS including TC_TIMING_600; specification regression 117/117 PASS; lint 58 -> 58 warnings, none added; rule check 84 errors and 39 warnings, unchanged. Review evidence: `review/rdc_2026-12-23/sim/results.txt`; run IDs `BUG-052-TC_TOP_CMD_ORDER-before`, `BUG-052-TC_TOP_CMD_ORDER-after` in the session ledger |
 | Resolution | `m_qspi.sv`: a command enters its mailbox only while `w_ctrl_mbx_idle` is 1. Spec v0.14 sections 7.2, 7.3 and 11.2; branch `fix/bug-051-052`; commit 214686a |
 | Status | Closed |
+
+### BUG-053 AXI request accepted during the internal reset is never answered
+
+| Field | Value |
+|---|---|
+| ID | BUG-053 |
+| Title | AXI request accepted during the internal reset is never answered |
+| Review ID | Review comment given by the user in chat, 2026-12-25 |
+| Testcase | TC_TOP_AXI_RST |
+| Seed | 1 (deterministic); trial bench 1 to 4 |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_AXI_RST` |
+| Symptom | A read or write address sent in the first 1 to 2 clock cycles after `i_rst_n_axi` rises gets READY but never a response. The manager waits without limit |
+| Expected | READY stays 0 until the request can be kept, or the accepted request is answered |
+| Root-cause analysis | The internal reset ends 2 or more `i_clk_axi` cycles after the pin. Until then the flops are held in reset, but `reg_ar_ready` resets to 1 and `o_axi_awready` is `~reg_wr_active & ~reg_bvalid`, which is also 1 (`m_qspi_axi_xip.sv`) |
+| Classification | RTL defect |
+| Proposed action | Fix RTL: both address READY outputs are flops that reset to 0 and rise when the channel is idle |
+| Engineer Confirmation | Fix RTL |
+| Evidence | Reproduced on `main` (`0d0888c`) with the trial bench, 2026-12-25. Start at +0: read and write without response for every seed; at +1: read for 4 of 4 seeds, write for 2 of 4; from +2: all answered. `TC_TOP_AXI_RST`: before FAIL (22 errors), after PASS. Specification regression 126/126 PASS. Full bug regression 48/48 PASS including TC_TIMING_600; lint 58 -> 58 warnings |
+| Resolution | `m_qspi_axi_xip.sv`: `reg_ar_ready` and the new `reg_aw_ready` reset to 0 and rise when their channel is idle. Spec v0.16 section 7.3; branch `fix/rule-check`; commit pending |
+| Status | Fixed - awaiting commit |
+
+### BUG-054 APB access that starts during the internal reset hangs or loses a FIFO word
+
+| Field | Value |
+|---|---|
+| ID | BUG-054 |
+| Title | APB access that starts during the internal reset hangs or loses a FIFO word |
+| Review ID | Review comment given by the user in chat, 2026-12-25 |
+| Testcase | TC_TOP_APB_RST |
+| Seed | 1 (deterministic); trial bench 1 to 4 |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_APB_RST` |
+| Symptom | A register access whose SETUP phase falls in the first cycles after `i_rst_n_apb` rises never gets PREADY, so the APB bus hangs. A TX FIFO write in that time gets PREADY without an error, but the word is lost |
+| Expected | The access waits with PREADY 0 and then completes with its normal effect |
+| Root-cause analysis | The CSR block decodes the access from the SETUP phase only; when that cycle is still in reset it never answers. The FIFO and head windows drive PREADY 1 without looking at the reset (`m_qspi_apb_decode.sv`) |
+| Classification | RTL defect |
+| Proposed action | Fix RTL: a flop records that SETUP was seen out of reset; if it was missed, the CSR gets a SETUP cycle again and PREADY waits. Normal accesses get no extra wait state |
+| Engineer Confirmation | Fix RTL |
+| Evidence | Reproduced on `main` (`0d0888c`) with the trial bench, 2026-12-25. Register write: hangs at +0 and +1 for 4 of 4 seeds and at +2 for 1 of 4. Register read: hangs at +0 for 4 of 4 and at +1 for 3 of 4. TX FIFO word lost at +0 for 3 of 4 seeds and at +1 for 2 of 4. `TC_TOP_APB_RST`: before FAIL (8 errors), after PASS. Specification regression 126/126 PASS. Full bug regression 48/48 PASS including TC_TIMING_600; lint 58 -> 58 warnings |
+| Resolution | `m_qspi_apb_decode.sv`: `reg_setup_seen` records a SETUP phase seen out of reset; without it the CSR gets SETUP again and PREADY waits. Spec v0.16 section 7.3; branch `fix/rule-check`; commit pending |
+| Status | Fixed - awaiting commit |
 
 ## 4. Closing rules
 

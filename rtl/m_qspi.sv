@@ -3,9 +3,10 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-23
+ * Date         : 2026-12-26
  * Description  : Structural top for the APB-configured QSPI controller/target, AXI XIP path,
  *                CDC queues, role-specific engines, and shared serial pads (DEC-014, DEC-018).
+ *                It holds connections and instances only; all logic is in the submodules.
  */
 `timescale 1ns/1ps
 
@@ -55,7 +56,6 @@ module m_qspi #(
   localparam logic [31:0] LPARA_AXI_BURST_MAX = 32'd16,
   localparam logic [31:0] LPARA_NUM_CS_MAX = 32'd16,
   localparam logic [31:0] LPARA_FIFO_DEPTH_MIN = 32'd2,
-  localparam logic [31:0] LPARA_TGT_WORD_BITS_RST = 32'd8,
   localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
   localparam logic [31:0] LPARA_XIP_REQ_DATA_W = LPARA_CMD_DATA_W + PARA_AXI_ADDR_W +
                                                 LPARA_XIP_LEN_W + LPARA_XIP_SIZE_W + PARA_AXI_ID_W,
@@ -63,12 +63,7 @@ module m_qspi #(
   localparam logic [31:0] LPARA_CTRL_CFG_W = 32'd3,
   localparam logic [31:0] LPARA_CTRL_EVENT_W = 32'd3,
   localparam logic [31:0] LPARA_TGT_ERR_W = 32'd2,
-  localparam logic [31:0] LPARA_WORD_LEN_M1_MIN = 32'd3,
-  localparam logic [31:0] LPARA_WORD_LEN_M1_MAX = 32'd31,
   localparam logic [31:0] LPARA_FIFO_DATA_W = 32'd32,
-  localparam logic [31:0] LPARA_ERR_CODE_CMD = 32'd1,
-  localparam logic [31:0] LPARA_ERR_CODE_TX = 32'd2,
-  localparam logic [31:0] LPARA_ERR_CODE_RX = 32'd3,
   // Identification register: ASCII "QS" and the RTL version major.minor.
   localparam logic [31:0] LPARA_ID_CODE = 32'h5153,
   localparam logic [31:0] LPARA_VER_MAJOR = 32'd1,
@@ -210,10 +205,8 @@ module m_qspi #(
   logic [31:0] w_qspi_addr_addr;
   logic [15:0] w_qspi_len_byte_count;
   logic [2:0] w_qspi_sts_err_code;
-  logic w_qspi_sts_rx_empty;
   logic w_qspi_sts_rx_full;
   logic w_qspi_sts_tx_empty;
-  logic w_qspi_sts_tx_full;
   logic w_qspi_sts_busy;
   logic w_irq_raw_fl_err;
   logic w_irq_raw_rx_err;
@@ -227,17 +220,10 @@ module m_qspi #(
   logic w_irq_inj_rx_err;
   logic w_irq_inj_tx_err;
   logic w_irq_inj_done;
-  logic [3:0] w_irq_inj;
-  logic [3:0] w_irq_inj_event;
-  logic [3:0] reg_irq_inj_d;
   logic [7:0] w_cs_cfg_cs_high;
   logic [7:0] w_cs_cfg_cs_hold;
   logic [7:0] w_cs_cfg_cs_setup;
   logic [3:0] w_cs_cfg_cs_sel;
-  logic w_irq_hw_we_fl_err;
-  logic w_irq_hw_we_rx_err;
-  logic w_irq_hw_we_tx_err;
-  logic w_irq_hw_we_done;
   logic w_tie_protect_en;
   logic w_tie_slverr_en;
 
@@ -259,7 +245,6 @@ module m_qspi #(
   logic w_tgt_head_token;
   logic w_ctrl_tx_pop;
   logic w_ctrl_rx_push;
-  logic [31:0] w_ctrl_rx_push_data;
   logic w_tgt_tx_pop;
   logic w_tgt_rx_push;
   logic [31:0] w_tgt_rx_push_data;
@@ -270,19 +255,22 @@ module m_qspi #(
   logic [LPARA_CFG_AXI_W-1:0] w_cfg_axi_bus;
   logic [LPARA_CTRL_CFG_W-1:0] w_cfg_serial_bus;
   logic [LPARA_CTRL_CFG_W-1:0] w_cfg_serial_bus_sync;
-  logic w_tgt_cs_active_bus_apb;
-  logic w_xip_active_apb_bus;
   logic w_xip_active_apb;
   logic w_ctrl_en_serial;
   logic w_ctrl_role_serial;
   logic w_ctrl_cpol_serial;
-  logic reg_ctrl_tx_push;
-  logic reg_tgt_tx_push;
-  logic reg_ctrl_rx_pop;
-  logic reg_tgt_rx_pop;
-  logic reg_role_veto;
-  logic [LPARA_FIFO_DATA_W-1:0] reg_tx_push_data;
-  logic reg_ctrl_busy_serial;
+  logic w_tgt_cs_active_pad;
+  logic w_ctrl_tx_push;
+  logic w_tgt_tx_push;
+  logic w_ctrl_rx_pop;
+  logic w_tgt_rx_pop;
+  logic [LPARA_FIFO_DATA_W-1:0] w_tx_push_data;
+  logic w_role_veto_event;
+  logic w_ctrl_busy_serial;
+  logic w_tgt_shift_rise_cfg;
+  logic w_eng_err;
+  logic [3:0] w_irq_set;
+  logic [3:0] w_irq_sts;
   logic w_ctrl_busy_apb;
   logic w_ctrl_tx_nonempty_apb;
   logic w_ctrl_rx_full_apb;
@@ -295,29 +283,18 @@ module m_qspi #(
   logic w_tgt_frame_cfg_err;
   logic w_tgt_head_valid_cfg;
   logic w_tgt_head_token_cfg;
-  logic reg_tgt_shift_rise_apb;
-  logic reg_tgt_cpha_apb;
-  logic reg_tgt_en_apb;
-  logic reg_tgt_lsb_first_apb;
-  logic [5:0] reg_tgt_word_bits_apb;
   logic w_tgt_cs_active_axi;
-  logic [LPARA_CFG_AXI_W-1:0] reg_cfg_sent_apb;
-  logic reg_cfg_init_apb;
   logic w_cfg_mbx_valid;
   logic w_cfg_mbx_ready;
-  logic [LPARA_CTRL_CFG_W-1:0] reg_ctrl_sent_apb;
-  logic reg_ctrl_init_apb;
   logic w_ctrl_mbx_valid;
   logic w_ctrl_mbx_ready;
   logic [LPARA_TGT_ERR_W-1:0] w_tgt_err_tgl_apb;
-  logic [LPARA_TGT_ERR_W-1:0] reg_tgt_err_tgl_apb_d;
   logic w_tgt_en_cfg;
   logic w_tgt_cpha_cfg;
   logic w_tgt_lsb_first_cfg;
   logic [5:0] w_tgt_word_bits_cfg;
   logic w_clk_tgt_sample;
   logic w_clk_tgt_shift;
-  logic [5:0] w_frame_word_bits;
 
   // Interconnect declarations: indirect request and completion CDC.
   logic w_ind_cmd_start_hw_we;
@@ -329,7 +306,6 @@ module m_qspi #(
   logic w_ind_cmd_ready_apb;
   logic w_ind_mbx_valid_apb;
   logic w_ind_mbx_ready_apb;
-  logic w_ctrl_mbx_idle;
   logic [LPARA_CMD_DATA_W-1:0] w_ind_cmd_data_apb;
   logic w_ind_cmd_valid_serial;
   logic w_ind_cmd_ready_serial;
@@ -373,7 +349,7 @@ module m_qspi #(
   logic w_arb_xip_valid;
   logic w_arb_xip_ready;
   logic [LPARA_CMD_DATA_W-1:0] w_arb_xip_data;
-    logic w_arb_cmd_valid;
+  logic w_arb_cmd_valid;
   logic w_arb_cmd_ready;
   logic w_arb_owner_xip;
   logic [LPARA_CMD_DATA_W-1:0] w_arb_cmd_data;
@@ -422,18 +398,6 @@ module m_qspi #(
   logic w_tgt_rx_partial_err;
   logic [LPARA_CTRL_EVENT_W-1:0] w_ctrl_event_src;
   logic [LPARA_CTRL_EVENT_W-1:0] w_ctrl_event_apb;
-  logic w_tgt_tx_err_apb;
-  logic w_tgt_rx_err_apb;
-
-  // Interconnect declarations: selected APB-domain status and interrupt events.
-  logic w_selected_tx_empty;
-  logic w_selected_rx_full;
-  logic w_serial_busy_apb;
-  logic w_target_busy_apb;
-  logic w_sticky_done_event;
-  logic w_sticky_tx_err_event;
-  logic w_sticky_rx_err_event;
-  logic w_sticky_fl_err_event;
 
   // Configuration buses remain stable until software enables or starts the related operation.
   assign w_cfg_csr_bus = {
@@ -455,17 +419,11 @@ module m_qspi #(
     w_qspi_xip_mode_count,
     w_qspi_xip_mode_value
   };
-  // Decode synchronized role, frame-boundary, and activity fields.
+  // CTRL bundle to the serial domain, and its fields after the crossing.
   assign w_cfg_serial_bus = {w_qspi_ctrl_cpol, w_qspi_ctrl_en, w_qspi_ctrl_role};
   assign w_ctrl_cpol_serial = w_cfg_serial_bus_sync[2];
   assign w_ctrl_en_serial = w_cfg_serial_bus_sync[1];
   assign w_ctrl_role_serial = w_cfg_serial_bus_sync[0];
-  assign w_tgt_cs_active_apb = w_tgt_cs_active_bus_apb;
-  assign w_xip_active_apb = w_xip_active_apb_bus;
-  assign w_frame_word_bits = w_qspi_frame_word_len_m1 + 6'd1;
-  assign w_target_apb = w_qspi_ctrl_en & w_qspi_ctrl_role;
-  assign w_tgt_word_len_ok_apb = (w_qspi_frame_word_len_m1 >= LPARA_WORD_LEN_M1_MIN[5:0]) &
-                                 (w_qspi_frame_word_len_m1 <= LPARA_WORD_LEN_M1_MAX[5:0]);
 
   // AXI-to-serial request metadata is kept with its command in one mailbox payload.
   assign w_xip_req_bundle_axi = {
@@ -475,68 +433,6 @@ module m_qspi #(
     w_xip_req_addr_axi,
     w_xip_req_cmd_axi
   };
-
-  // Route controller receive words to the owner-specific destination. XIP never overflows: its
-  // response FIFO stalls SCLK instead (BUG-020).
-  assign w_eng_rx_full = ~w_arb_owner_xip & w_ctrl_rx_full;
-  assign w_eng_rx_stall = w_arb_owner_xip & w_xip_engine_rx_stall;
-  assign w_ctrl_rx_push = w_eng_rx_push & ~w_arb_owner_xip;
-  assign w_ctrl_rx_push_data = w_eng_rx_data;
-
-  // Select the APB-visible role-specific queue status and read data.
-  assign w_apb_tx_full = w_qspi_ctrl_role ? w_tgt_tx_full : w_ctrl_tx_full;
-  assign w_apb_rx_empty = w_qspi_ctrl_role ? w_tgt_rx_empty : w_ctrl_rx_empty;
-  assign w_apb_rx_data = w_qspi_ctrl_role ? w_tgt_rx_data : w_ctrl_rx_data;
-  // FIFO status comes from the APB-side ports of each FIFO; busy from registered sources (BUG-022).
-  assign w_selected_tx_empty = w_qspi_ctrl_role ? ~w_tgt_tx_nonempty_apb : ~w_ctrl_tx_nonempty_apb;
-  assign w_selected_rx_full = w_qspi_ctrl_role ? w_tgt_rx_full_apb : w_ctrl_rx_full_apb;
-  assign w_serial_busy_apb = w_ctrl_busy_apb;
-  assign w_target_busy_apb = w_target_apb & w_tgt_cs_active_apb;
-  // Role changes are vetoed while any work is in flight or target CS is active (BUG-008).
-  assign w_role_lock = w_qspi_sts_busy | w_tgt_cs_active_apb;
-
-  // Present sticky event causes using the workbook's error class encodings.
-  assign w_qspi_sts_err_code = w_irq_raw_fl_err ? LPARA_ERR_CODE_CMD[2:0] :
-                               w_irq_raw_tx_err ? LPARA_ERR_CODE_TX[2:0] :
-                               w_irq_raw_rx_err ? LPARA_ERR_CODE_RX[2:0] : 3'd0;
-  // Drive CSR FIFO and busy fields from APB-local or synchronized status values.
-  assign w_qspi_sts_rx_empty = w_apb_rx_empty;
-  assign w_qspi_sts_rx_full = w_selected_rx_full;
-  assign w_qspi_sts_tx_empty = w_selected_tx_empty;
-  assign w_qspi_sts_tx_full = w_apb_tx_full;
-  assign w_qspi_sts_busy = w_ind_busy_apb | w_serial_busy_apb |
-                           w_target_busy_apb | w_xip_active_apb;
-
-  // Combine controller and target events in the APB domain before setting sticky CSR causes.
-  assign w_sticky_fl_err_event = w_ctrl_event_apb[2] | w_ind_err_event_apb | reg_role_veto |
-                                 w_tgt_frame_cfg_err;
-  // RX errors: controller overflow, full target RX FIFO, partial target word.
-  assign w_sticky_rx_err_event = w_ctrl_event_apb[1] | w_tgt_rx_err_apb |
-                                 w_tgt_rx_partial_err;
-  // Indirect done comes only from the response mailbox; XIP has no sticky cause (BUG-013, BUG-026).
-  assign w_sticky_tx_err_event = w_ctrl_event_apb[0] | w_tgt_tx_err_apb;
-  assign w_sticky_done_event = w_tgt_frame_done | w_ind_done_event_apb;
-  // A 0 to 1 change of an injection bit is an event like the hardware ones: it sets the raw cause
-  // once and W1C clears it, also while the injection bit stays 1 (BUG-046).
-  assign w_irq_inj = {w_irq_inj_fl_err, w_irq_inj_rx_err, w_irq_inj_tx_err, w_irq_inj_done};
-  assign w_irq_inj_event = w_irq_inj & ~reg_irq_inj_d;
-  // Previous value of the injection bits for the edge detection.
-  always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_irq_inj
-    if (!w_rst_n_apb)
-      reg_irq_inj_d <= 4'd0;
-    else
-      reg_irq_inj_d <= w_irq_inj;
-  end
-  // Set each generated write-one-to-clear interrupt cause from its event pulse.
-  assign w_irq_hw_we_fl_err = w_sticky_fl_err_event | w_irq_inj_event[3];
-  assign w_irq_hw_we_rx_err = w_sticky_rx_err_event | w_irq_inj_event[2];
-  assign w_irq_hw_we_tx_err = w_sticky_tx_err_event | w_irq_inj_event[1];
-  assign w_irq_hw_we_done = w_sticky_done_event | w_irq_inj_event[0];
-  // Each raw cause drives the interrupt while it is enabled.
-  assign o_int_qspi = (w_irq_raw_fl_err & w_irq_en_fl_err) |
-                      (w_irq_raw_rx_err & w_irq_en_rx_err) |
-                      (w_irq_raw_tx_err & w_irq_en_tx_err) |
-                      (w_irq_raw_done & w_irq_en_done);
 
   // Elaboration-time checks of every section 8 parameter range (BUG-029).
   // An illegal value selects a module that does not exist on purpose, so the tool stops with an
@@ -591,20 +487,24 @@ module m_qspi #(
     .o_rst_n_spi_tgt(w_rst_n_target)
   );
 
-  // The XIP profile crosses APB->AXI as one bundle and is re-sent whenever it changes, so an
-  // AXI read never sees a mixture of old and new fields (BUG-015).
-  assign w_cfg_mbx_valid = reg_cfg_init_apb | (w_cfg_csr_bus != reg_cfg_sent_apb);
-  // Remember the profile that was sent last.
-  always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_cfg_mbx_src
-    if (!w_rst_n_apb) begin
-      reg_cfg_sent_apb <= '0;
-      reg_cfg_init_apb <= 1'b1;
-    end else if (w_cfg_mbx_valid && w_cfg_mbx_ready) begin
-      reg_cfg_sent_apb <= w_cfg_csr_bus;
-      reg_cfg_init_apb <= 1'b0;
-    end
-  end
+  // Send a configuration value whenever it changes, and hold a command until the newest CTRL value
+  // has arrived in the serial domain (BUG-052).
+  m_qspi_cfg_send u_cfg_send (
+    .i_clk_apb        (i_clk_apb),
+    .i_rst_n_apb      (w_rst_n_apb),
+    .i_cfg_axi        (w_cfg_csr_bus),
+    .i_cfg_ctrl       (w_cfg_serial_bus),
+    .o_cfg_mbx_valid  (w_cfg_mbx_valid),
+    .i_cfg_mbx_ready  (w_cfg_mbx_ready),
+    .o_ctrl_mbx_valid (w_ctrl_mbx_valid),
+    .i_ctrl_mbx_ready (w_ctrl_mbx_ready),
+    .i_cmd_valid      (w_ind_cmd_valid_apb),
+    .o_cmd_ready      (w_ind_cmd_ready_apb),
+    .o_cmd_mbx_valid  (w_ind_mbx_valid_apb),
+    .i_cmd_mbx_ready  (w_ind_mbx_ready_apb)
+  );
 
+  // The XIP profile crosses APB->AXI as one bundle, so its fields never mix (BUG-015).
   m_qspi_mailbox #(
     .PARA_DATA_W (LPARA_CFG_AXI_W)
   ) u_cfg_mailbox_axi (
@@ -626,31 +526,13 @@ module m_qspi #(
   ) u_tgt_cs_sync_axi (
     .i_clk_dst   (i_clk_axi),
     .i_rst_n_dst (w_rst_n_axi),
-    .i_data_src  (~i_spi_cs_tgt_n),
+    .i_data_src  (w_tgt_cs_active_pad),
     .o_data_dst  (w_tgt_cs_active_axi)
   );
 
-  // CTRL {cpol, en, role} crosses APB->SERIAL as one bundle through the library-cell mailbox and
-  // is re-sent whenever it changes, so the serial domain never sees a mixed value (BUG-034).
-  // The mailbox output resets to 0, the CSR reset value of all three fields.
-  assign w_ctrl_mbx_valid = reg_ctrl_init_apb | (w_cfg_serial_bus != reg_ctrl_sent_apb);
-  // Remember the CTRL value that was sent last.
-  always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_ctrl_mbx_src
-    if (!w_rst_n_apb) begin
-      reg_ctrl_sent_apb <= '0;
-      reg_ctrl_init_apb <= 1'b1;
-    end else if (w_ctrl_mbx_valid && w_ctrl_mbx_ready) begin
-      reg_ctrl_sent_apb <= w_cfg_serial_bus;
-      reg_ctrl_init_apb <= 1'b0;
-    end
-  end
-
-  // A command enters its own mailbox only when the serial domain has acknowledged the newest CTRL
-  // value, so it cannot overtake the enable or role it depends on (BUG-052).
-  assign w_ctrl_mbx_idle     = w_ctrl_mbx_ready & ~w_ctrl_mbx_valid;
-  assign w_ind_mbx_valid_apb = w_ind_cmd_valid_apb & w_ctrl_mbx_idle;
-  assign w_ind_cmd_ready_apb = w_ind_mbx_ready_apb & w_ctrl_mbx_idle;
-
+  // CTRL {cpol, en, role} crosses APB->SERIAL as one bundle through the library-cell mailbox, so
+  // the serial domain never sees a mixed value (BUG-034). The mailbox output resets to 0, the CSR
+  // reset value of all three fields.
   m_qspi_mailbox #(
     .PARA_DATA_W (LPARA_CTRL_CFG_W)
   ) u_ctrl_mailbox_serial (
@@ -671,24 +553,16 @@ module m_qspi #(
   ) u_tgt_cs_sync_apb (
     .i_clk_dst   (i_clk_apb),
     .i_rst_n_dst (w_rst_n_apb),
-    .i_data_src  (~i_spi_cs_tgt_n),
-    .o_data_dst  (w_tgt_cs_active_bus_apb)
+    .i_data_src  (w_tgt_cs_active_pad),
+    .o_data_dst  (w_tgt_cs_active_apb)
   );
-
-  // Controller busy is registered in the serial domain before it is synchronized (BUG-022).
-  always_ff @(posedge i_clk_serial, negedge w_rst_n_serial) begin : p_ff_ctrl_busy
-    if (!w_rst_n_serial)
-      reg_ctrl_busy_serial <= 1'b0;
-    else
-      reg_ctrl_busy_serial <= w_eng_busy | w_arb_busy;
-  end
 
   m_qspi_sync_bus #(
     .PARA_SYNC_W (32'd1)
   ) u_ctrl_sts_sync_apb (
     .i_clk_dst   (i_clk_apb),
     .i_rst_n_dst (w_rst_n_apb),
-    .i_data_src  (reg_ctrl_busy_serial),
+    .i_data_src  (w_ctrl_busy_serial),
     .o_data_dst  (w_ctrl_busy_apb)
   );
 
@@ -698,14 +572,10 @@ module m_qspi #(
     .i_clk_dst   (i_clk_apb),
     .i_rst_n_dst (w_rst_n_apb),
     .i_data_src  (w_xip_rsp_active_axi),
-    .o_data_dst  (w_xip_active_apb_bus)
+    .o_data_dst  (w_xip_active_apb)
   );
 
-  // Synchronize controller pulses and target error toggles to APB sticky-event inputs.
-  // XIP-owned engine events never reach the sticky causes (BUG-013); indirect done is taken from
-  // the response mailbox only (BUG-026).
-  assign w_ctrl_event_src = {w_eng_fl_err & ~w_arb_owner_xip, w_eng_rx_err & ~w_arb_owner_xip,
-                             w_eng_tx_err & ~w_arb_owner_xip};
+  // Synchronize the controller event pulses to the APB sticky-event inputs.
   m_qspi_event_sync #(
     .PARA_EVENT_W (LPARA_CTRL_EVENT_W)
   ) u_ctrl_event_sync (
@@ -727,18 +597,6 @@ module m_qspi #(
     .i_data_src  ({w_tgt_tx_err_tgl, w_tgt_rx_err_tgl}),
     .o_data_dst  (w_tgt_err_tgl_apb)
   );
-
-  // Previous level of the target error toggles.
-  always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_tgt_err_edge
-    if (!w_rst_n_apb)
-      reg_tgt_err_tgl_apb_d <= '0;
-    else
-      reg_tgt_err_tgl_apb_d <= w_tgt_err_tgl_apb;
-  end
-
-  // A level change of a toggle is one target error event.
-  assign w_tgt_tx_err_apb = w_tgt_err_tgl_apb[1] ^ reg_tgt_err_tgl_apb_d[1];
-  assign w_tgt_rx_err_apb = w_tgt_err_tgl_apb[0] ^ reg_tgt_err_tgl_apb_d[0];
 
   // Decode CSR, FIFO-data, and target-head APB accesses into one subordinate response.
   m_qspi_apb_decode u_apb_decode (
@@ -779,27 +637,66 @@ module m_qspi #(
     .o_apb_pslverr       (o_apb_pslverr)
   );
 
-  // FIFO strobes leave the APB decode through flops (BUG-039). The access completes without a wait
-  // state; the strobe acts in the next cycle, which is at the latest the SETUP phase of the next
-  // transfer, so that transfer already sees the new data and flags.
-  always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_apb_fifo_strobe
-    if (!w_rst_n_apb) begin
-      reg_ctrl_tx_push <= 1'b0;
-      reg_tgt_tx_push  <= 1'b0;
-      reg_ctrl_rx_pop  <= 1'b0;
-      reg_tgt_rx_pop   <= 1'b0;
-      reg_role_veto    <= 1'b0;
-      reg_tx_push_data <= '0;
-    end else begin
-      reg_ctrl_tx_push <= w_apb_tx_push & ~w_qspi_ctrl_role;
-      reg_tgt_tx_push  <= w_apb_tx_push & w_qspi_ctrl_role;
-      reg_ctrl_rx_pop  <= w_apb_rx_pop & ~w_qspi_ctrl_role;
-      reg_tgt_rx_pop   <= w_apb_rx_pop & w_qspi_ctrl_role;
-      reg_role_veto    <= w_role_veto;
-      if (i_apb_psel)
-        reg_tx_push_data <= w_apb_tx_data;
-    end
-  end
+  // Connect the APB data accesses to the FIFOs of the selected role.
+  m_qspi_fifo_route u_fifo_route (
+    .i_clk_apb          (i_clk_apb),
+    .i_rst_n_apb        (w_rst_n_apb),
+    .i_role_target      (w_qspi_ctrl_role),
+    .i_apb_psel         (i_apb_psel),
+    .i_tx_push          (w_apb_tx_push),
+    .i_tx_data          (w_apb_tx_data),
+    .i_rx_pop           (w_apb_rx_pop),
+    .i_role_veto        (w_role_veto),
+    .i_ctrl_tx_full     (w_ctrl_tx_full),
+    .i_ctrl_tx_nonempty (w_ctrl_tx_nonempty_apb),
+    .i_ctrl_rx_empty    (w_ctrl_rx_empty),
+    .i_ctrl_rx_full     (w_ctrl_rx_full_apb),
+    .i_ctrl_rx_data     (w_ctrl_rx_data),
+    .i_tgt_tx_full      (w_tgt_tx_full),
+    .i_tgt_tx_nonempty  (w_tgt_tx_nonempty_apb),
+    .i_tgt_rx_empty     (w_tgt_rx_empty),
+    .i_tgt_rx_full      (w_tgt_rx_full_apb),
+    .i_tgt_rx_data      (w_tgt_rx_data),
+    .o_tx_full          (w_apb_tx_full),
+    .o_tx_empty         (w_qspi_sts_tx_empty),
+    .o_rx_empty         (w_apb_rx_empty),
+    .o_rx_full          (w_qspi_sts_rx_full),
+    .o_rx_data          (w_apb_rx_data),
+    .o_ctrl_tx_push     (w_ctrl_tx_push),
+    .o_tgt_tx_push      (w_tgt_tx_push),
+    .o_ctrl_rx_pop      (w_ctrl_rx_pop),
+    .o_tgt_rx_pop       (w_tgt_rx_pop),
+    .o_tx_push_data     (w_tx_push_data),
+    .o_role_veto        (w_role_veto_event)
+  );
+
+  // Build the status fields and the sticky interrupt causes from the events of all domains.
+  m_qspi_sts_irq u_sts_irq (
+    .i_clk_apb            (i_clk_apb),
+    .i_rst_n_apb          (w_rst_n_apb),
+    .i_ind_busy           (w_ind_busy_apb),
+    .i_ctrl_busy          (w_ctrl_busy_apb),
+    .i_target_en          (w_target_apb),
+    .i_tgt_cs_active      (w_tgt_cs_active_apb),
+    .i_xip_active         (w_xip_active_apb),
+    .i_ctrl_event         (w_ctrl_event_apb),
+    .i_ind_done           (w_ind_done_event_apb),
+    .i_ind_err            (w_ind_err_event_apb),
+    .i_role_veto          (w_role_veto_event),
+    .i_tgt_frame_done     (w_tgt_frame_done),
+    .i_tgt_frame_cfg_err  (w_tgt_frame_cfg_err),
+    .i_tgt_rx_partial_err (w_tgt_rx_partial_err),
+    .i_tgt_err_tgl        (w_tgt_err_tgl_apb),
+    .i_irq_raw            ({w_irq_raw_fl_err, w_irq_raw_rx_err, w_irq_raw_tx_err, w_irq_raw_done}),
+    .i_irq_en             ({w_irq_en_fl_err, w_irq_en_rx_err, w_irq_en_tx_err, w_irq_en_done}),
+    .i_irq_inj            ({w_irq_inj_fl_err, w_irq_inj_rx_err, w_irq_inj_tx_err, w_irq_inj_done}),
+    .o_irq_set            (w_irq_set),
+    .o_irq_sts            (w_irq_sts),
+    .o_busy               (w_qspi_sts_busy),
+    .o_role_lock          (w_role_lock),
+    .o_err_code           (w_qspi_sts_err_code),
+    .o_int                (o_int_qspi)
+  );
 
   // Tie off the CSR access-policy controls using the shared ASIC tie wrapper.
   m_vlsit_tie #(
@@ -859,23 +756,23 @@ module m_qspi #(
     .o_qspi_addr_addr           (w_qspi_addr_addr),
     .o_qspi_len_byte_count      (w_qspi_len_byte_count),
     .i_qspi_sts_err_code        (w_qspi_sts_err_code),
-    .i_qspi_sts_rx_empty        (w_qspi_sts_rx_empty),
+    .i_qspi_sts_rx_empty        (w_apb_rx_empty),
     .i_qspi_sts_rx_full         (w_qspi_sts_rx_full),
     .i_qspi_sts_tx_empty        (w_qspi_sts_tx_empty),
-    .i_qspi_sts_tx_full         (w_qspi_sts_tx_full),
+    .i_qspi_sts_tx_full         (w_apb_tx_full),
     .i_qspi_sts_busy            (w_qspi_sts_busy),
     .o_qspi_irq_raw_fl_err      (w_irq_raw_fl_err),
-    .i_hw_wdata_qspi_irq_raw_fl_err(w_irq_hw_we_fl_err),
-    .i_hw_we_qspi_irq_raw_fl_err(w_irq_hw_we_fl_err),
+    .i_hw_wdata_qspi_irq_raw_fl_err(w_irq_set[3]),
+    .i_hw_we_qspi_irq_raw_fl_err(w_irq_set[3]),
     .o_qspi_irq_raw_rx_err      (w_irq_raw_rx_err),
-    .i_hw_wdata_qspi_irq_raw_rx_err(w_irq_hw_we_rx_err),
-    .i_hw_we_qspi_irq_raw_rx_err(w_irq_hw_we_rx_err),
+    .i_hw_wdata_qspi_irq_raw_rx_err(w_irq_set[2]),
+    .i_hw_we_qspi_irq_raw_rx_err(w_irq_set[2]),
     .o_qspi_irq_raw_tx_err      (w_irq_raw_tx_err),
-    .i_hw_wdata_qspi_irq_raw_tx_err(w_irq_hw_we_tx_err),
-    .i_hw_we_qspi_irq_raw_tx_err(w_irq_hw_we_tx_err),
+    .i_hw_wdata_qspi_irq_raw_tx_err(w_irq_set[1]),
+    .i_hw_we_qspi_irq_raw_tx_err(w_irq_set[1]),
     .o_qspi_irq_raw_done        (w_irq_raw_done),
-    .i_hw_wdata_qspi_irq_raw_done(w_irq_hw_we_done),
-    .i_hw_we_qspi_irq_raw_done (w_irq_hw_we_done),
+    .i_hw_wdata_qspi_irq_raw_done(w_irq_set[0]),
+    .i_hw_we_qspi_irq_raw_done (w_irq_set[0]),
     .o_qspi_irq_en_fl_err       (w_irq_en_fl_err),
     .o_qspi_irq_en_rx_err       (w_irq_en_rx_err),
     .o_qspi_irq_en_tx_err       (w_irq_en_tx_err),
@@ -884,10 +781,10 @@ module m_qspi #(
     .o_qspi_irq_inj_rx_err      (w_irq_inj_rx_err),
     .o_qspi_irq_inj_tx_err      (w_irq_inj_tx_err),
     .o_qspi_irq_inj_done        (w_irq_inj_done),
-    .i_qspi_irq_sts_fl_err      (w_irq_raw_fl_err & w_irq_en_fl_err),
-    .i_qspi_irq_sts_rx_err      (w_irq_raw_rx_err & w_irq_en_rx_err),
-    .i_qspi_irq_sts_tx_err      (w_irq_raw_tx_err & w_irq_en_tx_err),
-    .i_qspi_irq_sts_done        (w_irq_raw_done & w_irq_en_done),
+    .i_qspi_irq_sts_fl_err      (w_irq_sts[3]),
+    .i_qspi_irq_sts_rx_err      (w_irq_sts[2]),
+    .i_qspi_irq_sts_tx_err      (w_irq_sts[1]),
+    .i_qspi_irq_sts_done        (w_irq_sts[0]),
     .o_qspi_cs_cfg_cs_high      (w_cs_cfg_cs_high),
     .o_qspi_cs_cfg_cs_hold      (w_cs_cfg_cs_hold),
     .o_qspi_cs_cfg_cs_setup     (w_cs_cfg_cs_setup),
@@ -904,8 +801,8 @@ module m_qspi #(
   ) u_ctrl_tx_fifo (
     .i_clk_wr   (i_clk_apb),
     .i_rst_n_wr (w_rst_n_apb),
-    .i_wr_en    (reg_ctrl_tx_push),
-    .i_wr_data  (reg_tx_push_data),
+    .i_wr_en    (w_ctrl_tx_push),
+    .i_wr_data  (w_tx_push_data),
     .o_full     (w_ctrl_tx_full),
     .o_overflow (),
     .o_wr_thr   (w_ctrl_tx_nonempty_apb),
@@ -925,13 +822,13 @@ module m_qspi #(
     .i_clk_wr   (i_clk_serial),
     .i_rst_n_wr (w_rst_n_serial),
     .i_wr_en    (w_ctrl_rx_push),
-    .i_wr_data  (w_ctrl_rx_push_data),
+    .i_wr_data  (w_eng_rx_data),
     .o_full     (w_ctrl_rx_full),
     .o_overflow (),
     .o_wr_thr   (),
     .i_clk_rd   (i_clk_apb),
     .i_rst_n_rd (w_rst_n_apb),
-    .i_rd_en    (reg_ctrl_rx_pop),
+    .i_rd_en    (w_ctrl_rx_pop),
     .o_rd_data  (w_ctrl_rx_data),
     .o_empty    (w_ctrl_rx_empty),
     .o_underflow(),
@@ -945,8 +842,8 @@ module m_qspi #(
   ) u_tgt_tx_fifo (
     .i_clk_wr   (i_clk_apb),
     .i_rst_n_wr (w_rst_n_apb),
-    .i_wr_en    (reg_tgt_tx_push),
-    .i_wr_data  (reg_tx_push_data),
+    .i_wr_en    (w_tgt_tx_push),
+    .i_wr_data  (w_tx_push_data),
     .o_full     (w_tgt_tx_full),
     .o_overflow (),
     .o_wr_thr   (w_tgt_tx_nonempty_apb),
@@ -972,7 +869,7 @@ module m_qspi #(
     .o_wr_thr   (),
     .i_clk_rd   (i_clk_apb),
     .i_rst_n_rd (w_rst_n_apb),
-    .i_rd_en    (reg_tgt_rx_pop),
+    .i_rd_en    (w_tgt_rx_pop),
     .o_rd_data  (w_tgt_rx_data),
     .o_empty    (w_tgt_rx_empty),
     .o_underflow(),
@@ -993,40 +890,28 @@ module m_qspi #(
     .i_head_pop        (w_tgt_head_pop)
   );
 
-  // Target clock mode follows the CSR only while the target is disabled, so a mode change
-  // cannot make an edge on an active generated clock (BUG-024). These flops replace the frame
-  // latches (BUG-036): they are quasi-static for the target domain.
-  always_ff @(posedge i_clk_apb, negedge w_rst_n_apb) begin : p_ff_tgt_clk_sel
-    if (!w_rst_n_apb) begin
-      reg_tgt_shift_rise_apb <= 1'b0;
-      reg_tgt_cpha_apb       <= 1'b0;
-    end else if (!w_target_apb) begin
-      reg_tgt_shift_rise_apb <= w_qspi_ctrl_cpol ^ w_qspi_ctrl_cpha;
-      reg_tgt_cpha_apb       <= w_qspi_ctrl_cpha;
-    end
-  end
-
-  // Target enable and framing follow the CSR only while the synchronized target CS is inactive,
-  // so they stay stable across an external frame (BUG-036). They use the target reset, which is
-  // also released on i_clk_apb: the enable is then 0 when the target flops leave reset, so a frame
-  // that is already running is ignored (BUG-051).
-  always_ff @(posedge i_clk_apb, negedge w_rst_n_target) begin : p_ff_tgt_frame_cfg
-    if (!w_rst_n_target) begin
-      reg_tgt_en_apb        <= 1'b0;
-      reg_tgt_lsb_first_apb <= 1'b0;
-      reg_tgt_word_bits_apb <= LPARA_TGT_WORD_BITS_RST[5:0];
-    end else if (!w_tgt_cs_active_bus_apb) begin
-      reg_tgt_en_apb        <= w_target_apb;
-      reg_tgt_lsb_first_apb <= w_qspi_ctrl_lsb_first;
-      reg_tgt_word_bits_apb <= w_frame_word_bits;
-    end
-  end
-
-  // Target configuration as held for the whole frame.
-  assign w_tgt_en_cfg        = reg_tgt_en_apb;
-  assign w_tgt_cpha_cfg      = reg_tgt_cpha_apb;
-  assign w_tgt_lsb_first_cfg = reg_tgt_lsb_first_apb;
-  assign w_tgt_word_bits_cfg = reg_tgt_word_bits_apb;
+  // Decode the target configuration and hold it for the target domain while a frame can run.
+  m_qspi_tgt_cfg u_tgt_cfg (
+    .i_clk_apb           (i_clk_apb),
+    .i_rst_n_apb         (w_rst_n_apb),
+    .i_rst_n_target      (w_rst_n_target),
+    .i_ctrl_en           (w_qspi_ctrl_en),
+    .i_ctrl_role         (w_qspi_ctrl_role),
+    .i_ctrl_cpol         (w_qspi_ctrl_cpol),
+    .i_ctrl_cpha         (w_qspi_ctrl_cpha),
+    .i_ctrl_lsb_first    (w_qspi_ctrl_lsb_first),
+    .i_word_len_m1       (w_qspi_frame_word_len_m1),
+    .i_spi_cs_tgt_n      (i_spi_cs_tgt_n),
+    .o_tgt_cs_active     (w_tgt_cs_active_pad),
+    .i_tgt_cs_active_apb (w_tgt_cs_active_apb),
+    .o_target_apb        (w_target_apb),
+    .o_word_len_ok_apb   (w_tgt_word_len_ok_apb),
+    .o_shift_rise        (w_tgt_shift_rise_cfg),
+    .o_cpha              (w_tgt_cpha_cfg),
+    .o_target_en         (w_tgt_en_cfg),
+    .o_lsb_first         (w_tgt_lsb_first_cfg),
+    .o_word_bits         (w_tgt_word_bits_cfg)
+  );
 
   // Freeze the TX-head state at CS fall and derive separate positive-edge clocks.
   m_qspi_tgt_fifo_clock u_tgt_fifo_clk (
@@ -1035,7 +920,7 @@ module m_qspi #(
     .i_rst_n_tgt      (w_rst_n_target),
     .i_scan_mode      (i_scan_mode),
     .i_clk_scan       (i_clk_scan),
-    .i_shift_edge_rise(reg_tgt_shift_rise_apb),
+    .i_shift_edge_rise(w_tgt_shift_rise_cfg),
     .i_head_valid     (w_tgt_head_full),
     .i_head_token     (w_tgt_head_token),
     .o_head_valid_cfg (w_tgt_head_valid_cfg),
@@ -1188,7 +1073,7 @@ module m_qspi #(
     .i_axi_rready       (i_axi_rready),
     .i_xip_en           (w_cfg_axi_bus[34]),
     .i_ctrl_en          (w_cfg_axi_bus[83]),
-    .i_controller_role  (~w_cfg_axi_bus[82]),
+    .i_ctrl_role        (w_cfg_axi_bus[82]),
     .i_tgt_cs_active    (w_tgt_cs_active_axi),
     .i_ctrl_cpol        (w_cfg_axi_bus[81]),
     .i_ctrl_cpha        (w_cfg_axi_bus[80]),
@@ -1322,7 +1207,7 @@ module m_qspi #(
     .o_cmd_valid       (w_arb_cmd_valid),
     .i_cmd_ready       (w_arb_cmd_ready),
     .i_cmd_done        (w_eng_done),
-    .i_cmd_err         (w_eng_fl_err | w_eng_tx_err | w_eng_rx_err),
+    .i_cmd_err         (w_eng_err),
     .o_cmd_owner_xip   (w_arb_owner_xip),
     .o_cmd_data        (w_arb_cmd_data),
     .o_busy            (w_arb_busy),
@@ -1331,6 +1216,27 @@ module m_qspi #(
     .o_err_xip         (w_arb_err_xip),
     .o_err_indirect    (w_arb_err_ind),
     .o_flush_indirect  (w_arb_flush_ind)
+  );
+
+  // Return engine results to the owner of the command, XIP or indirect.
+  m_qspi_eng_route u_eng_route (
+    .i_clk_serial   (i_clk_serial),
+    .i_rst_n_serial (w_rst_n_serial),
+    .i_owner_xip    (w_arb_owner_xip),
+    .i_eng_rx_push  (w_eng_rx_push),
+    .i_ctrl_rx_full (w_ctrl_rx_full),
+    .i_xip_rx_stall (w_xip_engine_rx_stall),
+    .o_eng_rx_full  (w_eng_rx_full),
+    .o_eng_rx_stall (w_eng_rx_stall),
+    .o_ctrl_rx_push (w_ctrl_rx_push),
+    .i_eng_fl_err   (w_eng_fl_err),
+    .i_eng_rx_err   (w_eng_rx_err),
+    .i_eng_tx_err   (w_eng_tx_err),
+    .o_eng_err      (w_eng_err),
+    .o_ctrl_event   (w_ctrl_event_src),
+    .i_eng_busy     (w_eng_busy),
+    .i_arb_busy     (w_arb_busy),
+    .o_ctrl_busy    (w_ctrl_busy_serial)
   );
 
   // Decode the selected command bundle according to the fixed 136-bit command contract.
@@ -1402,5 +1308,4 @@ module m_qspi #(
   );
 
 endmodule
-
 

@@ -106,7 +106,7 @@ module m_qspi_axi_xip #(
   // XIP configuration and controller availability
   input  wire                          i_xip_en,
   input  wire                          i_ctrl_en,
-  input  wire                          i_controller_role,
+  input  wire                          i_ctrl_role,
   input  wire                          i_tgt_cs_active,
   input  wire                          i_ctrl_cpol,
   input  wire                          i_ctrl_cpha,
@@ -235,7 +235,7 @@ module m_qspi_axi_xip #(
         reg_ar_burst <= i_axi_arburst;
         reg_ar_lock <= i_axi_arlock;
         // Address-size codes 2 and 3 are reserved and reject the burst (BUG-045).
-        reg_ar_cfg_ok <= i_xip_en & i_ctrl_en & i_controller_role & ~i_tgt_cs_active &
+        reg_ar_cfg_ok <= i_xip_en & i_ctrl_en & ~i_ctrl_role & ~i_tgt_cs_active &
                          ~i_xip_cfg_addr_bytes[1];
       end
       reg_ar_profile_ok <= (reg_ar_burst == LPARA_AXI_BURST_INCR[1:0]) &

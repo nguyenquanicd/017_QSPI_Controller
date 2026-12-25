@@ -531,9 +531,9 @@ module tb_qspi_top_bugs;
         // Pad and selector activity must not reach a clock or a reset.
         clk_cnt_clear();
         repeat (4) begin #5 sclk_tgt = 1'b1; cs_tgt_n = 1'b0; #5 sclk_tgt = 1'b0; cs_tgt_n = 1'b1; end
-        force dut.reg_tgt_shift_rise_apb = 1'b1; #5;
-        force dut.reg_tgt_shift_rise_apb = 1'b0; #5;
-        release dut.reg_tgt_shift_rise_apb;
+        force dut.u_tgt_cfg.reg_tgt_shift_rise_apb = 1'b1; #5;
+        force dut.u_tgt_cfg.reg_tgt_shift_rise_apb = 1'b0; #5;
+        release dut.u_tgt_cfg.reg_tgt_shift_rise_apb;
         clk_cnt_check(0, "scan mode, SCLK, CS and edge selector toggling");
         expect_eq(all_rst_n, 6'b111111, "resets in scan mode after pad activity");
         scan_rst_n = 1'b0; #5;

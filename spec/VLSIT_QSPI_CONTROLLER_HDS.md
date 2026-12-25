@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.16"
+version: "0.17"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.17 | 2026-12-26 | The logic of the top module moved into five submodules, `m_qspi_cfg_send`, `m_qspi_fifo_route`, `m_qspi_sts_irq`, `m_qspi_tgt_cfg` and `m_qspi_eng_route` (6.4, 14.2). `m_qspi` holds connections and instances only. No change of function, ports or registers. |
 | 0.16 | 2026-12-25 | Bus access right after reset (7.3): AXI address READY stays 0 until the internal reset is released (BUG-053), and an APB transfer that starts in that time is completed (BUG-054). An illegal parameter value now stops elaboration through a missing module instead of `$error` (8). RTL cleaned for the VLSIT rule check without another change of function (17). |
 | 0.15 | 2026-12-24 | Code coverage measured with Verilator (15.1, 15.3): line, expression, FSM and toggle above 95 % in every module without the points that cannot change. TEST-017 (full value ranges) added. No RTL change. |
 | 0.14 | 2026-12-24 | Reset-domain review (15.4). BUG-051: the target ignores a frame that is running when its reset is released. BUG-052: a command waits for the newest CTRL value. New integration rules: last SCLK edge to CS rising (6.6), common reset overlap and software start after reset (7.3), XIP settling time (11.2). SDC: CS-rise margin and reset exceptions (17.1.3). |
@@ -234,7 +235,7 @@ The SoC connects APB4 to an address decoder that selects generated CSRs or role-
 
 **Indirect command/data phase:** Firmware configures opcode, address length/value, lane format, dummy cycles, direction and transfer count through APB4 CSRs; it writes TX payload through the TX FIFO-data window and reads RX payload through the RX FIFO-data window. Byte offsets are `0x1000` (TX push) and `0x1004` (RX pop). The serial engine executes only the requested command/data phase. `done` indicates completion of that phase, not completion of the flash's internal program/erase cycle. Firmware must separately issue write-enable, poll flash status/busy, perform retries and manage device-specific QPI entry/exit. The IP does not interpret vendor status bits or claim that a flash program/erase operation succeeded.
 
-**Standard SPI target:** APB flops in `m_qspi` hold CPHA, bit order and word length for the frame, and `m_qspi_tgt_fifo_clock` selects separate sample and shift clocks from external `i_clk_spi_tgt` or its inverted phase. `m_qspi_target_engine` samples RX and commits complete words on the selected sample edge, including the final CPHA=1 sample; TX changes on the opposite shift edge. The APB-written target TX head is preloaded before CS assertion and supplies the first MISO word without waiting for a target clock; a request token ensures that this word is acknowledged at most once after the complete word has been sampled. Subsequent words come from the target TX FIFO, whose read pointer is clocked on the selected shift edge. Firmware must not write the head while target CS is active. Target reset is released through the APB clock domain before CS assertion. An incomplete final RX word is discarded with sticky `rx_err`, and TX underflow transmits ones with sticky `tx_err`. A full RX FIFO drops the newest completed word, sets sticky `rx_err`, and continues sampling until CS deasserts. XIP and indirect controller operations are blocked while target role is selected or target CS is active.
+**Standard SPI target:** APB flops in `m_qspi_tgt_cfg` hold CPHA, bit order and word length for the frame, and `m_qspi_tgt_fifo_clock` selects separate sample and shift clocks from external `i_clk_spi_tgt` or its inverted phase. `m_qspi_target_engine` samples RX and commits complete words on the selected sample edge, including the final CPHA=1 sample; TX changes on the opposite shift edge. The APB-written target TX head is preloaded before CS assertion and supplies the first MISO word without waiting for a target clock; a request token ensures that this word is acknowledged at most once after the complete word has been sampled. Subsequent words come from the target TX FIFO, whose read pointer is clocked on the selected shift edge. Firmware must not write the head while target CS is active. Target reset is released through the APB clock domain before CS assertion. An incomplete final RX word is discarded with sticky `rx_err`, and TX underflow transmits ones with sticky `tx_err`. A full RX FIFO drops the newest completed word, sets sticky `rx_err`, and continues sampling until CS deasserts. XIP and indirect controller operations are blocked while target role is selected or target CS is active.
 
 ### 5.4 Invariants
 
@@ -365,20 +366,20 @@ These are the wires of `m_qspi.sv` behind each connection of the architecture di
 | Diagram interface | Source → destination | Signal names in `m_qspi.sv` | Clock domain / CDC |
 |---|---|---|---|
 | APBC | `u_apb_decode` ↔ `u_csr_qspi` | `w_csr_psel`, `w_csr_penable`, `w_csr_paddr`, `w_csr_pwrite`, `w_csr_pwdata`, `w_csr_pstrb`, `w_csr_pprot`, `w_csr_pready`, `w_csr_prdata`, `w_csr_pslverr` | `i_clk_apb` |
-| APBF | `u_apb_decode` → TX FIFO of the selected role, target TX head | `w_apb_tx_push`, `w_apb_tx_data`, `w_apb_tx_full`, `reg_ctrl_tx_push`, `reg_tgt_tx_push`, `reg_tx_push_data`; head: `w_apb_tgt_head_push`, `w_apb_tgt_head_data`, `w_tgt_head_full` | `i_clk_apb` |
-| APBR | RX FIFO of the selected role → `u_apb_decode` | `w_apb_rx_pop`, `w_apb_rx_data`, `w_apb_rx_empty`, `reg_ctrl_rx_pop`, `reg_tgt_rx_pop` | `i_clk_apb` |
+| APBF | `u_apb_decode` → TX FIFO of the selected role, target TX head | `w_apb_tx_push`, `w_apb_tx_data`, `w_apb_tx_full`, `w_ctrl_tx_push`, `w_tgt_tx_push`, `w_tx_push_data`; head: `w_apb_tgt_head_push`, `w_apb_tgt_head_data`, `w_tgt_head_full` | `i_clk_apb` |
+| APBR | RX FIFO of the selected role → `u_apb_decode` | `w_apb_rx_pop`, `w_apb_rx_data`, `w_apb_rx_empty`, `w_ctrl_rx_pop`, `w_tgt_rx_pop` | `i_clk_apb` |
 | CFG | `u_csr_qspi` → XIP adapter, serial engine | `w_cfg_csr_bus` → `w_cfg_axi_bus`; `w_cfg_serial_bus` → `w_cfg_serial_bus_sync` | APB to AXI and APB to `i_clk_serial`, one mailbox each |
-| TCFG | `u_csr_qspi` → target engine | `reg_tgt_shift_rise_apb`, `reg_tgt_cpha_apb`, `reg_tgt_en_apb`, `reg_tgt_lsb_first_apb`, `reg_tgt_word_bits_apb` | Quasi-static APB flops (CDC-005) |
+| TCFG | `u_csr_qspi` → target engine | `w_tgt_shift_rise_cfg`, `w_tgt_cpha_cfg`, `w_tgt_en_cfg`, `w_tgt_lsb_first_cfg`, `w_tgt_word_bits_cfg` | Quasi-static APB flops in `u_tgt_cfg` (CDC-005) |
 | XIPQ | `u_axi_xip` → `u_cdc` → `u_xip_serial` | `w_xip_req_valid_axi`, `w_xip_req_ready_axi`, `w_xip_req_bundle_axi` → `w_xip_req_valid_serial`, `w_xip_req_ready_serial`, `w_xip_req_bundle_serial` | `i_clk_axi` to `i_clk_serial`, mailbox |
 | XIPR | `u_xip_serial` → `u_cdc` → `u_xip_rsp_pack` → `u_axi_xip` | `w_xip_rsp_push_serial`, `w_xip_rsp_data_serial`, `w_xip_rsp_full_serial`, `w_xip_rsp_afull_serial` → `w_xip_rsp_fifo_pop_axi`, `w_xip_rsp_fifo_data_axi`, `w_xip_rsp_empty_axi` → `w_xip_rsp_valid_axi`, `w_xip_rsp_ready_axi`, `w_xip_rsp_data_axi`, `w_xip_rsp_resp_axi`, `w_xip_rsp_last_axi` | `i_clk_serial` to `i_clk_axi`, dual-clock FIFO |
 | INDQ | `u_indirect` ↔ `u_cdc` ↔ `u_arb` | `w_ind_cmd_valid_*`, `w_ind_cmd_ready_*`, `w_ind_cmd_data_*`, `w_ind_rsp_valid_*`, `w_ind_rsp_ready_*`, `w_ind_rsp_data_*` with suffix `apb` or `serial` | APB ↔ `i_clk_serial`, one mailbox per direction |
 | ARBR | `u_xip_serial` → `u_arb` | `w_arb_xip_valid`, `w_arb_xip_ready`, `w_arb_xip_data` | `i_clk_serial` |
 | GRNT | `u_arb` ↔ `u_controller_engine` | `w_arb_cmd_valid`, `w_arb_cmd_ready`, `w_arb_cmd_data`, `w_arb_owner_xip`, `w_eng_busy`, `w_eng_done`, `w_eng_fl_err`, `w_eng_tx_err`, `w_eng_rx_err` | `i_clk_serial` |
 | TX | TX FIFOs → engines | `w_ctrl_tx_data`, `w_ctrl_tx_empty`, `w_ctrl_tx_pop`; `w_tgt_tx_data`, `w_tgt_tx_empty`, `w_tgt_tx_pop` | `i_clk_serial`; `w_clk_tgt_shift` |
-| RX | Engines → RX FIFOs | `w_ctrl_rx_push`, `w_ctrl_rx_push_data`, `w_ctrl_rx_full`; `w_tgt_rx_push`, `w_tgt_rx_push_data`, `w_tgt_rx_full` | `i_clk_serial`; `w_clk_tgt_sample` |
+| RX | Engines → RX FIFOs | `w_ctrl_rx_push`, `w_eng_rx_data`, `w_ctrl_rx_full`; `w_tgt_rx_push`, `w_tgt_rx_push_data`, `w_tgt_rx_full` | `i_clk_serial`; `w_clk_tgt_sample` |
 | CLKS | `u_tgt_fifo_clk` → target engine and FIFOs | `w_clk_tgt_sample`, `w_clk_tgt_shift` (ports `i_clk_tgt_sample`, `i_clk_tgt_shift` of the target engine) | Selected phases of external SCLK |
 | PINS | Engines ↔ `u_pin_mux` | `w_ctrl_io_o`, `w_ctrl_io_oe`, `w_tgt_io_o`, `w_tgt_io_oe` | Serial timing domain of the role |
-| IRQEV | Engines → CSR interrupt state | `w_ctrl_event_src` → `w_ctrl_event_apb`; `w_tgt_err_tgl_apb`, `w_tgt_rx_partial_err`, `w_tgt_frame_done`, `w_tgt_frame_cfg_err`, `w_ind_done_event_apb`, `w_ind_err_event_apb`, `reg_role_veto` | Into `i_clk_apb` |
+| IRQEV | Engines → CSR interrupt state | `w_ctrl_event_src` → `w_ctrl_event_apb`; `w_tgt_err_tgl_apb`, `w_tgt_rx_partial_err`, `w_tgt_frame_done`, `w_tgt_frame_cfg_err`, `w_ind_done_event_apb`, `w_ind_err_event_apb`, `w_role_veto_event` → `u_sts_irq` → `w_irq_set` | Into `i_clk_apb` |
 
 Target sample/shift clock structure: [draw.io source](figures/block_diagram/qspi_target_split_clock.drawio) and [diagram specification](figures/block_diagram/qspi_target_split_clock.json).
 
@@ -695,9 +696,9 @@ Sources in other clock domains reach APB through synchronizers, so `busy` follow
 
 | Configuration | Before (worst delay / cells / endpoints over a limit) | After (worst delay / cells) |
 |---|---|---|
-| Default | 2237 ps / 26 / 59 | 1083 ps / 13 |
-| XIP window on | 2120 ps / 29 / 68 | 1042 ps / 13 |
-| Largest | 2782 ps / 40 / 200 | 1307 ps / 13 |
+| Default | 2237 ps / 26 / 59 | 1047 ps / 13 |
+| XIP window on | 2120 ps / 29 / 68 | 1211 ps / 13 |
+| Largest | 2782 ps / 40 / 200 | 1280 ps / 13 |
 
 Latency from these fixes: a controller command starts at most two `i_clk_serial` cycles later, an AXI read burst is accepted or rejected three `i_clk_axi` cycles later, a target frame configuration write takes effect one `i_clk_apb` cycle later, and an APB FIFO access acts one `i_clk_apb` cycle after it completes, without a wait state.
 
@@ -736,7 +737,12 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 
 | Module | Responsibility | Parent / instance | Clock/reset domains |
 |---|---|---|---|
-| `m_qspi` | Top: protocol integration, status and interrupt logic, target configuration flops, mailbox request flops | Top | All |
+| `m_qspi` | Top: connections and instances only | Top | All |
+| `m_qspi_cfg_send` | Sends the AXI and serial configuration through their mailboxes when it changes; holds a command until the newest CTRL value has arrived | `m_qspi/u_cfg_send` | `i_clk_apb` |
+| `m_qspi_fifo_route` | Role selection of FIFO status, read data and registered push and pop strobes | `m_qspi/u_fifo_route` | `i_clk_apb` |
+| `m_qspi_sts_irq` | Busy, role lock, error code, sticky interrupt causes and the interrupt output | `m_qspi/u_sts_irq` | `i_clk_apb` |
+| `m_qspi_tgt_cfg` | Target enable and word-length decode; target settings held while a frame can run | `m_qspi/u_tgt_cfg` | `i_clk_apb`; APB reset and target reset |
+| `m_qspi_eng_route` | Returns engine results to the command owner, XIP or indirect; registered controller busy | `m_qspi/u_eng_route` | `i_clk_serial` |
 | `m_qspi_reset_sync` | Reset-release synchronization per domain, scan reset multiplexers | `m_qspi/u_rst_sync` | APB, AXI, serial; the target copy releases through APB |
 | `m_qspi_apb_decode` | APB address decode, response mux, role-routed FIFO windows, role-change veto | `m_qspi/u_apb_decode` | `i_clk_apb` |
 | `m_vlsit_csr_qspi` | Generated CSR register set | `m_qspi/u_csr_qspi` | `i_clk_apb` |
@@ -757,7 +763,7 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 | `m_qspi_event_sync` | Pulse crossing for the three controller error events (`m_vlsit_event_sync`) | `m_qspi/u_ctrl_event_sync` | `i_clk_serial` to `i_clk_apb` |
 | `m_qspi_sync_bus` | Two-flop synchronizers for independent level bits | `m_qspi/u_tgt_cs_sync_axi`, `u_tgt_cs_sync_apb`, `u_ctrl_sts_sync_apb`, `u_xip_sts_sync_apb`, `u_tgt_err_sync_apb` | Destination clock |
 
-`m_qspi` is not a pure structural wrapper: it also holds the small amount of glue logic named in its row.
+`m_qspi` is a pure structural wrapper: every flop and gate is in a submodule.
 
 ### 14.3 Synthesis assumptions
 
@@ -766,9 +772,9 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 | Top / source file list | Top module `m_qspi`; `rtl/filelist.f` is complete: it lists every shared cell and library module, so it elaborates alone (BUG-042, `TC_FILELIST`). |
 | Frontend version and options | SystemVerilog IEEE 1800-2017. Synthesis shall define `VLSIT_SYNTHESIS`: the shared synchronizers then use library cells instead of their simulation model with delays and random metastability. Simulation leaves it undefined. |
 | Parameters/configuration | AXI address/data/ID widths and maximum XIP burst are parameters with user-selected defaults; controller CS count is parameterized; legal values are checked at elaboration |
-| Libraries/corners | No library-specific RTL constructs; SoC integration supplies target library, corners and RC. The reproducible estimate uses `syn/run_syn.sh` with FreePDK45 (`syn/SYN_REPORT_2026-12-25.md`). |
+| Libraries/corners | No library-specific RTL constructs; SoC integration supplies target library, corners and RC. The reproducible estimate uses `syn/run_syn.sh` with FreePDK45 (`syn/SYN_REPORT_2026-12-26.md`). |
 | Memory flow | All FIFO storage is flops in `m_qspi_fifo_mem`; no memory macro is used or inferred |
-| Lint and rule check | Verilator on `rtl/filelist.f`: 0 errors, 58 warnings. VLSIT rule check (`vlsit_rtl_check.py`) of `rtl/m_qspi*.sv`: 0 errors and 49 warnings, all for logic in the top module (HIE-02, a rule added on 2026-12-25); see `syn/SYN_REPORT_2026-12-25.md`. |
+| Lint and rule check | Verilator on `rtl/filelist.f`: 0 errors, 58 warnings. VLSIT rule check (`vlsit_rtl_check.py`) of `rtl/m_qspi*.sv`: 0 errors and 0 warnings; see `syn/SYN_REPORT_2026-12-26.md`. |
 
 ## 15. Verification specification
 
@@ -776,7 +782,7 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 
 **Evidence today.** Two suites run with Icarus Verilog; Verilator runs the simulation tests of both for code coverage.
 
-- Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-017 of section 15.2 with the checkers and coverage of section 15.3 in five configurations, and TEST-017 also with an XIP window of 4 GiB - 4 KiB. The run of 2026-12-25 passed all 126 runs. Earlier runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. The checkers found no violation in 21,347 AXI read beats, 661,394 APB transfers and 5,653 serial commands. 875 of 875 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-25/summary.txt`.
+- Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-017 of section 15.2 with the checkers and coverage of section 15.3 in five configurations, and TEST-017 also with an XIP window of 4 GiB - 4 KiB. The run of 2026-12-26 passed all 126 runs. Earlier runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. The checkers found no violation in 21,347 AXI read beats, 661,394 APB transfers and 5,653 serial commands. 875 of 875 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-26/summary.txt`.
 - Bug tests: `verification/tests/run_bug_tests.sh` runs 48 testcases for the fixed defects, with structural checks for CDC cells, latches, scan control, SDC and timing. All 48 pass.
 - Code coverage: `verification/tests/run_coverage.sh` runs the specification tests with two seed sets and the simulation testcases of the bug benches in Verilator. All 289 runs passed. The result is in section 15.3.
 
@@ -820,14 +826,14 @@ Not done: formal proofs, a run with a commercial simulator, code coverage with a
 | COV-002 | AXI backpressure, APB errors, FIFO full/empty and overlapping requests | REQ-IF-001 through REQ-IF-003, REQ-ARCH-003 | Counters in `verification/env/tb_qspi_env.svh` | Success/error and stall bins hit for each enabled interface |
 | COV-003 | Line (with branches), expression, FSM and toggle coverage of the RTL files of this IP | All | Verilator, `verification/tests/run_coverage.sh` | Every type above 95 % in every module without the points of `verification/tests/cov_exclusions.txt` |
 
-**Code coverage, 2026-12-26** (`verification/sim/cov_2026-12-26/coverage.txt`). A point is one place in the RTL; its count is summed over instances, configurations, benches and seeds. The shared cells of `000_Common` and `001_AsyncGrayFIFO` are not counted.
+**Code coverage, 2026-12-26** (`verification/sim/cov_2026-12-26_r2/coverage.txt`). A point is one place in the RTL; its count is summed over instances, configurations, benches and seeds. The shared cells of `000_Common` and `001_AsyncGrayFIFO` are not counted.
 
 | Type | Nothing excluded | Without points that cannot change | Lowest module |
 |---|---|---|---|
-| Line, with branches | 592 of 594 (99.7 %) | 592 of 594 (99.7 %) | 98.8 % |
-| Expression | 1,317 of 1,329 (99.1 %) | 1,317 of 1,327 (99.2 %) | 97.9 % |
+| Line, with branches | 589 of 591 (99.7 %) | 589 of 591 (99.7 %) | 98.8 % |
+| Expression | 1,284 of 1,296 (99.1 %) | 1,284 of 1,294 (99.2 %) | 97.9 % |
 | FSM states / transitions | 12 of 12 / 8 of 8 (100 %) | 12 of 12 / 8 of 8 (100 %) | 100 % |
-| Toggle | 23,353 of 25,296 (92.3 %) | 23,300 of 23,318 (99.9 %) | 98.7 % |
+| Toggle | 24,087 of 26,032 (92.5 %) | 24,034 of 24,054 (99.9 %) | 98.3 % |
 
 The toggle goal is met only with the exclusions; without them seven modules are below 95 %, the lowest being the register block (75.1 %) and the pin multiplexer (76.0 %). The exclusion list names 1,978 toggle and 2 expression points with a reason each: reserved register bits, constants, tied inputs and bits that the parameter limits hold at 0. Nguyen Quan (user, in chat) approved the list on 2026-12-25 and the deletion of one entry, which tests now reach, on 2026-12-26. The report fails when a test changes an excluded point; for constants the step from the simulator's initial value at time 0 is allowed. The points still uncovered, such as default branches, FIFO overflow and underflow outputs and generator options that are off, stay counted and are listed in the report.
 

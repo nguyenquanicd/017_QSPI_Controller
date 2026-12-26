@@ -3,21 +3,13 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-11-03
+ * Date         : 2026-12-26
  * Description  : Structural CDC wrapper for APB indirect commands, AXI XIP requests/responses,
  *                and their bundled status/data paths.
  */
 `timescale 1ns/1ps
 
 module m_qspi_cdc #(
-  // Parameter Description: AXI address width for the XIP request bundle.
-  // Parameter values: 32 through 64; default is 32.
-  // Parameter unit: bit
-  parameter logic [31:0] PARA_AXI_ADDR_W = 32'd32,
-  // Parameter Description: AXI ID width for the XIP request bundle.
-  // Parameter values: 1 through 16; default is 1.
-  // Parameter unit: bit
-  parameter logic [31:0] PARA_AXI_ID_W = 32'd1,
   // Parameter Description: asynchronous FIFO depth for XIP response words.
   // Parameter values: power of two, 2 or greater; default is 16.
   // Parameter unit: count
@@ -25,7 +17,7 @@ module m_qspi_cdc #(
   localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
   localparam logic [31:0] LPARA_RSP_DATA_W = 32'd2,
   localparam logic [31:0] LPARA_XIP_CMD_W = 32'd136,
-  localparam logic [31:0] LPARA_XIP_META_W = PARA_AXI_ADDR_W + 32'd8 + 32'd3 + PARA_AXI_ID_W,
+  localparam logic [31:0] LPARA_XIP_META_W = 32'd8 + 32'd3,
   localparam logic [31:0] LPARA_XIP_REQ_DATA_W = LPARA_XIP_CMD_W + LPARA_XIP_META_W,
   localparam logic [31:0] LPARA_XIP_RSP_DATA_W = 32'd36
 ) (
@@ -70,6 +62,9 @@ module m_qspi_cdc #(
   output logic [LPARA_XIP_RSP_DATA_W-1:0] o_xip_rsp_data_axi,
   output logic                            o_xip_rsp_empty_axi
 );
+
+  // The response packer needs no read-side full flag.
+  logic w_unused_xip_rsp_rd_full;
 
   // APB indirect-command request bundle crosses into the serial domain atomically.
   m_qspi_mailbox #(
@@ -130,15 +125,13 @@ module m_qspi_cdc #(
     .i_wr_en    (i_xip_rsp_push_serial),
     .i_wr_data  (i_xip_rsp_data_serial),
     .o_full     (o_xip_rsp_full_serial),
-    .o_overflow (),
     .o_wr_thr   (o_xip_rsp_afull_serial),
     .i_clk_rd   (i_clk_axi),
     .i_rst_n_rd (i_rst_n_axi),
     .i_rd_en    (i_xip_rsp_pop_axi),
     .o_rd_data  (o_xip_rsp_data_axi),
     .o_empty    (o_xip_rsp_empty_axi),
-    .o_underflow(),
-    .o_rd_full  ()
+    .o_rd_full  (w_unused_xip_rsp_rd_full)
   );
 
 endmodule

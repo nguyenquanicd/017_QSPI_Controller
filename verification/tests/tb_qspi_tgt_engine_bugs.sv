@@ -22,8 +22,8 @@ module tb_qspi_tgt_engine_bugs;
   wire clk_shift  = (cpol != cpha) ? sclk : ~sclk;
 
   logic head_valid, head_token; logic [31:0] head_data; wire head_pop;
-  logic wr_en; logic [31:0] wr_data; wire full, ovf;
-  wire [31:0] tx_data; wire tx_empty, tx_pop, udf;
+  logic wr_en; logic [31:0] wr_data; wire full;
+  wire [31:0] tx_data; wire tx_empty, tx_pop;
   wire [3:0] io_o, io_oe; wire frame_done, frame_cfg_err, tx_err_tgl, rx_err_tgl, rx_partial;
   wire [31:0] rx_data; wire rx_push;
   logic target_apb, word_ok;
@@ -32,12 +32,12 @@ module tb_qspi_tgt_engine_bugs;
 
   m_qspi_async_fifo #(.PARA_FIFO_DEPTH(32'd16), .PARA_FIFO_DATA_W(32'd32)) u_tx_fifo (
     .i_clk_wr(clk_apb), .i_rst_n_wr(rst_n), .i_wr_en(wr_en), .i_wr_data(wr_data),
-    .o_full(full), .o_overflow(ovf),
+    .o_full(full),
 `ifndef OLD_RTL
     .o_wr_thr(), .o_rd_full(),
 `endif
     .i_clk_rd(clk_shift), .i_rst_n_rd(rst_n), .i_rd_en(tx_pop), .o_rd_data(tx_data),
-    .o_empty(tx_empty), .o_underflow(udf));
+    .o_empty(tx_empty));
 
   m_qspi_target_engine dut (
     .i_clk_apb(clk_apb), .i_rst_n_apb(rst_n),
@@ -55,7 +55,12 @@ module tb_qspi_tgt_engine_bugs;
     .i_head_valid(head_valid), .i_head_data(head_data), .i_head_token(head_token), .o_head_pop(head_pop),
     .i_tx_data(tx_data), .i_tx_empty(tx_empty), .o_tx_pop(tx_pop),
     .i_rx_full(1'b0), .o_rx_data(rx_data), .o_rx_push(rx_push),
-    .i_spi_io_i({3'b000, mosi}), .o_spi_io_o(io_o), .o_spi_io_oe(io_oe),
+`ifndef OLD_RTL
+    .i_spi_io0_i(mosi),
+`else
+    .i_spi_io_i({3'b000, mosi}),
+`endif
+    .o_spi_io_o(io_o), .o_spi_io_oe(io_oe),
     .o_frame_done(frame_done), .o_tx_err_tgl(tx_err_tgl), .o_rx_full_err_tgl(rx_err_tgl),
     .o_rx_partial_err(rx_partial));
 `ifdef OLD_RTL

@@ -14,7 +14,7 @@ sh verification/tests/run_req_tests.sh -r /path/to/rtl     # an RTL copy
 ```
 
 The full set took 26 minutes with 6 parallel runs (`-j 6`) on a loaded 12-core machine. `summary.log` in the output folder names
-the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-26/summary.txt`.
+the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-26_r2/summary.txt`.
 
 | Configuration | Parameters | Clocks APB / AXI / serial (ns) | Matrices |
 |---|---|---|---|
@@ -50,7 +50,7 @@ bash verification/tests/run_coverage.sh -o /path/to/out -s "200" -b 0      # reu
 Nine simulators are built: the six configurations above and one per bug bench. Building took about 45 minutes and the
 runs about 15 on a loaded 12-core machine. `cov_report.py` prints one table with nothing excluded and one without the points of
 `cov_exclusions.txt`. That list holds only points that cannot change, each with its reason; an entry that a test hits
-or that names nothing fails the report. The stored result is `../sim/cov_2026-12-26_r2/coverage.txt`.
+or that names nothing fails the report. The stored result is `../sim/cov_2026-12-26_r3/coverage.txt`.
 
 ## Bug testcases
 

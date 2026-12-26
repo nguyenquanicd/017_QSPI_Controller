@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-23
+ * Date         : 2026-12-26
  * Description  : Controller timing engine for Standard, Dual, Quad and QPI command phases.
  *                It serializes opcode/address/data, applies programmed SCLK and CS timing, and
  *                reports TX/RX FIFO faults without claiming flash-internal operation status.
@@ -233,7 +233,8 @@ module m_qspi_controller_engine #(
   logic [31:0] w_rx_acc_nxt;
   logic [31:0] w_rx_unit;
   logic [31:0] w_rx_word_nxt;
-  logic [31:0] w_out_shift;
+  logic [3:0]  w_out_first;
+  logic [3:0]  w_out_last;
 
   // The current-state register is isolated for FSM extraction and recoding.
   always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_fsm_ctrl
@@ -835,14 +836,18 @@ module m_qspi_controller_engine #(
     o_clk_spi_ctrl = reg_sclk;
     o_spi_cs_ctrl_n = reg_cs_n;
     o_spi_io_oe = reg_oe;
-    w_out_shift = reg_phase_shift;
-    if (reg_in_data)
-      w_out_shift = reg_tx_word_valid ? reg_tx_shift : 32'd0;
+    // Only the nibble at either end of the shifter can reach the pads.
+    w_out_first = reg_phase_shift[31:28];
+    w_out_last = reg_phase_shift[3:0];
+    if (reg_in_data) begin
+      w_out_first = reg_tx_word_valid ? reg_tx_shift[31:28] : 4'd0;
+      w_out_last = reg_tx_word_valid ? reg_tx_shift[3:0] : 4'd0;
+    end
     o_spi_io_o = 4'b0000;
     case (reg_lanes)
-      LPARA_LANES_2[2:0]: o_spi_io_o[1:0] = reg_lsb_first ? w_out_shift[1:0] : w_out_shift[31:30];
-      LPARA_LANES_4[2:0]: o_spi_io_o[3:0] = reg_lsb_first ? w_out_shift[3:0] : w_out_shift[31:28];
-      default:            o_spi_io_o[0]   = reg_lsb_first ? w_out_shift[0] : w_out_shift[31];
+      LPARA_LANES_2[2:0]: o_spi_io_o[1:0] = reg_lsb_first ? w_out_last[1:0] : w_out_first[3:2];
+      LPARA_LANES_4[2:0]: o_spi_io_o[3:0] = reg_lsb_first ? w_out_last : w_out_first;
+      default:            o_spi_io_o[0]   = reg_lsb_first ? w_out_last[0] : w_out_first[3];
     endcase
   end
 

@@ -32,16 +32,18 @@ module tb_qspi_afifo_contract #(parameter int DEPTH = 16);
     .i_wr_en     (wr_en),
     .i_wr_data   (wr_data),
     .o_full      (full),
-    .o_overflow  (overflow),
     .o_wr_thr    (wr_thr),
     .i_clk_rd    (clk_rd),
     .i_rst_n_rd  (rst_n),
     .i_rd_en     (rd_en),
     .o_rd_data   (rd_data),
     .o_empty     (empty),
-    .o_underflow (underflow),
     .o_rd_full   (rd_full)
   );
+
+  // The wrapper has no error outputs; the pulses are read at the shared FIFO.
+  assign overflow  = dut.u_afifo_wr.o_overflow;
+  assign underflow = dut.u_afifo_rd.o_underflow;
 
   integer errors = 0;
   integer n_ovf = 0, n_udf = 0, n_pop = 0;

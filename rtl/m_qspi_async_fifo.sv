@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-23
+ * Date         : 2026-12-26
  * Description  : Parameterized dual-clock FIFO wrapper reused for TX, RX and CDC payload queues.
  *                The underlying Gray FIFO is supplied by common_rtl.
  */
@@ -35,7 +35,6 @@ module m_qspi_async_fifo #(
   input  wire                         i_wr_en,
   input  wire  [PARA_FIFO_DATA_W-1:0] i_wr_data,
   output logic                        o_full,
-  output logic                        o_overflow,
   output logic                        o_wr_thr,
 
   // Read clock and reset
@@ -46,7 +45,6 @@ module m_qspi_async_fifo #(
   input  wire                         i_rd_en,
   output logic [PARA_FIFO_DATA_W-1:0] o_rd_data,
   output logic                        o_empty,
-  output logic                        o_underflow,
   output logic                        o_rd_full
 );
 
@@ -61,6 +59,16 @@ module m_qspi_async_fifo #(
   logic [LPARA_ADDR_W-1:0]     w_mem_wr_addr;
   logic [PARA_FIFO_DATA_W-1:0] w_mem_wr_data;
   logic [PARA_FIFO_DATA_W-1:0] w_mem_rd_data;
+
+  // Outputs of the shared FIFO that this wrapper does not need. A push while full and a pop while
+  // empty are blocked and classified by the users of the FIFO.
+  logic w_unused_full_thr;
+  logic w_unused_overflow;
+  logic w_unused_sw_rst_busy;
+  logic w_unused_empty_thr;
+  logic w_unused_underflow;
+  logic w_unused_rd_blk;
+  logic [LPARA_ADDR_W-1:0]     w_unused_mem_rd_addr;
 
   // The pointer, flag and synchronizer modules of the shared FIFO are used unchanged; only the
   // storage is local (BUG-039). The software reset is tied inactive because the top-level reset
@@ -81,9 +89,9 @@ module m_qspi_async_fifo #(
     .i_rd_gray     (w_rd_gray),
     .i_ack_rd      (w_ack_rd),
     .o_full        (o_full),
-    .o_full_thr    (),
-    .o_overflow    (o_overflow),
-    .o_sw_rst_busy (),
+    .o_full_thr    (w_unused_full_thr),
+    .o_overflow    (w_unused_overflow),
+    .o_sw_rst_busy (w_unused_sw_rst_busy),
     .o_wr_gray     (w_wr_gray),
     .o_req_wr      (w_req_wr),
     .o_mem_wr_en   (w_mem_wr_en),
@@ -105,12 +113,12 @@ module m_qspi_async_fifo #(
     .i_mem_rd_data (w_mem_rd_data),
     .o_rd_data     (o_rd_data),
     .o_empty       (o_empty),
-    .o_empty_thr   (),
-    .o_underflow   (o_underflow),
-    .o_rd_blk      (),
+    .o_empty_thr   (w_unused_empty_thr),
+    .o_underflow   (w_unused_underflow),
+    .o_rd_blk      (w_unused_rd_blk),
     .o_rd_gray     (w_rd_gray),
     .o_ack_rd      (w_ack_rd),
-    .o_mem_rd_addr ()
+    .o_mem_rd_addr (w_unused_mem_rd_addr)
   );
 
   m_qspi_fifo_mem #(

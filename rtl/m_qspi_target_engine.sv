@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-23
+ * Date         : 2026-12-26
  * Description  : Standard SPI target engine with independent sample-edge RX and shift-edge TX
  *                state (DEC-018). The final CPHA=1 sample needs no later SCLK edge.
  */
@@ -57,7 +57,7 @@ module m_qspi_target_engine #(
   output logic        o_rx_push,
 
   // Shared target pads and status events
-  input  wire  [3:0]  i_spi_io_i,
+  input  wire         i_spi_io0_i,
   output logic [3:0]  o_spi_io_o,
   output logic [3:0]  o_spi_io_oe,
   output logic        o_frame_done,
@@ -175,9 +175,9 @@ module m_qspi_target_engine #(
     // The word and the bit count are cleared by CS, so a new frame starts from zero.
     w_rx_word_nxt = reg_rx_word;
     if (w_rx_lsb_first)
-      w_rx_word_nxt[reg_rx_bit_count[4:0]] = i_spi_io_i[0];
+      w_rx_word_nxt[reg_rx_bit_count[4:0]] = i_spi_io0_i;
     else
-      w_rx_word_nxt = {reg_rx_word[30:0], i_spi_io_i[0]};
+      w_rx_word_nxt = {reg_rx_word[30:0], i_spi_io0_i};
     w_rx_word_complete = ~i_spi_cs_tgt_n & i_target_en & reg_rx_word_end;
     o_rx_push = w_rx_word_complete & ~i_rx_full;
     o_rx_data = w_rx_word_nxt;

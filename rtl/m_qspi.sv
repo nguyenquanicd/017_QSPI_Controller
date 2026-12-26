@@ -57,8 +57,8 @@ module m_qspi #(
   localparam logic [31:0] LPARA_NUM_CS_MAX = 32'd16,
   localparam logic [31:0] LPARA_FIFO_DEPTH_MIN = 32'd2,
   localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
-  localparam logic [31:0] LPARA_XIP_REQ_DATA_W = LPARA_CMD_DATA_W + PARA_AXI_ADDR_W +
-                                                LPARA_XIP_LEN_W + LPARA_XIP_SIZE_W + PARA_AXI_ID_W,
+  localparam logic [31:0] LPARA_XIP_REQ_DATA_W = LPARA_CMD_DATA_W + LPARA_XIP_LEN_W +
+                                                LPARA_XIP_SIZE_W,
   localparam logic [31:0] LPARA_CFG_AXI_W = 32'd84,
   localparam logic [31:0] LPARA_CTRL_CFG_W = 32'd3,
   localparam logic [31:0] LPARA_CTRL_EVENT_W = 32'd3,
@@ -276,6 +276,14 @@ module m_qspi #(
   logic w_ctrl_rx_full_apb;
   logic w_tgt_tx_nonempty_apb;
   logic w_tgt_rx_full_apb;
+  // Outputs without a user in this instance: status needs the TX fill level on the write side and
+  // the RX fill level on the read side; the two configuration mailboxes always accept.
+  logic w_unused_ctrl_tx_rd_full;
+  logic w_unused_ctrl_rx_wr_thr;
+  logic w_unused_tgt_tx_rd_full;
+  logic w_unused_tgt_rx_wr_thr;
+  logic w_unused_cfg_axi_valid;
+  logic w_unused_cfg_serial_valid;
   logic w_target_apb;
   logic w_tgt_word_len_ok_apb;
   logic w_role_lock;
@@ -320,10 +328,8 @@ module m_qspi #(
   // Interconnect declarations: AXI XIP request and response CDC.
   logic w_xip_req_valid_axi;
   logic w_xip_req_ready_axi;
-  logic [PARA_AXI_ADDR_W-1:0] w_xip_req_addr_axi;
   logic [LPARA_XIP_LEN_W-1:0] w_xip_req_len_axi;
   logic [LPARA_XIP_SIZE_W-1:0] w_xip_req_size_axi;
-  logic [PARA_AXI_ID_W-1:0] w_xip_req_id_axi;
   logic [LPARA_CMD_DATA_W-1:0] w_xip_req_cmd_axi;
   logic [LPARA_XIP_REQ_DATA_W-1:0] w_xip_req_bundle_axi;
   logic [$clog2(PARA_AXI_DATA_W / LPARA_BYTE_W)-1:0] w_xip_rsp_lane_axi;
@@ -427,10 +433,8 @@ module m_qspi #(
 
   // AXI-to-serial request metadata is kept with its command in one mailbox payload.
   assign w_xip_req_bundle_axi = {
-    w_xip_req_id_axi,
     w_xip_req_size_axi,
     w_xip_req_len_axi,
-    w_xip_req_addr_axi,
     w_xip_req_cmd_axi
   };
 
@@ -515,7 +519,7 @@ module m_qspi #(
     .i_src_data  (w_cfg_csr_bus),
     .i_clk_dst   (i_clk_axi),
     .i_rst_n_dst (w_rst_n_axi),
-    .o_dst_valid (),
+    .o_dst_valid (w_unused_cfg_axi_valid),
     .i_dst_ready (1'b1),
     .o_dst_data  (w_cfg_axi_bus)
   );
@@ -543,7 +547,7 @@ module m_qspi #(
     .i_src_data  (w_cfg_serial_bus),
     .i_clk_dst   (i_clk_serial),
     .i_rst_n_dst (w_rst_n_serial),
-    .o_dst_valid (),
+    .o_dst_valid (w_unused_cfg_serial_valid),
     .i_dst_ready (1'b1),
     .o_dst_data  (w_cfg_serial_bus_sync)
   );
@@ -804,15 +808,13 @@ module m_qspi #(
     .i_wr_en    (w_ctrl_tx_push),
     .i_wr_data  (w_tx_push_data),
     .o_full     (w_ctrl_tx_full),
-    .o_overflow (),
     .o_wr_thr   (w_ctrl_tx_nonempty_apb),
     .i_clk_rd   (i_clk_serial),
     .i_rst_n_rd (w_rst_n_serial),
     .i_rd_en    (w_ctrl_tx_pop),
     .o_rd_data  (w_ctrl_tx_data),
     .o_empty    (w_ctrl_tx_empty),
-    .o_underflow(),
-    .o_rd_full  ()
+    .o_rd_full  (w_unused_ctrl_tx_rd_full)
   );
 
   m_qspi_async_fifo #(
@@ -824,14 +826,12 @@ module m_qspi #(
     .i_wr_en    (w_ctrl_rx_push),
     .i_wr_data  (w_eng_rx_data),
     .o_full     (w_ctrl_rx_full),
-    .o_overflow (),
-    .o_wr_thr   (),
+    .o_wr_thr   (w_unused_ctrl_rx_wr_thr),
     .i_clk_rd   (i_clk_apb),
     .i_rst_n_rd (w_rst_n_apb),
     .i_rd_en    (w_ctrl_rx_pop),
     .o_rd_data  (w_ctrl_rx_data),
     .o_empty    (w_ctrl_rx_empty),
-    .o_underflow(),
     .o_rd_full  (w_ctrl_rx_full_apb)
   );
 
@@ -845,15 +845,13 @@ module m_qspi #(
     .i_wr_en    (w_tgt_tx_push),
     .i_wr_data  (w_tx_push_data),
     .o_full     (w_tgt_tx_full),
-    .o_overflow (),
     .o_wr_thr   (w_tgt_tx_nonempty_apb),
     .i_clk_rd   (w_clk_tgt_shift),
     .i_rst_n_rd (w_rst_n_target),
     .i_rd_en    (w_tgt_tx_pop),
     .o_rd_data  (w_tgt_tx_data),
     .o_empty    (w_tgt_tx_empty),
-    .o_underflow(),
-    .o_rd_full  ()
+    .o_rd_full  (w_unused_tgt_tx_rd_full)
   );
 
   m_qspi_async_fifo #(
@@ -865,14 +863,12 @@ module m_qspi #(
     .i_wr_en    (w_tgt_rx_push),
     .i_wr_data  (w_tgt_rx_push_data),
     .o_full     (w_tgt_rx_full),
-    .o_overflow (),
-    .o_wr_thr   (),
+    .o_wr_thr   (w_unused_tgt_rx_wr_thr),
     .i_clk_rd   (i_clk_apb),
     .i_rst_n_rd (w_rst_n_apb),
     .i_rd_en    (w_tgt_rx_pop),
     .o_rd_data  (w_tgt_rx_data),
     .o_empty    (w_tgt_rx_empty),
-    .o_underflow(),
     .o_rd_full  (w_tgt_rx_full_apb)
   );
 
@@ -955,7 +951,7 @@ module m_qspi #(
     .i_rx_full         (w_tgt_rx_full),
     .o_rx_data         (w_tgt_rx_push_data),
     .o_rx_push         (w_tgt_rx_push),
-    .i_spi_io_i        (i_spi_io_i),
+    .i_spi_io0_i       (i_spi_io_i[0]),
     .o_spi_io_o        (w_tgt_io_o),
     .o_spi_io_oe       (w_tgt_io_oe),
     .o_frame_done      (w_tgt_frame_done),
@@ -1091,10 +1087,8 @@ module m_qspi #(
     .i_xip_mode_value   (w_cfg_axi_bus[7:0]),
     .o_xip_req_valid    (w_xip_req_valid_axi),
     .i_xip_req_ready    (w_xip_req_ready_axi),
-    .o_xip_req_addr     (w_xip_req_addr_axi),
     .o_xip_req_len      (w_xip_req_len_axi),
     .o_xip_req_size     (w_xip_req_size_axi),
-    .o_xip_req_id       (w_xip_req_id_axi),
     .o_xip_req_cmd_data (w_xip_req_cmd_axi),
     .o_xip_rsp_lane     (w_xip_rsp_lane_axi),
     .o_xip_rsp_len      (w_xip_rsp_len_axi),
@@ -1129,8 +1123,6 @@ module m_qspi #(
 
   // Cross indirect and XIP command bundles plus the XIP return stream between clock domains.
   m_qspi_cdc #(
-    .PARA_AXI_ADDR_W(PARA_AXI_ADDR_W),
-    .PARA_AXI_ID_W  (PARA_AXI_ID_W),
     .PARA_FIFO_DEPTH(PARA_FIFO_DEPTH)
   ) u_cdc (
     .i_clk_apb             (i_clk_apb),
@@ -1167,10 +1159,7 @@ module m_qspi #(
   );
 
   // Convert accepted AXI burst metadata into one controller-domain XIP command.
-  m_qspi_xip_serial #(
-    .PARA_AXI_ADDR_W(PARA_AXI_ADDR_W),
-    .PARA_AXI_ID_W  (PARA_AXI_ID_W)
-  ) u_xip_serial (
+  m_qspi_xip_serial u_xip_serial (
     .i_clk_serial       (i_clk_serial),
     .i_rst_n_serial     (w_rst_n_serial),
     .i_req_valid        (w_xip_req_valid_serial),

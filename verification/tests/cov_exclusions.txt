@@ -3,6 +3,7 @@
 # does not are never excluded: they stay in the list of uncovered points.
 # Approved by Nguyen Quan (user, in chat) on 2026-12-25; a new or changed entry needs a new approval.
 # On 2026-12-26 the user approved deleting one entry of m_qspi_indirect.sv that tests now reach.
+# On 2026-12-26 the user also approved deleting 41 entries of XIP request bits that the RTL no longer has.
 # toggle <file> <signal>[<hi>:<lo>] # reason        expr|line <file> <text in the point name> # reason
 # const is toggle for a net with a fixed value: only its 0->1 step at time 0 may be hit
 
@@ -120,46 +121,3 @@ toggle m_qspi_controller_engine.sv reg_opcode_lanes[1] # values 1 and 4 only
 toggle m_qspi_controller_engine.sv w_seq_nxt_state[3] # states 3 to 7 only
 toggle m_qspi_controller_engine.sv reg_seq_nxt_state[3] # states 3 to 7 only
 toggle m_qspi_async_fifo.sv gen_wr_level.reg_wr_level[6:5] # this FIFO holds one XIP burst, at most 16 words
-# XIP request bundle above the command: AXI address, length, size and ID. The window ends below 2^32, so the address
-# bits 63:32 are 0 (199:168 with a 64-bit address, 175:168 with a 40-bit one; length and size follow the address).
-toggle m_qspi.sv w_xip_req_addr_axi[63:32] # address bits above 31 of an XIP request are 0
-toggle m_qspi_axi_xip.sv o_xip_req_addr[63:32] # address bits above 31 of an XIP request are 0
-toggle m_qspi.sv w_xip_req_bundle_axi[199:191] # address bits above 31 of an XIP request are 0
-toggle m_qspi_cdc.sv i_xip_req_data_axi[199:191] # address bits above 31 of an XIP request are 0
-toggle m_qspi.sv w_xip_req_bundle_serial[199:191] # address bits above 31 of an XIP request are 0
-toggle m_qspi.sv w_xip_req_bundle_serial[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
-toggle m_qspi.sv w_xip_req_bundle_serial[183:180] # upper address or length bits, 0 in every configuration
-toggle m_qspi.sv w_xip_req_bundle_serial[186] # upper address or size bit 2, 0 in every configuration
-toggle m_qspi.sv w_xip_req_bundle_serial[207:204] # length bits 7:4: an accepted burst has at most 16 beats
-toggle m_qspi.sv w_xip_req_bundle_serial[210] # size bit 2: an accepted beat has at most 4 bytes
-toggle m_qspi_cdc.sv o_xip_req_data_serial[199:191] # address bits above 31 of an XIP request are 0
-toggle m_qspi_cdc.sv o_xip_req_data_serial[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
-toggle m_qspi_cdc.sv o_xip_req_data_serial[183:180] # upper address or length bits, 0 in every configuration
-toggle m_qspi_cdc.sv o_xip_req_data_serial[186] # upper address or size bit 2, 0 in every configuration
-toggle m_qspi_cdc.sv o_xip_req_data_serial[207:204] # length bits 7:4: an accepted burst has at most 16 beats
-toggle m_qspi_cdc.sv o_xip_req_data_serial[210] # size bit 2: an accepted beat has at most 4 bytes
-toggle m_qspi_xip_serial.sv i_req_data[199:191] # address bits above 31 of an XIP request are 0
-toggle m_qspi_xip_serial.sv i_req_data[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
-toggle m_qspi_xip_serial.sv i_req_data[183:180] # upper address or length bits, 0 in every configuration
-toggle m_qspi_xip_serial.sv i_req_data[186] # upper address or size bit 2, 0 in every configuration
-toggle m_qspi_xip_serial.sv i_req_data[207:204] # length bits 7:4: an accepted burst has at most 16 beats
-toggle m_qspi_xip_serial.sv i_req_data[210] # size bit 2: an accepted beat has at most 4 bytes
-toggle m_qspi_mailbox.sv reg_src_data[199:191] # address bits above 31 of an XIP request are 0
-toggle m_qspi_mailbox.sv reg_src_data[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
-toggle m_qspi_mailbox.sv reg_src_data[183:180] # upper address or length bits, 0 in every configuration
-toggle m_qspi_mailbox.sv reg_src_data[186] # upper address or size bit 2, 0 in every configuration
-toggle m_qspi_mailbox.sv reg_src_data[207:204] # length bits 7:4: an accepted burst has at most 16 beats
-toggle m_qspi_mailbox.sv reg_src_data[210] # size bit 2: an accepted beat has at most 4 bytes
-toggle m_qspi_mailbox.sv reg_dst_data[199:191] # address bits above 31 of an XIP request are 0
-toggle m_qspi_mailbox.sv reg_dst_data[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
-toggle m_qspi_mailbox.sv reg_dst_data[183:180] # upper address or length bits, 0 in every configuration
-toggle m_qspi_mailbox.sv reg_dst_data[186] # upper address or size bit 2, 0 in every configuration
-toggle m_qspi_mailbox.sv reg_dst_data[207:204] # length bits 7:4: an accepted burst has at most 16 beats
-toggle m_qspi_mailbox.sv reg_dst_data[210] # size bit 2: an accepted beat has at most 4 bytes
-toggle m_qspi_mailbox.sv o_dst_data[199:191] # address bits above 31 of an XIP request are 0
-toggle m_qspi_mailbox.sv o_dst_data[175:172] # address bits above 31 of an XIP request are 0 (32-bit and 40-bit address: also length bits 7:4, at most 16 beats)
-toggle m_qspi_mailbox.sv o_dst_data[183:180] # upper address or length bits, 0 in every configuration
-toggle m_qspi_mailbox.sv o_dst_data[186] # upper address or size bit 2, 0 in every configuration
-toggle m_qspi_mailbox.sv o_dst_data[207:204] # length bits 7:4: an accepted burst has at most 16 beats
-toggle m_qspi_mailbox.sv o_dst_data[210] # size bit 2: an accepted beat has at most 4 bytes
-toggle m_qspi_mailbox.sv i_src_data[199:191] # address bits above 31 of an XIP request are 0

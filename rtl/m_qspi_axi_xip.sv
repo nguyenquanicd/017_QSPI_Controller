@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-23
+ * Date         : 2026-12-26
  * Description  : AXI4 subordinate for read-only XIP. It validates requests, reports write errors,
  *                and exchanges one read burst at a time with the controller-side request path.
  */
@@ -126,10 +126,8 @@ module m_qspi_axi_xip #(
   // XIP request path to the controller-domain CDC
   output logic                         o_xip_req_valid,
   input  wire                          i_xip_req_ready,
-  output logic [PARA_AXI_ADDR_W-1:0]   o_xip_req_addr,
   output logic [7:0]                   o_xip_req_len,
   output logic [2:0]                   o_xip_req_size,
-  output logic [PARA_AXI_ID_W-1:0]     o_xip_req_id,
   output logic [LPARA_CMD_DATA_W-1:0]  o_xip_req_cmd_data,
 
   // Accepted burst metadata for the AXI-side response packer
@@ -188,6 +186,14 @@ module m_qspi_axi_xip #(
   logic w_rd_last;
   logic w_wr_last;
   logic w_aw_accept;
+  logic w_unused_axi_attr;
+
+  // AXI4 attributes that do not change the answer: every write ends in SLVERR, and a read ignores
+  // its cache, protection, QoS and region attributes.
+  assign w_unused_axi_attr = (^{i_axi_awaddr, i_axi_awsize, i_axi_awburst, i_axi_awlock,
+                                i_axi_awcache, i_axi_awprot, i_axi_awqos, i_axi_awregion,
+                                i_axi_wdata, i_axi_wstrb, i_axi_arcache, i_axi_arprot,
+                                i_axi_arqos, i_axi_arregion});
 
   // Validate the captured burst geometry before issuing any controller request. A burst inside one
   // 4 KiB page has the page number of its start address, so only the page offset is added.
@@ -266,11 +272,8 @@ module m_qspi_axi_xip #(
     o_axi_rlast   = 1'b0;
     o_axi_rvalid  = 1'b0;
     o_xip_req_valid = reg_req_pending;
-    o_xip_req_addr  = '0;
-    o_xip_req_addr[31:0] = reg_req_cmd_data[LPARA_CMD_ADDR_LSB +: LPARA_FLASH_ADDR_W];
     o_xip_req_len   = reg_req_len;
     o_xip_req_size  = reg_req_size;
-    o_xip_req_id    = reg_rd_id;
     o_xip_req_cmd_data = reg_req_cmd_data;
     o_xip_rsp_lane = reg_rsp_addr[LPARA_RSP_LANE_W-1:0];
     o_xip_rsp_len = reg_req_len;

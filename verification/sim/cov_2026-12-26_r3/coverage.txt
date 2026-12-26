@@ -1,0 +1,168 @@
+Code coverage of m_qspi
+date      2026-12-26 15:13:32 +0700
+tool      Verilator 5.055 devel rev v5.054-666-g82c52b78e (mod)
+commit    9f504b90d6469dbce90a29c638136fefc76b8b35
+rtl       MODIFIED:  M rtl/m_qspi.sv  M rtl/m_qspi_async_fifo.sv  M rtl/m_qspi_axi_xip.sv  M rtl/m_qspi_cdc.sv  M rtl/m_qspi_controller_engine.sv  M rtl/m_qspi_target_engine.sv  M rtl/m_qspi_xip_serial.sv 
+seeds     offsets 0 100
+runs      291 of 291 passed
+list      report computed again from the data of this run after 41 outdated entries were deleted from cov_exclusions.txt
+
+Raw coverage, nothing excluded
+module                                          line                 expr            fsm_state              fsm_arc               toggle
+m_qspi.sv                                          -                    -                    -                    -    5767/5936  97.15%
+m_qspi_apb_decode.sv                   28/28 100.00%        28/28 100.00%                    -                    -      588/588 100.00%
+m_qspi_arbiter.sv                      26/26 100.00%        59/59 100.00%                    -                    -    1096/1146  95.64%
+m_qspi_async_fifo.sv                     5/5 100.00%        85/85 100.00%                    -                    -      467/494  94.53%
+m_qspi_axi_xip.sv                      56/56 100.00%        85/85 100.00%                    -                    -    2586/2886  89.60%
+m_qspi_cdc.sv                                      -                    -                    -                    -    1229/1332  92.27%
+m_qspi_cfg_send.sv                       8/8 100.00%        25/25 100.00%                    -                    -      374/374 100.00%
+m_qspi_controller_engine.sv          182/183  99.45%      296/297  99.66%        12/12 100.00%          8/8 100.00%    1850/1860  99.46%
+m_qspi_eng_route.sv                      3/3 100.00%        27/27 100.00%                    -                    -        40/40 100.00%
+m_qspi_event_sync.sv                               -                    -                    -                    -        20/20 100.00%
+m_qspi_fifo_mem.sv                     10/10 100.00%          4/4 100.00%                    -                    -      926/926 100.00%
+m_qspi_fifo_route.sv                     5/5 100.00%        24/24 100.00%                    -                    -      442/442 100.00%
+m_qspi_indirect.sv                     19/19 100.00%        38/40  95.00%                    -                    -      803/858  93.59%
+m_qspi_mailbox.sv                      12/12 100.00%        15/15 100.00%                    -                    -    1172/1202  97.50%
+m_qspi_pin_mux.sv                        3/3 100.00%                    -                    -                    -        38/50  76.00%
+m_qspi_reset_sync.sv                               -                    -                    -                    -        32/32 100.00%
+m_qspi_sts_irq.sv                        3/3 100.00%        33/33 100.00%                    -                    -      118/120  98.33%
+m_qspi_sync_bus.sv                                 -                    -                    -                    -        12/12 100.00%
+m_qspi_target_engine.sv                80/81  98.77%      153/156  98.08%                    -                    -      676/694  97.41%
+m_qspi_target_tx_head.sv               11/11 100.00%          9/9 100.00%                    -                    -      218/218 100.00%
+m_qspi_tgt_cfg.sv                        8/8 100.00%        20/20 100.00%                    -                    -        78/78 100.00%
+m_qspi_tgt_fifo_clock.sv                           -                    -                    -                    -        36/36 100.00%
+m_qspi_xip_rsp_pack.sv                 16/16 100.00%        31/31 100.00%                    -                    -    1278/1294  98.76%
+m_qspi_xip_serial.sv                   20/20 100.00%        46/47  97.87%                    -                    -      864/962  89.81%
+m_vlsit_csr_qspi.sv                    94/94 100.00%      308/313  98.40%                    -                    -    1992/2654  75.06%
+TOTAL                                589/591  99.66%    1286/1298  99.08%        12/12 100.00%          8/8 100.00%  22702/24254  93.60%
+
+Coverage without the points that cannot change (cov_exclusions.txt)
+module                                          line                 expr            fsm_state              fsm_arc               toggle
+m_qspi.sv                                          -                    -                    -                    -    5764/5774  99.83%
+m_qspi_apb_decode.sv                   28/28 100.00%        28/28 100.00%                    -                    -      588/588 100.00%
+m_qspi_arbiter.sv                      26/26 100.00%        59/59 100.00%                    -                    -    1096/1096 100.00%
+m_qspi_async_fifo.sv                     5/5 100.00%        85/85 100.00%                    -                    -      461/472  97.67%
+m_qspi_axi_xip.sv                      56/56 100.00%        85/85 100.00%                    -                    -    2562/2564  99.92%
+m_qspi_cdc.sv                                      -                    -                    -                    -    1228/1238  99.19%
+m_qspi_cfg_send.sv                       8/8 100.00%        25/25 100.00%                    -                    -      374/374 100.00%
+m_qspi_controller_engine.sv          182/183  99.45%      296/297  99.66%        12/12 100.00%          8/8 100.00%    1850/1854  99.78%
+m_qspi_eng_route.sv                      3/3 100.00%        27/27 100.00%                    -                    -        40/40 100.00%
+m_qspi_event_sync.sv                               -                    -                    -                    -        20/20 100.00%
+m_qspi_fifo_mem.sv                     10/10 100.00%          4/4 100.00%                    -                    -      926/926 100.00%
+m_qspi_fifo_route.sv                     5/5 100.00%        24/24 100.00%                    -                    -      442/442 100.00%
+m_qspi_indirect.sv                     19/19 100.00%        38/38 100.00%                    -                    -      802/802 100.00%
+m_qspi_mailbox.sv                      12/12 100.00%        15/15 100.00%                    -                    -    1172/1202  97.50%
+m_qspi_pin_mux.sv                        3/3 100.00%                    -                    -                    -        38/38 100.00%
+m_qspi_reset_sync.sv                               -                    -                    -                    -        32/32 100.00%
+m_qspi_sts_irq.sv                        3/3 100.00%        33/33 100.00%                    -                    -      118/120  98.33%
+m_qspi_sync_bus.sv                                 -                    -                    -                    -        12/12 100.00%
+m_qspi_target_engine.sv                80/81  98.77%      153/156  98.08%                    -                    -      676/682  99.12%
+m_qspi_target_tx_head.sv               11/11 100.00%          9/9 100.00%                    -                    -      218/218 100.00%
+m_qspi_tgt_cfg.sv                        8/8 100.00%        20/20 100.00%                    -                    -        78/78 100.00%
+m_qspi_tgt_fifo_clock.sv                           -                    -                    -                    -        36/36 100.00%
+m_qspi_xip_rsp_pack.sv                 16/16 100.00%        31/31 100.00%                    -                    -    1278/1278 100.00%
+m_qspi_xip_serial.sv                   20/20 100.00%        46/47  97.87%                    -                    -      864/874  98.86%
+m_vlsit_csr_qspi.sv                    94/94 100.00%      308/313  98.40%                    -                    -    1974/1974 100.00%
+TOTAL                                589/591  99.66%    1286/1296  99.23%        12/12 100.00%          8/8 100.00%  22649/22734  99.63%
+
+excluded points: line 0 of 591, expr 2 of 1298, fsm_state 0 of 12, fsm_arc 0 of 8, toggle 1520 of 24254
+GOAL PASS: every type above 95 % in every module
+
+uncovered points: 97
+MISS expr m_qspi_controller_engine.sv:263:68 ((reg_format != LPARA_FMT_STD[2:0])==1 && reg_target_role==1) => 1
+MISS expr m_qspi_target_engine.sv:398:78 (w_head_available==1 && i_cpha_cfg==0 && reg_tx_commit_prefetch==1) => 0
+MISS expr m_qspi_target_engine.sv:398:78 (w_head_available==1 && reg_tx_prefetch_valid==1 && reg_tx_commit_prefetch==1) => 0
+MISS expr m_qspi_target_engine.sv:398:78 (w_head_available==1 && w_tx_word_wrap==0 && reg_tx_commit_prefetch==1) => 0
+MISS expr m_qspi_xip_serial.sv:116:26 (reg_xip_active==1 && i_xip_cmd_done==1 && (reg_bytes_left != 17'h0)==1) => 1
+MISS expr m_vlsit_csr_qspi.sv:280:41 ((PARA_ASYNCHRONOUS == 32'h1)==1) => 1
+MISS expr m_vlsit_csr_qspi.sv:281:43 ((PARA_ASYNCHRONOUS == 32'h1)==1) => 1
+MISS expr m_vlsit_csr_qspi.sv:288:27 (i_protect_en==1) => 1
+MISS expr m_vlsit_csr_qspi.sv:289:27 (i_slverr_en==0) => 0
+MISS expr m_vlsit_csr_qspi.sv:331:26 (i_slverr_en==0) => 0
+MISS line m_qspi_controller_engine.sv:434:7 case
+MISS line m_qspi_target_engine.sv:318:9 case
+MISS toggle m_qspi.sv:346:36 w_xip_req_bundle_serial[140]:0->1
+MISS toggle m_qspi.sv:346:36 w_xip_req_bundle_serial[140]:1->0
+MISS toggle m_qspi.sv:346:36 w_xip_req_bundle_serial[141]:0->1
+MISS toggle m_qspi.sv:346:36 w_xip_req_bundle_serial[141]:1->0
+MISS toggle m_qspi.sv:346:36 w_xip_req_bundle_serial[142]:0->1
+MISS toggle m_qspi.sv:346:36 w_xip_req_bundle_serial[142]:1->0
+MISS toggle m_qspi.sv:346:36 w_xip_req_bundle_serial[143]:0->1
+MISS toggle m_qspi.sv:346:36 w_xip_req_bundle_serial[143]:1->0
+MISS toggle m_qspi.sv:346:36 w_xip_req_bundle_serial[146]:0->1
+MISS toggle m_qspi.sv:346:36 w_xip_req_bundle_serial[146]:1->0
+MISS toggle m_qspi_async_fifo.sv:65:9 w_unused_full_thr:1->0
+MISS toggle m_qspi_async_fifo.sv:66:9 w_unused_overflow:0->1
+MISS toggle m_qspi_async_fifo.sv:66:9 w_unused_overflow:1->0
+MISS toggle m_qspi_async_fifo.sv:67:9 w_unused_sw_rst_busy:0->1
+MISS toggle m_qspi_async_fifo.sv:67:9 w_unused_sw_rst_busy:1->0
+MISS toggle m_qspi_async_fifo.sv:69:9 w_unused_underflow:0->1
+MISS toggle m_qspi_async_fifo.sv:69:9 w_unused_underflow:1->0
+MISS toggle m_qspi_async_fifo.sv:70:9 w_unused_rd_blk:0->1
+MISS toggle m_qspi_async_fifo.sv:70:9 w_unused_rd_blk:1->0
+MISS toggle m_qspi_async_fifo.sv:161:31 gen_wr_level.reg_wr_level[4]:0->1
+MISS toggle m_qspi_async_fifo.sv:161:31 gen_wr_level.reg_wr_level[4]:1->0
+MISS toggle m_qspi_axi_xip.sv:181:29 w_ar_end_addr[64]:0->1
+MISS toggle m_qspi_axi_xip.sv:181:29 w_ar_end_addr[64]:1->0
+MISS toggle m_qspi_cdc.sv:54:43 o_xip_req_data_serial[140]:0->1
+MISS toggle m_qspi_cdc.sv:54:43 o_xip_req_data_serial[140]:1->0
+MISS toggle m_qspi_cdc.sv:54:43 o_xip_req_data_serial[141]:0->1
+MISS toggle m_qspi_cdc.sv:54:43 o_xip_req_data_serial[141]:1->0
+MISS toggle m_qspi_cdc.sv:54:43 o_xip_req_data_serial[142]:0->1
+MISS toggle m_qspi_cdc.sv:54:43 o_xip_req_data_serial[142]:1->0
+MISS toggle m_qspi_cdc.sv:54:43 o_xip_req_data_serial[143]:0->1
+MISS toggle m_qspi_cdc.sv:54:43 o_xip_req_data_serial[143]:1->0
+MISS toggle m_qspi_cdc.sv:54:43 o_xip_req_data_serial[146]:0->1
+MISS toggle m_qspi_cdc.sv:54:43 o_xip_req_data_serial[146]:1->0
+MISS toggle m_qspi_controller_engine.sv:139:16 reg_target_role:0->1
+MISS toggle m_qspi_controller_engine.sv:139:16 reg_target_role:1->0
+MISS toggle m_qspi_controller_engine.sv:183:16 reg_unit_cnt[5]:0->1
+MISS toggle m_qspi_controller_engine.sv:183:16 reg_unit_cnt[5]:1->0
+MISS toggle m_qspi_mailbox.sv:34:34 o_dst_data[140]:0->1
+MISS toggle m_qspi_mailbox.sv:34:34 o_dst_data[140]:1->0
+MISS toggle m_qspi_mailbox.sv:34:34 o_dst_data[141]:0->1
+MISS toggle m_qspi_mailbox.sv:34:34 o_dst_data[141]:1->0
+MISS toggle m_qspi_mailbox.sv:34:34 o_dst_data[142]:0->1
+MISS toggle m_qspi_mailbox.sv:34:34 o_dst_data[142]:1->0
+MISS toggle m_qspi_mailbox.sv:34:34 o_dst_data[143]:0->1
+MISS toggle m_qspi_mailbox.sv:34:34 o_dst_data[143]:1->0
+MISS toggle m_qspi_mailbox.sv:34:34 o_dst_data[146]:0->1
+MISS toggle m_qspi_mailbox.sv:34:34 o_dst_data[146]:1->0
+MISS toggle m_qspi_mailbox.sv:42:27 reg_src_data[140]:0->1
+MISS toggle m_qspi_mailbox.sv:42:27 reg_src_data[140]:1->0
+MISS toggle m_qspi_mailbox.sv:42:27 reg_src_data[141]:0->1
+MISS toggle m_qspi_mailbox.sv:42:27 reg_src_data[141]:1->0
+MISS toggle m_qspi_mailbox.sv:42:27 reg_src_data[142]:0->1
+MISS toggle m_qspi_mailbox.sv:42:27 reg_src_data[142]:1->0
+MISS toggle m_qspi_mailbox.sv:42:27 reg_src_data[143]:0->1
+MISS toggle m_qspi_mailbox.sv:42:27 reg_src_data[143]:1->0
+MISS toggle m_qspi_mailbox.sv:42:27 reg_src_data[146]:0->1
+MISS toggle m_qspi_mailbox.sv:42:27 reg_src_data[146]:1->0
+MISS toggle m_qspi_mailbox.sv:43:27 reg_dst_data[140]:0->1
+MISS toggle m_qspi_mailbox.sv:43:27 reg_dst_data[140]:1->0
+MISS toggle m_qspi_mailbox.sv:43:27 reg_dst_data[141]:0->1
+MISS toggle m_qspi_mailbox.sv:43:27 reg_dst_data[141]:1->0
+MISS toggle m_qspi_mailbox.sv:43:27 reg_dst_data[142]:0->1
+MISS toggle m_qspi_mailbox.sv:43:27 reg_dst_data[142]:1->0
+MISS toggle m_qspi_mailbox.sv:43:27 reg_dst_data[143]:0->1
+MISS toggle m_qspi_mailbox.sv:43:27 reg_dst_data[143]:1->0
+MISS toggle m_qspi_mailbox.sv:43:27 reg_dst_data[146]:0->1
+MISS toggle m_qspi_mailbox.sv:43:27 reg_dst_data[146]:1->0
+MISS toggle m_qspi_sts_irq.sv:52:22 o_err_code[2]:0->1
+MISS toggle m_qspi_sts_irq.sv:52:22 o_err_code[2]:1->0
+MISS toggle m_qspi_target_engine.sv:73:15 reg_tx_bit_idx[5]:0->1
+MISS toggle m_qspi_target_engine.sv:73:15 reg_tx_bit_idx[5]:1->0
+MISS toggle m_qspi_target_engine.sv:82:16 reg_rx_word[31]:0->1
+MISS toggle m_qspi_target_engine.sv:82:16 reg_rx_word[31]:1->0
+MISS toggle m_qspi_target_engine.sv:84:15 reg_rx_bit_count[5]:0->1
+MISS toggle m_qspi_target_engine.sv:84:15 reg_rx_bit_count[5]:1->0
+MISS toggle m_qspi_xip_serial.sv:30:39 i_req_data[140]:0->1
+MISS toggle m_qspi_xip_serial.sv:30:39 i_req_data[140]:1->0
+MISS toggle m_qspi_xip_serial.sv:30:39 i_req_data[141]:0->1
+MISS toggle m_qspi_xip_serial.sv:30:39 i_req_data[141]:1->0
+MISS toggle m_qspi_xip_serial.sv:30:39 i_req_data[142]:0->1
+MISS toggle m_qspi_xip_serial.sv:30:39 i_req_data[142]:1->0
+MISS toggle m_qspi_xip_serial.sv:30:39 i_req_data[143]:0->1
+MISS toggle m_qspi_xip_serial.sv:30:39 i_req_data[143]:1->0
+MISS toggle m_qspi_xip_serial.sv:30:39 i_req_data[146]:0->1
+MISS toggle m_qspi_xip_serial.sv:30:39 i_req_data[146]:1->0

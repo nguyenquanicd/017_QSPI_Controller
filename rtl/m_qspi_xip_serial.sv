@@ -3,29 +3,20 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-23
+ * Date         : 2026-12-26
  * Description  : Accepts one XIP burst command, arbitrates it as a controller request, and routes
  *                returned serial words into an asynchronous AXI-response FIFO.
  */
 `timescale 1ns/1ps
 
 module m_qspi_xip_serial #(
-  // Parameter Description: AXI address width used in the CDC request bundle.
-  // Parameter values: 32 through 64; default is 32.
-  // Parameter unit: bit
-  parameter logic [31:0] PARA_AXI_ADDR_W = 32'd32,
-  // Parameter Description: AXI ID width used in the CDC request bundle.
-  // Parameter values: 1 through 16; default is 1.
-  // Parameter unit: bit
-  parameter logic [31:0] PARA_AXI_ID_W = 32'd1,
+  // The request bundle is {size, len, cmd}: the flash address is inside the command.
   localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
   localparam logic [31:0] LPARA_REQ_LEN_W = 32'd8,
   localparam logic [31:0] LPARA_REQ_SIZE_W = 32'd3,
-  localparam logic [31:0] LPARA_REQ_ADDR_LSB = LPARA_CMD_DATA_W,
-  localparam logic [31:0] LPARA_REQ_LEN_LSB = LPARA_REQ_ADDR_LSB + PARA_AXI_ADDR_W,
+  localparam logic [31:0] LPARA_REQ_LEN_LSB = LPARA_CMD_DATA_W,
   localparam logic [31:0] LPARA_REQ_SIZE_LSB = LPARA_REQ_LEN_LSB + LPARA_REQ_LEN_W,
-  localparam logic [31:0] LPARA_REQ_ID_LSB = LPARA_REQ_SIZE_LSB + LPARA_REQ_SIZE_W,
-  localparam logic [31:0] LPARA_REQ_DATA_W = LPARA_REQ_ID_LSB + PARA_AXI_ID_W,
+  localparam logic [31:0] LPARA_REQ_DATA_W = LPARA_REQ_SIZE_LSB + LPARA_REQ_SIZE_W,
   localparam logic [31:0] LPARA_BYTES_PER_WORD = 32'd4,
   localparam logic [31:0] LPARA_RSP_DATA_W = 32'd36
 ) (

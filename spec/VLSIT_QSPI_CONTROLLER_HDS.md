@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.17"
+version: "0.18"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.18 | 2026-12-26 | Lint cleanup (14.3): no lint warning is left in the `m_qspi*.sv` files. The XIP request mailbox no longer carries the AXI address and ID, which the serial domain does not use, and the FIFO wrapper has no overflow and underflow outputs. No change of function, top-level ports or registers. |
 | 0.17 | 2026-12-26 | The logic of the top module moved into five submodules, `m_qspi_cfg_send`, `m_qspi_fifo_route`, `m_qspi_sts_irq`, `m_qspi_tgt_cfg` and `m_qspi_eng_route` (6.4, 14.2). `m_qspi` holds connections and instances only. No change of function, ports or registers. |
 | 0.16 | 2026-12-25 | Bus access right after reset (7.3): AXI address READY stays 0 until the internal reset is released (BUG-053), and an APB transfer that starts in that time is completed (BUG-054). An illegal parameter value now stops elaboration through a missing module instead of `$error` (8). RTL cleaned for the VLSIT rule check without another change of function (17). |
 | 0.15 | 2026-12-24 | Code coverage measured with Verilator (15.1, 15.3): line, expression, FSM and toggle above 95 % in every module without the points that cannot change. TEST-017 (full value ranges) added. No RTL change. |
@@ -696,9 +697,9 @@ Sources in other clock domains reach APB through synchronizers, so `busy` follow
 
 | Configuration | Before (worst delay / cells / endpoints over a limit) | After (worst delay / cells) |
 |---|---|---|
-| Default | 2237 ps / 26 / 59 | 1047 ps / 13 |
-| XIP window on | 2120 ps / 29 / 68 | 1211 ps / 13 |
-| Largest | 2782 ps / 40 / 200 | 1280 ps / 13 |
+| Default | 2237 ps / 26 / 59 | 1068 ps / 13 |
+| XIP window on | 2120 ps / 29 / 68 | 1155 ps / 13 |
+| Largest | 2782 ps / 40 / 200 | 1305 ps / 14 |
 
 Latency from these fixes: a controller command starts at most two `i_clk_serial` cycles later, an AXI read burst is accepted or rejected three `i_clk_axi` cycles later, a target frame configuration write takes effect one `i_clk_apb` cycle later, and an APB FIFO access acts one `i_clk_apb` cycle after it completes, without a wait state.
 
@@ -772,9 +773,9 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 | Top / source file list | Top module `m_qspi`; `rtl/filelist.f` is complete: it lists every shared cell and library module, so it elaborates alone (BUG-042, `TC_FILELIST`). |
 | Frontend version and options | SystemVerilog IEEE 1800-2017. Synthesis shall define `VLSIT_SYNTHESIS`: the shared synchronizers then use library cells instead of their simulation model with delays and random metastability. Simulation leaves it undefined. |
 | Parameters/configuration | AXI address/data/ID widths and maximum XIP burst are parameters with user-selected defaults; controller CS count is parameterized; legal values are checked at elaboration |
-| Libraries/corners | No library-specific RTL constructs; SoC integration supplies target library, corners and RC. The reproducible estimate uses `syn/run_syn.sh` with FreePDK45 (`syn/SYN_REPORT_2026-12-26.md`). |
+| Libraries/corners | No library-specific RTL constructs; SoC integration supplies target library, corners and RC. The reproducible estimate uses `syn/run_syn.sh` with FreePDK45 (`syn/SYN_REPORT_2026-12-26_r2.md`). |
 | Memory flow | All FIFO storage is flops in `m_qspi_fifo_mem`; no memory macro is used or inferred |
-| Lint and rule check | Verilator on `rtl/filelist.f`: 0 errors, 58 warnings. VLSIT rule check (`vlsit_rtl_check.py`) of `rtl/m_qspi*.sv`: 0 errors and 0 warnings; see `syn/SYN_REPORT_2026-12-26.md`. |
+| Lint and rule check | Verilator on `rtl/filelist.f`: 0 errors and 2 warnings with `VLSIT_SYNTHESIS`, both in the generated register file; the simulation view adds 17 warnings in the models of `000_Common`. VLSIT rule check (`vlsit_rtl_check.py`) of `rtl/m_qspi*.sv`: 0 errors and 0 warnings; see `syn/SYN_REPORT_2026-12-26_r2.md`. |
 
 ## 15. Verification specification
 
@@ -782,7 +783,7 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 
 **Evidence today.** Two suites run with Icarus Verilog; Verilator runs the simulation tests of both for code coverage.
 
-- Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-017 of section 15.2 with the checkers and coverage of section 15.3 in five configurations, and TEST-017 also with an XIP window of 4 GiB - 4 KiB. The run of 2026-12-26 passed all 126 runs. Earlier runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. The checkers found no violation in 21,347 AXI read beats, 661,394 APB transfers and 5,653 serial commands. 875 of 875 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-26/summary.txt`.
+- Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-017 of section 15.2 with the checkers and coverage of section 15.3 in five configurations, and TEST-017 also with an XIP window of 4 GiB - 4 KiB. The run of 2026-12-26 passed all 126 runs. Earlier runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. The checkers found no violation in 21,347 AXI read beats, 661,394 APB transfers and 5,653 serial commands. 875 of 875 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-26_r2/summary.txt`.
 - Bug tests: `verification/tests/run_bug_tests.sh` runs 48 testcases for the fixed defects, with structural checks for CDC cells, latches, scan control, SDC and timing. All 48 pass.
 - Code coverage: `verification/tests/run_coverage.sh` runs the specification tests with two seed sets and the simulation testcases of the bug benches in Verilator. All 289 runs passed. The result is in section 15.3.
 
@@ -826,16 +827,16 @@ Not done: formal proofs, a run with a commercial simulator, code coverage with a
 | COV-002 | AXI backpressure, APB errors, FIFO full/empty and overlapping requests | REQ-IF-001 through REQ-IF-003, REQ-ARCH-003 | Counters in `verification/env/tb_qspi_env.svh` | Success/error and stall bins hit for each enabled interface |
 | COV-003 | Line (with branches), expression, FSM and toggle coverage of the RTL files of this IP | All | Verilator, `verification/tests/run_coverage.sh` | Every type above 95 % in every module without the points of `verification/tests/cov_exclusions.txt` |
 
-**Code coverage, 2026-12-26** (`verification/sim/cov_2026-12-26_r2/coverage.txt`). A point is one place in the RTL; its count is summed over instances, configurations, benches and seeds. The shared cells of `000_Common` and `001_AsyncGrayFIFO` are not counted.
+**Code coverage, 2026-12-26** (`verification/sim/cov_2026-12-26_r3/coverage.txt`). A point is one place in the RTL; its count is summed over instances, configurations, benches and seeds. The shared cells of `000_Common` and `001_AsyncGrayFIFO` are not counted.
 
 | Type | Nothing excluded | Without points that cannot change | Lowest module |
 |---|---|---|---|
 | Line, with branches | 589 of 591 (99.7 %) | 589 of 591 (99.7 %) | 98.8 % |
-| Expression | 1,284 of 1,296 (99.1 %) | 1,284 of 1,294 (99.2 %) | 97.9 % |
+| Expression | 1,286 of 1,298 (99.1 %) | 1,286 of 1,296 (99.2 %) | 97.9 % |
 | FSM states / transitions | 12 of 12 / 8 of 8 (100 %) | 12 of 12 / 8 of 8 (100 %) | 100 % |
-| Toggle | 24,087 of 26,032 (92.5 %) | 24,034 of 24,054 (99.9 %) | 98.3 % |
+| Toggle | 22,702 of 24,254 (93.6 %) | 22,649 of 22,734 (99.6 %) | 97.5 % |
 
-The toggle goal is met only with the exclusions; without them seven modules are below 95 %, the lowest being the register block (75.1 %) and the pin multiplexer (76.0 %). The exclusion list names 1,978 toggle and 2 expression points with a reason each: reserved register bits, constants, tied inputs and bits that the parameter limits hold at 0. Nguyen Quan (user, in chat) approved the list on 2026-12-25 and the deletion of one entry, which tests now reach, on 2026-12-26. The report fails when a test changes an excluded point; for constants the step from the simulator's initial value at time 0 is allowed. The points still uncovered, such as default branches, FIFO overflow and underflow outputs and generator options that are off, stay counted and are listed in the report.
+The toggle goal is met only with the exclusions; without them seven modules are below 95 %, the lowest being the register block (75.1 %) and the pin multiplexer (76.0 %). The exclusion list names 1,520 toggle and 2 expression points with a reason each: reserved register bits, constants, tied inputs and bits that the parameter limits hold at 0. Nguyen Quan (user, in chat) approved the list on 2026-12-25 and, on 2026-12-26, the deletion of one entry that tests now reach and of 41 entries for XIP request bits that the RTL no longer has. The report fails when a test changes an excluded point; for constants the step from the simulator's initial value at time 0 is allowed. The points still uncovered, such as default branches, XIP request length bits 7:4 and size bit 2, unused FIFO outputs and generator options that are off, stay counted and are listed in the report.
 
 The SVA properties are clocked checks in plain SystemVerilog, because Icarus Verilog does not support concurrent assertions.
 

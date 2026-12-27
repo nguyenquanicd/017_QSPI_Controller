@@ -67,7 +67,7 @@
 | BUG-052 | A command can overtake the CTRL value it depends on and is flushed | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-053 | AXI request accepted during the internal reset is never answered | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-054 | APB access that starts during the internal reset hangs or loses a FIFO word | High | RTL defect | Fix RTL | Fix RTL | Closed |
-| BUG-055 | Fault in the unused target engine reports a running controller command as done | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
+| BUG-055 | Fault in the unused target engine reports a running controller command as done | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 
 ## 2. Summary
 
@@ -79,9 +79,9 @@
 | Low | 6 |
 | Pending | 0 |
 | Confirmed | 55 |
-| Fixed - awaiting commit | 1 |
+| Fixed - awaiting commit | 0 |
 | Fixed - awaiting CDC evidence | 0 |
-| Closed | 54 |
+| Closed | 55 |
 
 BUG-055 comes from recommendation REC-13 of the functional safety analysis; the user approved the fix plan in chat on
 2026-12-27 ("Approve the plan").
@@ -1206,9 +1206,9 @@ The user approved both fixes in chat on 2026-12-24 ("Approve all seven").
 | Classification | RTL defect |
 | Proposed action | Fix RTL: `m_qspi_sts_irq` gates the three events with the target enable delayed by two `i_clk_apb` cycles, the time from the check to the event. The undelayed enable loses genuine events when `qspi_ctrl` is written at the end of a frame |
 | Engineer Confirmation | Fix RTL |
-| Evidence | `TC_TOP_TGT_FAULT`: before FAIL (6 errors), after PASS. `TC_TOP_TGT_EN_EDGE`: PASS before and after, FAIL (4 errors) with the undelayed enable. Equivalence with the RTL before the fix: 4 492 points (default) and 4 520 points (XIP), 0 unproven; 3 unproven with the undelayed enable. Specification regression 126/126 PASS, one run repeated after a time limit (`verification/sim/req_2026-12-27`). Full bug regression 50/50 PASS, TC_TIMING_600 repeated after a wrong output path; lint 2 and 19 warnings, unchanged (`syn/SYN_REPORT_2026-12-27.md`) |
-| Resolution | `m_qspi_sts_irq.sv`: `reg_target_en_d` and three gated events. Spec v0.19 section 6.5; branch `fix/bug-055`; commit pending |
-| Status | Fixed - awaiting commit |
+| Evidence | `TC_TOP_TGT_FAULT`: before FAIL (6 errors), after PASS (run IDs `BUG-055-TC_TOP_TGT_FAULT-before`, `BUG-055-TC_TOP_TGT_FAULT-after` in the session ledger). `TC_TOP_TGT_EN_EDGE`: PASS before and after, FAIL (4 errors) with the undelayed enable. Equivalence with the RTL before the fix: 4 492 points (default) and 4 520 points (XIP), 0 unproven; 3 unproven with the undelayed enable. Specification regression 126/126 PASS, one run repeated after a time limit (`verification/sim/req_2026-12-27`). Full bug regression 50/50 PASS, TC_TIMING_600 repeated after a wrong output path; lint 2 and 19 warnings, unchanged (`syn/SYN_REPORT_2026-12-27.md`) |
+| Resolution | `m_qspi_sts_irq.sv`: `reg_target_en_d` and three gated events. Spec v0.19 section 6.5; branch `fix/bug-055`; commit `9bc3d59` |
+| Status | Closed |
 
 ## 4. Closing rules
 

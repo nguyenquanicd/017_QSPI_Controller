@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-26
+ * Date         : 2026-12-27
  * Description  : APB-side status and interrupt logic: busy, role lock, error code, sticky causes
  *                from controller, target and injection events, and the combined interrupt.
  */
@@ -55,8 +55,13 @@ module m_qspi_sts_irq #(
 
   logic [3:0] reg_irq_inj_d;
   logic [1:0] reg_tgt_err_tgl_apb_d;
+  logic [1:0] reg_target_en_d;
   logic [3:0] w_irq_inj_event;
   logic [1:0] w_tgt_err;
+  logic w_tgt_event_en;
+  logic w_tgt_frame_done;
+  logic w_tgt_frame_cfg_err;
+  logic w_tgt_rx_partial_err;
   logic w_fl_err_event;
   logic w_rx_err_event;
   logic w_tx_err_event;
@@ -89,13 +94,29 @@ module m_qspi_sts_irq #(
   // A level change of a toggle is one target error event (BUG-017).
   assign w_tgt_err = i_tgt_err_tgl ^ reg_tgt_err_tgl_apb_d;
 
+  // Target enable of the last two cycles. The target engine checks the enable at the CS rise and
+  // sends its frame events two cycles later, also when CTRL was written in between.
+  always_ff @(posedge i_clk_apb, negedge i_rst_n_apb) begin : p_ff_target_en_dly
+    if (!i_rst_n_apb)
+      reg_target_en_d <= 2'd0;
+    else
+      reg_target_en_d <= {reg_target_en_d[0], i_target_en};
+  end
+
+  // Accept target frame events only from target operation, so that a fault in the unused target
+  // engine cannot report a running controller command as done (BUG-055).
+  assign w_tgt_event_en       = reg_target_en_d[1];
+  assign w_tgt_frame_done     = i_tgt_frame_done & w_tgt_event_en;
+  assign w_tgt_frame_cfg_err  = i_tgt_frame_cfg_err & w_tgt_event_en;
+  assign w_tgt_rx_partial_err = i_tgt_rx_partial_err & w_tgt_event_en;
+
   // Combine controller and target events before setting sticky CSR causes.
-  assign w_fl_err_event = i_ctrl_event[2] | i_ind_err | i_role_veto | i_tgt_frame_cfg_err;
+  assign w_fl_err_event = i_ctrl_event[2] | i_ind_err | i_role_veto | w_tgt_frame_cfg_err;
   // RX errors: controller overflow, full target RX FIFO, partial target word.
-  assign w_rx_err_event = i_ctrl_event[1] | w_tgt_err[0] | i_tgt_rx_partial_err;
+  assign w_rx_err_event = i_ctrl_event[1] | w_tgt_err[0] | w_tgt_rx_partial_err;
   assign w_tx_err_event = i_ctrl_event[0] | w_tgt_err[1];
   // Indirect done comes only from the response mailbox; XIP has no sticky cause (BUG-013, BUG-026).
-  assign w_done_event = i_tgt_frame_done | i_ind_done;
+  assign w_done_event = w_tgt_frame_done | i_ind_done;
 
   // Set each generated write-one-to-clear interrupt cause from its event pulse.
   assign o_irq_set = {w_fl_err_event, w_rx_err_event, w_tx_err_event, w_done_event} | w_irq_inj_event;

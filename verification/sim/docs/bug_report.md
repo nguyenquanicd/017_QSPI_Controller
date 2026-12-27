@@ -4,8 +4,8 @@
 |---|---|
 | Document | Bug report |
 | IP | m_qspi (017_QSPI_Controller) |
-| Version | 0.15 |
-| Date | 2026-12-25 |
+| Version | 0.16 |
+| Date | 2026-12-27 |
 | Status | Open |
 | Author | Claude (AI), from review/vlsit_spec_2026-12-22.md |
 
@@ -67,6 +67,7 @@
 | BUG-052 | A command can overtake the CTRL value it depends on and is flushed | Medium | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-053 | AXI request accepted during the internal reset is never answered | High | RTL defect | Fix RTL | Fix RTL | Closed |
 | BUG-054 | APB access that starts during the internal reset hangs or loses a FIFO word | High | RTL defect | Fix RTL | Fix RTL | Closed |
+| BUG-055 | Fault in the unused target engine reports a running controller command as done | Medium | RTL defect | Fix RTL | Fix RTL | Fixed - awaiting commit |
 
 ## 2. Summary
 
@@ -74,13 +75,16 @@
 |---|---|
 | Critical | 5 |
 | High | 25 |
-| Medium | 18 |
+| Medium | 19 |
 | Low | 6 |
 | Pending | 0 |
-| Confirmed | 54 |
-| Fixed - awaiting commit | 0 |
+| Confirmed | 55 |
+| Fixed - awaiting commit | 1 |
 | Fixed - awaiting CDC evidence | 0 |
 | Closed | 54 |
+
+BUG-055 comes from recommendation REC-13 of the functional safety analysis; the user approved the fix plan in chat on
+2026-12-27 ("Approve the plan").
 
 BUG-053 and BUG-054 come from a review comment of the user and were confirmed by the user in chat on 2026-12-25
 ("Approve the fix").
@@ -1185,6 +1189,26 @@ The user approved both fixes in chat on 2026-12-24 ("Approve all seven").
 | Evidence | Reproduced on `main` (`0d0888c`) with the trial bench, 2026-12-25. Register write: hangs at +0 and +1 for 4 of 4 seeds and at +2 for 1 of 4. Register read: hangs at +0 for 4 of 4 and at +1 for 3 of 4. TX FIFO word lost at +0 for 3 of 4 seeds and at +1 for 2 of 4. `TC_TOP_APB_RST`: before FAIL (8 errors), after PASS. Specification regression 126/126 PASS. Full bug regression 48/48 PASS including TC_TIMING_600; lint 58 -> 58 warnings |
 | Resolution | `m_qspi_apb_decode.sv`: `reg_setup_seen` records a SETUP phase seen out of reset; without it the CSR gets SETUP again and PREADY waits. Spec v0.16 section 7.3; branch `fix/rule-check`; commit `fe9b29b` |
 | Status | Closed |
+
+### BUG-055 Fault in the unused target engine reports a running controller command as done
+
+| Field | Value |
+|---|---|
+| ID | BUG-055 |
+| Title | Fault in the unused target engine reports a running controller command as done |
+| Review ID | REC-13 and OI-09 of the functional safety analysis (`safety/`, issue 0.2, 2026-12-27) |
+| Testcase | TC_TOP_TGT_FAULT, TC_TOP_TGT_EN_EDGE |
+| Seed | 1 (deterministic) |
+| Reproduction | `sh verification/tests/run_bug_tests.sh TC_TOP_TGT_FAULT TC_TOP_TGT_EN_EDGE` |
+| Symptom | In controller role, one upset flop in the target engine sets `done`, `rx_err` or `fl_err` while an indirect command still runs. Without a fault the behaviour is correct |
+| Expected | Target frame events reach the interrupt causes only from target operation, also with a fault in the target engine. Events of a real frame are never lost |
+| Root-cause analysis | The target engine checks role and enable at the CS rise (BUG-027), but `m_qspi_sts_irq` used its three event pulses without a check of its own, so a fault behind the first check was not stopped |
+| Classification | RTL defect |
+| Proposed action | Fix RTL: `m_qspi_sts_irq` gates the three events with the target enable delayed by two `i_clk_apb` cycles, the time from the check to the event. The undelayed enable loses genuine events when `qspi_ctrl` is written at the end of a frame |
+| Engineer Confirmation | Fix RTL |
+| Evidence | `TC_TOP_TGT_FAULT`: before FAIL (6 errors), after PASS. `TC_TOP_TGT_EN_EDGE`: PASS before and after, FAIL (4 errors) with the undelayed enable. Equivalence with the RTL before the fix: 4 492 points (default) and 4 520 points (XIP), 0 unproven; 3 unproven with the undelayed enable. Specification regression 126/126 PASS, one run repeated after a time limit (`verification/sim/req_2026-12-27`). Full bug regression 50/50 PASS, TC_TIMING_600 repeated after a wrong output path; lint 2 and 19 warnings, unchanged (`syn/SYN_REPORT_2026-12-27.md`) |
+| Resolution | `m_qspi_sts_irq.sv`: `reg_target_en_d` and three gated events. Spec v0.19 section 6.5; branch `fix/bug-055`; commit pending |
+| Status | Fixed - awaiting commit |
 
 ## 4. Closing rules
 

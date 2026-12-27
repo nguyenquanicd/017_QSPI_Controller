@@ -1,10 +1,10 @@
 {
  "meta": {
   "ip": "QSPI_ASIL_D",
-  "version": "0.2",
+  "version": "0.3",
   "date": "2026-12-27",
   "asil": "D",
-  "source_spec": "017_QSPI_Controller specification 0.18 and RTL of commit 152f7ab",
+  "source_spec": "017_QSPI_Controller specification 0.19 and RTL with the fix of BUG-055",
   "selected_config": "CFG-4",
   "abbreviations": [
    [
@@ -676,8 +676,8 @@
    "rtl": [
     "m_qspi.u_sts_irq/**"
    ],
-   "gates": 106,
-   "flops": 6,
+   "gates": 126,
+   "flops": 8,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
    "size_confidence": "assumed"
@@ -1137,7 +1137,7 @@
    "size_basis": "RTL scan, text estimate of the gates",
    "size_confidence": "assumed",
    "safety_related": false,
-   "not_related_reason": "target role only, which is excluded (AOU-02). Its pad drive is gated by u_tgt_cfg and u_pin_mux, which are analysed. Its frame done event still reaches the shared done interrupt (about 5 flops); see DFI-10 and OI-09"
+   "not_related_reason": "target role only, which is excluded (AOU-02). Its pad drive is gated by u_tgt_cfg and u_pin_mux, which are analysed. Its frame events are gated with the target role in u_sts_irq (BUG-055); see DFI-10"
   },
   {
    "id": "CKTREE",
@@ -8921,9 +8921,9 @@
    "id": "DFI-10",
    "initiator": "Fault in the excluded target blocks",
    "elements": "u_target_engine, u_sts_irq, u_pin_mux",
-   "coupling": "o_frame_done enters the shared done event without a role gate (m_qspi_sts_irq.sv:98); the pad drive is gated by u_tgt_cfg",
-   "measure": "REC-13: gate the target events with the role; until then software also reads busy before it uses the data (AOU-08)",
-   "residual": "about 5 of the 166 flops of u_target_engine can give a false done; not in the FMEDA, size in OI-09"
+   "coupling": "the frame events of the target share the interrupt causes with the controller; the target shares the pads",
+   "measure": "u_sts_irq accepts the frame events only when the target was enabled 2 cycles before (BUG-055); the pad drive is gated by u_tgt_cfg",
+   "residual": "a false done now needs a second fault, in the gate or in the role bit; a false tx_err or rx_err from the target error toggles is still possible and leads to the safe state"
   }
  ],
  "fault_reaction": {
@@ -9137,15 +9137,15 @@
   {
    "id": "REC-13",
    "priority": "should",
-   "finding": "The done event of the target role enters the shared interrupt without a role gate (m_qspi_sts_irq.sv:98). One fault in a target flop reports a running controller command as done.",
-   "change": "Gate i_tgt_frame_done, i_tgt_frame_cfg_err and i_tgt_rx_partial_err with i_target_en in u_sts_irq. Three AND gates; no change for correct operation.",
+   "finding": "The done event of the target role entered the shared interrupt without a role gate. One fault in a target flop reported a running controller command as done.",
+   "change": "Done in the RTL as BUG-055: u_sts_irq gates the three frame events with the target enable delayed by 2 cycles. The first proposal, a gate with the undelayed enable, was wrong: it lost genuine events when qspi_ctrl was written at the end of a frame.",
    "blocks": [
     "STS",
     "TGT"
    ],
    "alternative": "Software reads busy as well as done (AOU-08).",
-   "verification": "Force o_frame_done in the controller role; no done interrupt.",
-   "status": "proposed"
+   "verification": "TC_TOP_TGT_FAULT (faults forced in the target engine), TC_TOP_TGT_EN_EDGE, and an equivalence proof of the fault-free function.",
+   "status": "done"
   },
   {
    "id": "REC-14",
@@ -9329,14 +9329,8 @@
    "impact": "HSR-10 and HSR-16 need a new version of the CSR workbook"
   },
   {
-   "id": "OI-09",
-   "text": "A false done from the excluded target engine is not in the FMEDA. About 5 flops and 65 gates can cause it: about 0.0025 FIT transient and 0.0001 FIT permanent, without a mechanism.",
-   "owner": "designer",
-   "impact": "section 8 shows the result with this rate added; REC-13 removes it"
-  },
-  {
    "id": "OI-10",
-   "text": "Gate counts are text estimates of the RTL scan, not synthesis results. The synthesis of 2026-12-26 with XIP reports 5567 flops, the scan 5924.",
+   "text": "Gate counts are text estimates of the RTL scan, not synthesis results. The synthesis of 2026-12-27 with XIP reports 5569 flops, the scan 5926.",
    "owner": "designer",
    "impact": "share of each block in the failure rate"
   }
@@ -9350,12 +9344,12 @@
  },
  "rtl_findings": {},
  "sections": {
-  "summary_vi": "**Kết quả (ước tính, chưa phải bằng chứng sign-off):** RTL hiện tại không đạt ASIL B hay ASIL D: SPFM chỉ khoảng 5 % (lỗi vĩnh viễn) và 6 % (lỗi thoáng qua). Khi thêm các cơ chế đã đề xuất, cấu hình ASIL D (CFG-4) qua ngưỡng với 99,4 %. Cấu hình ASIL B (CFG-3) qua ngưỡng 90 % với 95,7 %. Báo cáo này xét mục tiêu ASIL D, tức `PARA_ASIL_TARGET` = 2.\n\n**ASIL B đã thêm lockstep cho miền AXI (SM-10A, REC-15):** đề xuất đầu tiên (CFG-2A) chỉ đạt 90,0 % và rớt nếu thiếu phần của SoC. Với SM-10A, CFG-3 vẫn đạt khi thiếu phần của SoC hoặc khi độ bao phủ của lockstep chỉ là 95 %. Diện tích tăng thêm khoảng 18 % so với đề xuất đầu tiên. SoC không phải làm thêm gì cho SM-10A.\n\n**Việc bắt buộc của người tích hợp SoC:** bộ giám sát clock (SM-15), bộ giám sát reset (SM-16) và LBIST khi khởi động (SM-17) **nằm ngoài IP**, nhưng được tính vào điểm của CFG-3 và CFG-4. SoC phải tự làm các phần này theo mục 2. Nếu thiếu, dùng kết quả CFG-3N hoặc CFG-4N. Hai kết quả này vẫn qua ngưỡng, nhưng độ bao phủ của lockstep không còn cơ sở vì một lỗi clock hoặc reset có thể làm sai cả hai bản.\n\n**Lockstep:** có ba vùng (serial và AXI cho ASIL B; serial, AXI và APB cho ASIL D), mỗi vùng chỉ một miền clock, không có synchronizer bên trong. Bản phụ nhận ngõ vào trễ 2 chu kỳ. Ngõ ra bản chính được trễ 2 chu kỳ chỉ trên đường so sánh, đường chức năng không bị trễ.\n\n**Kiểm tra khi khởi động:** phần mềm tiêm được một lỗi vào từng bộ kiểm tra mới rồi đọc lại cảnh báo. Việc tiêm lỗi cần khóa mở, chỉ chạy một lần và không đổi giá trị chức năng. Hai cơ chế có sẵn (SM-02, SM-03) chưa có đường tiêm lỗi (REC-16).\n\n**Rủi ro chính:**\n\n1. Tỉ lệ lỗi là số giữ chỗ, độ bao phủ lấy từ tài liệu và lập luận, kích thước là ước tính từ RTL. Cần dữ liệu của nhà máy và tiêm lỗi thật.\n2. Nếu chỉ tính logic chức năng, SPFM lỗi vĩnh viễn là 92,3 % cho ASIL B (đạt ngưỡng 90 %) và 98,8 % cho ASIL D (dưới ngưỡng 99 %) (mục 8).\n3. Các cơ chế SM-04 đến SM-14 và tham số `PARA_ASIL_TARGET` chưa có trong RTL.\n4. Một lỗi trong khối target (đã loại khỏi phân tích) vẫn có thể báo done sai cho lệnh của controller (REC-13).\n5. Diện tích tăng khoảng 64 % cho ASIL B và 83 % cho ASIL D.",
+  "summary_vi": "**Kết quả (ước tính, chưa phải bằng chứng sign-off):** RTL hiện tại không đạt ASIL B hay ASIL D: SPFM chỉ khoảng 5 % (lỗi vĩnh viễn) và 6 % (lỗi thoáng qua). Khi thêm các cơ chế đã đề xuất, cấu hình ASIL D (CFG-4) qua ngưỡng với 99,4 %. Cấu hình ASIL B (CFG-3) qua ngưỡng 90 % với 95,7 %. Báo cáo này xét mục tiêu ASIL D, tức `PARA_ASIL_TARGET` = 2.\n\n**ASIL B đã thêm lockstep cho miền AXI (SM-10A, REC-15):** đề xuất đầu tiên (CFG-2A) chỉ đạt 90,0 % và rớt nếu thiếu phần của SoC. Với SM-10A, CFG-3 vẫn đạt khi thiếu phần của SoC hoặc khi độ bao phủ của lockstep chỉ là 95 %. Diện tích tăng thêm khoảng 18 % so với đề xuất đầu tiên. SoC không phải làm thêm gì cho SM-10A.\n\n**Việc bắt buộc của người tích hợp SoC:** bộ giám sát clock (SM-15), bộ giám sát reset (SM-16) và LBIST khi khởi động (SM-17) **nằm ngoài IP**, nhưng được tính vào điểm của CFG-3 và CFG-4. SoC phải tự làm các phần này theo mục 2. Nếu thiếu, dùng kết quả CFG-3N hoặc CFG-4N. Hai kết quả này vẫn qua ngưỡng, nhưng độ bao phủ của lockstep không còn cơ sở vì một lỗi clock hoặc reset có thể làm sai cả hai bản.\n\n**Lockstep:** có ba vùng (serial và AXI cho ASIL B; serial, AXI và APB cho ASIL D), mỗi vùng chỉ một miền clock, không có synchronizer bên trong. Bản phụ nhận ngõ vào trễ 2 chu kỳ. Ngõ ra bản chính được trễ 2 chu kỳ chỉ trên đường so sánh, đường chức năng không bị trễ.\n\n**Kiểm tra khi khởi động:** phần mềm tiêm được một lỗi vào từng bộ kiểm tra mới rồi đọc lại cảnh báo. Việc tiêm lỗi cần khóa mở, chỉ chạy một lần và không đổi giá trị chức năng. Hai cơ chế có sẵn (SM-02, SM-03) chưa có đường tiêm lỗi (REC-16).\n\n**Rủi ro chính:**\n\n1. Tỉ lệ lỗi là số giữ chỗ, độ bao phủ lấy từ tài liệu và lập luận, kích thước là ước tính từ RTL. Cần dữ liệu của nhà máy và tiêm lỗi thật.\n2. Nếu chỉ tính logic chức năng, SPFM lỗi vĩnh viễn là 92,3 % cho ASIL B (đạt ngưỡng 90 %) và 98,8 % cho ASIL D (dưới ngưỡng 99 %) (mục 8).\n3. Các cơ chế SM-04 đến SM-14 và tham số `PARA_ASIL_TARGET` chưa có trong RTL.\n4. Logic ngắt `u_sts_irq` chưa có cơ chế bảo vệ, nên một lỗi trong chính khối này vẫn có thể báo done sai (REC-14). Lỗi báo done sai từ khối target đã được sửa trong RTL (BUG-055).\n5. Diện tích tăng khoảng 64 % cho ASIL B và 83 % cho ASIL D.",
   "scope": "The element is the QSPI controller with a 16 MiB XIP window, 32-bit AXI data and one chip select. The target role is excluded (AOU-02).\n\nParameter `PARA_ASIL_TARGET` selects the set of mechanisms at elaboration. It is a requirement of this document; the RTL does not contain it yet.\n\n| Value | Set | Configuration here |\n|---|---|---|\n| 0 (default) | no added mechanism, same behaviour as today | CFG-1 |\n| 1 | ASIL B set | CFG-3 |\n| 2 | ASIL D set | CFG-4 |\n\nMechanism numbers match the OSPI analysis. SM-01, a data strobe timeout, does not exist here because this IP has no data strobe. Shares, coverages and sizes were fixed before the first score.\n\nThis file reports target ASIL D, value 2.",
   "assumptions": "### Work of the SoC integrator\n\n**The clock monitor, the reset monitor and the start-up LBIST are NOT part of this IP. The score of CFG-3 and CFG-4 counts them. If one is missing, use CFG-3N or CFG-4N instead.**\n\nThe numbers of CFG-3N and CFG-4N are only a little lower. That does not make the monitors optional: the FMEDA counts the clock and reset buffers inside the IP, not a failed clock source in the SoC. The 99 % coverage of the lockstep also assumes that one clock or reset fault cannot hit both copies unseen (DFI-01, DFI-02). Without the monitors that assumption has no support.\n\n| What the SoC builds | Signals | Requirement | Reference |\n|---|---|---|---|\n| Clock monitor (SM-15) | `i_clk_apb`, `i_clk_axi`, `i_clk_serial` at the pins of the IP | stop and wrong frequency, independent reference clock, alarm within 1 ms | AOU-04, HSR-11 |\n| Reset monitor (SM-16) | `i_rst_n_apb`, `i_rst_n_axi`, `i_rst_n_serial`, and the three synchronised resets brought out by the IP | unexpected or missing reset, alarm within 1 ms | AOU-05, HSR-12 |\n| Start-up LBIST (SM-17) | scan ports of the IP | each power-up, before the first access | AOU-06, HSR-13 |\n| Supply and temperature monitor | supply domain of the IP | not in the score, needed by the lockstep | AOU-07 |\n| Fault manager | both alarm rails, clock alarm, reset alarm | safe state within the FTTI | AOU-11 |\n\nThe clock and reset alarms go straight to the fault manager. A path through the IP would fail together with the clock it reports.\n\nThe monitors do not cover the target clock `i_clk_spi_tgt`; the target role is excluded.\n\n### All assumptions",
   "mechanisms": "### Lockstep rules\n\n| Lockstep | Clock | Logic inside |\n|---|---|---|\n| SM-06 | `i_clk_serial` | arbiter, XIP serial block, `m_qspi_eng_route`, engine without the pad sampler, serial part of `m_qspi_indirect` |\n| SM-10A | `i_clk_axi` | `m_qspi_axi_xip`, `m_qspi_xip_rsp_pack` |\n| SM-10B | `i_clk_apb` | `m_qspi_apb_decode`, APB part of `m_qspi_indirect` |\n\n1. One clock domain, no synchroniser inside, and only inputs and outputs of that domain.\n2. The main copy gets its inputs directly and drives the function without delay.\n3. The second copy gets every input 2 cycles later.\n4. The comparator delays the main outputs by 2 cycles, so both sides show the same cycle.\n5. The reset of the second copy is released 2 cycles later, and the compare starts after that.\n6. A word from a FIFO is compared only while its valid flag is set, because the FIFO output can still settle when the FIFO is empty.\n\nMailboxes, FIFOs, synchronisers, capture logic and pad muxes stay outside. They are covered by SM-04, SM-05, SM-07, SM-13 and SM-14.\n\nSM-15, SM-16 and SM-17 are external; see section 2.\n\n### Start-up test by software\n\n1. Tell the SoC fault manager that a test starts, and check that no alarm is active.\n2. Write the key, set one bit of `ERR_INJ`, and start a read that uses the checker.\n3. Read the alarm status and both alarm rails within the sum of FDTI and FRTI.\n4. Clear the status, run a good transfer, and repeat for the next checker.\n5. Lock the injection again. A missing alarm means that the checker is lost.\n\nFor SM-06, SM-10A and SM-10B repeat the test for each group of compared signals. The register names are proposals; the CSR map does not contain them yet (OI-08). SM-02 and SM-03 have no injection today; REC-16 adds it.",
   "configs": "CFG-3 is `PARA_ASIL_TARGET` 1 and CFG-4 is `PARA_ASIL_TARGET` 2. Both count the external mechanisms SM-15, SM-16 and SM-17. **The verdict column of this table uses the limits of ASIL D for every row.**",
   "verification": "Nothing in this plan has been run. The mechanisms do not exist in the RTL yet.",
-  "fmeda": "### Sensitivity of the result\n\n| Check | CFG-3, limit 90 % | CFG-4, limit 99 % |\n|---|---|---|\n| SPFM as counted by the method, permanent / transient | 95.7 % / 98.8 % | 99.4 % / 99.7 % |\n| Without the SoC part (CFG-3N, CFG-4N) | 95.6 % / 98.7 % | 99.2 % / 99.7 % |\n| With the false done of the target engine added (OI-09) | 95.7 % / 98.7 % | 99.3 % / 99.7 % |\n| SPFM over the functional logic alone | 92.3 % / 97.7 % | **98.8 %** / 99.4 % |\n| Every coverage capped at 99 % | 95.7 % / 98.5 % | 99.4 % / 99.5 % |\n| Lockstep coverage 97 % in place of 99 % | 95.4 % / 98.5 % | 99.1 % / 99.5 % |\n| Lockstep coverage 95 % in place of 99 % | 95.1 % / 98.3 % | **98.9 %** / 99.3 % |\n\nBold values miss the limit. Values are rounded down. Two weaknesses together are worse: without the SoC part and with 97 % lockstep coverage, CFG-4N reaches 98.9 % and fails ASIL D, while CFG-3N still passes ASIL B with 95.2 %.\n\n**The ASIL B set now has a margin of 5.7 points.** The first proposal (CFG-2A) had about 0.01 points. The AXI lockstep SM-10A was added for this reason (REC-15). The steps and the next options:\n\n| Set | SPFM permanent / transient | Without the SoC part | Functional logic alone | Area |\n|---|---|---|---|---|\n| CFG-2A, without SM-10A | 90.0 % / 94.3 % | **89.7 %** / 94.3 % | **84.0 %** / 91.1 % | 46 % |\n| CFG-3, with SM-10A | 95.7 % / 98.8 % | 95.6 % / 98.7 % | 92.3 % / 97.7 % | 64 % |\n| CFG-3 with SM-11 (not selected) | 97.5 % / 99.6 % | 97.3 % / 99.6 % | 95.5 % / 99.4 % | 66 % |\n| CFG-3 with SM-10B (not selected) | 96.3 % / 98.9 % | 96.2 % / 98.9 % | 92.7 % / 97.8 % | 78 % |\n\nThe largest residual rate of CFG-3 is now an upset in the CSR access registers (FM-027). SM-11 covers it, but only target 2 has SM-11.\n\nThe method counts the hardware of the mechanisms as safety related, and that hardware has no single-point faults, so it raises the SPFM. The rows for the functional logic alone leave it out (OI-07)."
+  "fmeda": "### Sensitivity of the result\n\n| Check | CFG-3, limit 90 % | CFG-4, limit 99 % |\n|---|---|---|\n| SPFM as counted by the method, permanent / transient | 95.7 % / 98.8 % | 99.4 % / 99.7 % |\n| Without the SoC part (CFG-3N, CFG-4N) | 95.5 % / 98.7 % | 99.2 % / 99.7 % |\n| SPFM over the functional logic alone | 92.3 % / 97.7 % | **98.8 %** / 99.4 % |\n| Every coverage capped at 99 % | 95.7 % / 98.5 % | 99.4 % / 99.5 % |\n| Lockstep coverage 97 % in place of 99 % | 95.4 % / 98.5 % | 99.1 % / 99.5 % |\n| Lockstep coverage 95 % in place of 99 % | 95.1 % / 98.3 % | **98.9 %** / 99.3 % |\n\nBold values miss the limit. Values are rounded down. Two weaknesses together are worse: without the SoC part and with 97 % lockstep coverage, CFG-4N reaches 98.9 % and fails ASIL D, while CFG-3N still passes ASIL B with 95.2 %.\n\n**The ASIL B set now has a margin of 5.7 points.** The first proposal (CFG-2A) had about 0.01 points. The AXI lockstep SM-10A was added for this reason (REC-15). The steps and the next options:\n\n| Set | SPFM permanent / transient | Without the SoC part | Functional logic alone | Area |\n|---|---|---|---|---|\n| CFG-2A, without SM-10A | 90.0 % / 94.3 % | **89.7 %** / 94.3 % | **84.0 %** / 91.1 % | 46 % |\n| CFG-3, with SM-10A | 95.7 % / 98.8 % | 95.5 % / 98.7 % | 92.3 % / 97.7 % | 64 % |\n| CFG-3 with SM-11 (not selected) | 97.5 % / 99.6 % | 97.3 % / 99.6 % | 95.5 % / 99.4 % | 66 % |\n| CFG-3 with SM-10B (not selected) | 96.3 % / 98.9 % | 96.2 % / 98.9 % | 92.7 % / 97.8 % | 78 % |\n\nThe largest residual rate of CFG-3 is now an upset in the CSR access registers (FM-027). SM-11 covers it, but only target 2 has SM-11.\n\nThe method counts the hardware of the mechanisms as safety related, and that hardware has no single-point faults, so it raises the SPFM. The rows for the functional logic alone leave it out (OI-07)."
  }
 }

@@ -107,6 +107,8 @@ the target pins. Together they are the regression of the fixed bugs.
 | TC_TOP_CMD_ORDER | `tb_qspi_top_bugs.sv` | BUG-052 | command right after CTRL writes, serial period 2 to 16 times the APB period, and before the serial reset release: always done, never flushed |
 | TC_TOP_AXI_RST | `tb_qspi_top_bugs.sv` | BUG-053 | AXI reads and writes raised 0 to 7 clock edges after the reset pins rise are all answered; both address READY outputs are 0 in reset |
 | TC_TOP_APB_RST | `tb_qspi_top_bugs.sv` | BUG-054 | register write and read, TX FIFO write and unmapped read started 0 to 7 clock edges after the reset pins rise all complete and take effect; no added wait state later |
+| TC_TOP_TGT_FAULT | `tb_qspi_top_bugs.sv` | BUG-055 | frame done, configuration error and partial-word pulses forced in the disabled target engine during a controller command set no raw cause; the command then sets `done` only |
+| TC_TOP_TGT_EN_EDGE | `tb_qspi_top_bugs.sv` | BUG-055 | target disabled or role changed close to the end of a frame, CS rise swept in 90 steps of 1 ns for four cases: each event of the target engine still sets its cause |
 | TC_TIMING_600 | `syn/run_syn.sh`, `syn/sta.py` | BUG-038..BUG-041 | no path over 1667 ps or 15 cells in three configurations |
 
 Run from any folder with Icarus Verilog in `PATH`; TC_TOP_PARAM, TC_SCAN_CONTROL and TC_TIMING_600 also need Yosys with the

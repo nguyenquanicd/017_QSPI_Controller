@@ -38,6 +38,10 @@
 //                      all answered, and both address READY outputs are 0 in reset (BUG-053)
 //   TC_TOP_APB_RST     APB transfers that start at the first clock edges after the reset pins rise all end
 //                      with PREADY and take effect; later ones have no added wait state (BUG-054)
+//   TC_TOP_TGT_FAULT   a fault pulse on each target frame event during a controller command sets no
+//                      interrupt cause, and the command still ends with done (BUG-055)
+//   TC_TOP_TGT_EN_EDGE CTRL disables the target or changes the role around the end of a frame: every
+//                      frame event of the target engine still sets its cause (BUG-055)
 // The run script defines NO_SCAN when the RTL under test has no scan ports.
 module tb_qspi_top_bugs;
   localparam logic [31:0] XIP_BASE = 32'h8000_0000;
@@ -153,6 +157,19 @@ module tb_qspi_top_bugs;
     if (dut.w_cfg_serial_bus_sync === 3'b010) ctrl_cdc_a++;
     else if (dut.w_cfg_serial_bus_sync === 3'b101) ctrl_cdc_b++;
     else ctrl_cdc_bad++;
+  end
+
+  // ---------------------------------------------------------------- target frame events
+  // Events that set no cause, and events that arrive after the target enable was cleared.
+  integer n_tgt_evt = 0, n_tgt_late = 0, n_tgt_lost = 0;
+  always @(negedge clk_apb) if (rst_n) begin
+    if (dut.w_tgt_frame_done || dut.w_tgt_frame_cfg_err || dut.w_tgt_rx_partial_err) begin
+      n_tgt_evt++;
+      if (!dut.w_target_apb) n_tgt_late++;
+      if ((dut.w_tgt_frame_done && !dut.w_irq_set[IRQ_DONE]) ||
+          (dut.w_tgt_frame_cfg_err && !dut.w_irq_set[IRQ_FL]) ||
+          (dut.w_tgt_rx_partial_err && !dut.w_irq_set[IRQ_RX])) n_tgt_lost++;
+    end
   end
 
   // ---------------------------------------------------------------- APB and AXI drivers
@@ -732,6 +749,54 @@ module tb_qspi_top_bugs;
           if (i == 1) expect_eq(v, 32'h5153_0100, "identification register after reset");
           if (i == 0) begin apb_rd(A_CS_CFG, v); expect_eq(v, 32'h5, "register written right after reset"); end
           if (i == 2) begin apb_rd(A_STS, v); expect_eq(v[2], 0, "STS.tx_empty after a push right after reset"); end
+        end
+      end
+      "TC_TOP_TGT_FAULT": for (k = 0; k < 4; k++) begin
+        apb_wr(A_CTRL, 32'h1); irq_clear();          // controller role
+        apb_wr(A_LEN, 32'd8);
+        apb_wr(A_CMD, (32'd1 << 31) | (32'd1 << 21) | 32'h03);
+        repeat (6) @(posedge clk_apb); #1;
+        case (k)                                     // one-cycle fault in the idle target engine
+          0: force dut.u_target_engine.reg_frame_done_pulse = 1'b1;
+          1: force dut.u_target_engine.reg_cs_rise_d = 1'b1;
+          2: force dut.u_target_engine.reg_rx_partial_pulse = 1'b1;
+          default: force dut.u_target_engine.reg_frame_cfg_err_pulse = 1'b1;
+        endcase
+        @(posedge clk_apb); #1;
+        release dut.u_target_engine.reg_frame_done_pulse;
+        release dut.u_target_engine.reg_cs_rise_d;
+        release dut.u_target_engine.reg_rx_partial_pulse;
+        release dut.u_target_engine.reg_frame_cfg_err_pulse;
+        apb_rd(A_IRQ_RAW, v); apb_rd(A_STS, v2);
+        $display("  [target fault %0d] IRQ_RAW=0x%0h, busy=%0b", k, v, v2[0]);
+        expect_eq(v2[0], 1, "STS.busy, the controller command still runs");
+        expect_eq(v, 0, "IRQ_RAW after a fault in the target engine");
+        wait_idle(400, used); apb_rd(A_IRQ_RAW, v);
+        expect_eq(v, 1, "IRQ_RAW after the command: done only");
+        repeat (2) apb_rd(A_RXF, v);
+      end
+      "TC_TOP_TGT_EN_EDGE": begin
+        // i: 0 clear en, 1 change the role, 2 clear en after a partial word, 3 illegal word length
+        for (i = 0; i < 4; i++) begin
+          n_tgt_evt = 0; n_tgt_late = 0; n_tgt_lost = 0;
+          for (k = 0; k < 90; k++) begin             // CS rises 1 to 90 ns after a fixed clock edge
+            apb_wr(A_CTRL, 32'h0); apb_wr(A_FRAME, (i == 3) ? 32'd1 : 32'd7); apb_wr(A_CTRL, 32'h3);
+            repeat (4) @(posedge clk_apb);
+            sclk_tgt = 1'b0; cs_tgt_n = 1'b0; #60;
+            repeat ((i == 2) ? 12 : 8) begin sclk_tgt = 1'b1; #30; sclk_tgt = 1'b0; #30; end
+            repeat (3) @(posedge clk_apb);
+            fork
+              begin repeat (3) @(posedge clk_apb); apb_wr(A_CTRL, (i == 1) ? 32'h1 : 32'h0); end
+              begin #(k + 1); cs_tgt_n = 1'b1; end
+            join
+            repeat (12) @(posedge clk_apb);
+          end
+          $display("  [enable edge %0d] %0d event cycles, %0d after the enable was cleared, %0d lost",
+                   i, n_tgt_evt, n_tgt_late, n_tgt_lost);
+          expect_eq(n_tgt_lost, 0, "frame events that set no cause");
+          if (n_tgt_late == 0) begin
+            errors++; $display("  CHECK FAIL: no event arrived after the enable was cleared");
+          end
         end
       end
       default: begin errors++; $display("unknown testcase %s", tc); end

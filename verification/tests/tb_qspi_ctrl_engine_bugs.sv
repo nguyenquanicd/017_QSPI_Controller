@@ -14,6 +14,12 @@
 //   TC_IDLE_CPOL      BUG-023  SCLK at the command CPOL before CS falls; idle level from the CSR
 //   TC_ILLEGAL_ENC    BUG-030  mode bits not filling a lane group and illegal word length rejected
 // Define OLD_RTL to compile against the engine before BUG-006..BUG-031 (no new ports).
+// Receive flag inside the engine; its name changed with the full-duplex commands.
+`ifdef NO_PLAIN_SPI
+  `define ENG_RD dut.reg_cmd_rd
+`else
+  `define ENG_RD dut.reg_rx_on
+`endif
 module tb_qspi_ctrl_engine_bugs;
   logic clk = 1'b0, rst_n = 1'b0;
   always #5 clk = ~clk;
@@ -48,6 +54,9 @@ module tb_qspi_ctrl_engine_bugs;
     .i_cs_hold(cs_hold), .i_cs_high(cs_high), .i_cs_sel(cs_sel), .i_cmd_opcode(opc),
     .i_cmd_addr(addr), .i_cmd_addr_bytes(abytes), .i_cmd_mode_value(mval),
     .i_cmd_mode_count(mcnt), .i_cmd_dummy_cycles(dummy), .i_cmd_rd(rd),
+`ifndef NO_PLAIN_SPI
+    .i_cmd_no_opcode(1'b0), .i_cmd_duplex(1'b0),
+`endif
     .i_cmd_byte_count(bcnt), .i_tx_data(tx_data), .i_tx_empty(tx_empty), .o_tx_pop(tx_pop),
     .o_rx_data(rx_data), .o_rx_push(rx_push), .i_spi_io_i(io_i),
     .o_clk_spi_ctrl(sclk), .o_spi_cs_ctrl_n(cs_n), .o_spi_io_o(io_o), .o_spi_io_oe(io_oe),
@@ -61,7 +70,7 @@ module tb_qspi_ctrl_engine_bugs;
   always @(posedge clk) begin
     if (dut.w_phase_sample && dut.reg_fsm_ctrl_current_state == 4'd6) begin
       n_dsamp <= n_dsamp + 1;
-      if (dut.reg_cmd_rd) rx_k <= rx_k + 1;
+      if (`ENG_RD) rx_k <= rx_k + 1;
     end
   end
   always @* io_i = {2'b00, (rx_k < rx_stream.size()) ? rx_stream[rx_k] : 1'b0, 1'b0};

@@ -14,7 +14,7 @@ module m_qspi_cdc #(
   // Parameter values: power of two, 2 or greater; default is 16.
   // Parameter unit: count
   parameter logic [31:0] PARA_FIFO_DEPTH = 32'd16,
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd140,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd142,
   localparam logic [31:0] LPARA_RSP_DATA_W = 32'd2,
   localparam logic [31:0] LPARA_XIP_CMD_W = 32'd140,
   localparam logic [31:0] LPARA_XIP_META_W = 32'd8 + 32'd3,

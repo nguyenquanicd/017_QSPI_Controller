@@ -4,7 +4,7 @@ Two suites: the specification tests below and the bug testcases after them.
 
 ## Specification tests
 
-`tb_qspi.sv` holds TEST-001..TEST-018 of specification section 15.2. `run_req_tests.sh` runs them:
+`tb_qspi.sv` holds TEST-001..TEST-019 of specification section 15.2. `run_req_tests.sh` runs them:
 
 ```sh
 sh verification/tests/run_req_tests.sh                     # all tests, all configurations
@@ -24,7 +24,7 @@ the date, tool, commit and seeds, and lists every run and the merged coverage. T
 | min | burst limit 1, FIFO depth 2 | 1.668 / 20 / 1.664 | random quarter |
 | noxip | no XIP window | 10 / 8 / 6 | random quarter |
 | big | XIP window from 0 to 4 GiB - 4 KiB | about 1.667 each, drifting | TEST-017 only |
-| d2 | FIFO depth 2, burst limit 16 | about 1.667 each, drifting | TEST-018 only |
+| d2 | FIFO depth 2, burst limit 16 | about 1.667 each, drifting | TEST-018 and TEST-019 only |
 
 The environment is in `../env`: `tb_qspi_env.svh` (clocks, drivers, pin timing monitor, coverage), `nor_flash_model.sv`,
 `qspi_dev_bfm.sv` (serial device for any format and word length) and `qspi_checkers.sv` (SVA-001..SVA-003, APB protocol).
@@ -38,6 +38,14 @@ section 6.6, at both of its ends (0.05 ns inside), or just outside it, where the
 runs serve the FIFO at random times.
 It also runs two commands without a pause, the second with a longer `rx_delay`, because a sample of the first one must not
 reach the second.
+
+TEST-019 uses `spi_fd_model.sv`, a full-duplex peripheral written from the specification and not from the RTL. It checks
+every bit on IO0 and drives IO1 in all four SPI modes with words of 4 to 32 bits. Further sections cover an empty TX FIFO, a
+full RX FIFO, every illegal setting, data-only commands between flash commands and XIP reads, and 65535 units.
+
+Detection check, 2026-12-28: five RTL copies with one deliberate fault each (extra TX word after an overflow, received
+words lost after a TX underflow, first bit shifted too early, illegal settings accepted, IO0 low while receiving) were all
+reported as FAIL by TEST-019.
 
 Detection check, 2026-12-23: 17 RTL copies with one deliberate fault each (chip-select hold, output enables,
 address bytes, target word commit, partial word, head acknowledge, FIFO full, role lock, arbiter flush and priority, AXI

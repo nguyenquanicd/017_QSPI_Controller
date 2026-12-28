@@ -71,10 +71,11 @@ endmodule
 // send: {rd, dummy[7:0], mode_bits[3:0], addr_bits[5:0], format[2:0]}.
 module pad_checker #(parameter integer NCS = 1) (
   input wire rst_n, sclk, input wire [NCS-1:0] cs_n, input wire [3:0] io_o, io_oe, ctrl_oe, tgt_oe,
-  input wire tgt_role_en, tgt_cs_n, cpol, cpha, lsb, qpi, input wire [3:0] peer_oe);
+  input wire tgt_role_en, tgt_cs_n, cpol, cpha, lsb, qpi, input wire [3:0] peer_oe,
+  input wire data_only);                             // the next command has no opcode
   reg [21:0] desc [0:255]; reg desc_v [0:255];
   integer n_err = 0, n_cmd = 0, n_edge = 0, idx, lo, la, ld, n1, n2, n3, n4, i;
-  reg a_cpol = 0, a_cpha = 0, a_lsb = 0, known; reg [7:0] op; reg [21:0] d; reg [3:0] exp; reg [2:0] f;
+  reg a_cpol = 0, a_cpha = 0, a_lsb = 0, a_do = 0, known; reg [7:0] op; reg [21:0] d; reg [3:0] exp; reg [2:0] f;
   wire cs_any_n = &cs_n;
   wire s_edge = sclk ^ (a_cpol != a_cpha);
   initial for (i = 0; i < 256; i = i + 1) desc_v[i] = 0;
@@ -83,8 +84,8 @@ module pad_checker #(parameter integer NCS = 1) (
   function [3:0] mask(input integer l); mask = (l == 4) ? 4'b1111 : (l == 2) ? 4'b0011 : 4'b0001; endfunction
 
   // The mode follows the test while CS is high and is frozen during a command.
-  always @(cs_any_n or cpol or cpha or lsb) if (cs_any_n !== 1'b0) begin
-    a_cpol = cpol; a_cpha = cpha; a_lsb = lsb;
+  always @(cs_any_n or cpol or cpha or lsb or data_only) if (cs_any_n !== 1'b0) begin
+    a_cpol = cpol; a_cpha = cpha; a_lsb = lsb; a_do = data_only;
   end
 
   // SVA-002, looked at 0.2 ns after any change so that zero-time delta glitches do not count. The pads are
@@ -109,7 +110,13 @@ module pad_checker #(parameter integer NCS = 1) (
     lo = qpi ? 4 : 1; n1 = 8 / lo; #0.1;
     if (rst_n) assert (sclk === a_cpol) else bad("SVA-003", "SCLK not at CPOL when CS falls");
   end
-  always @(posedge s_edge) if (!cs_any_n && rst_n) begin
+  // Without an opcode IO0 is driven from CS low to the last sample edge and no other lane is.
+  always @(posedge s_edge) if (!cs_any_n && rst_n && a_do) begin
+    n_edge = n_edge + 1; exp = 4'b0001;
+    assert (io_oe === exp) else bad("SVA-003", "lane enables of a data-only command");
+    idx = idx + 1;
+  end
+  always @(posedge s_edge) if (!cs_any_n && rst_n && !a_do) begin
     n_edge = n_edge + 1;
     if (idx < n1) begin
       exp = mask(lo);

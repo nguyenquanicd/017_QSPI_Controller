@@ -771,6 +771,130 @@ module tb_qspi #(
     end
   endtask
 
+  // ---------------------------------------------------------------- TEST-019 commands without opcode, full duplex
+  // +SEC selects one section: 0 matrix, 1 TX FIFO empty, 2 RX FIFO full, 3 illegal settings, 4 mixed commands, 5 long command.
+  integer s19, w19, d19, m19, l19, dir19, it19, k19, ne19, nf19, a19; reg [31:0] u19, mask19;
+  function integer ent(input integer n); ent = (cur_wl == 8) ? (n + 3) / 4 : n; endfunction
+  // Unit u of the sent (s = 1) or returned (s = 0) stream; the long command needs no stored copy.
+  reg [31:0] key19 = 1;
+  function [31:0] pat(input integer u, input integer s); reg [31:0] x;
+    begin x = (u + 1) * 32'h9E37_79B1 ^ key19 ^ (s ? 32'h5A5A_1234 : 0); x = x ^ (x >> 15); x = x * 32'h85EB_CA77; pat = (x ^ (x >> 13)) & mask19; end
+  endfunction
+  function [31:0] word19(input integer e, input integer n, input integer s); integer b;
+    begin word19 = 0; if (cur_wl != 8) word19 = pat(e, s); else for (b = 0; b < 4; b = b + 1) if (4 * e + b < n) word19[8 * b +: 8] = pat(4 * e + b, s); end
+  endfunction
+  task p_setup(input [1:0] mode, input lsb, input integer w, input integer dv, input integer rd_dly);
+    begin
+      set_mode(mode, lsb); set_wl(w); set_div(dv); wr(A_IOC, rd_dly); d19 = rd_dly; mask19 = (w == 32) ? 32'hFFFF_FFFF : (32'd1 << w) - 1; key19 = rnd32(0);
+      spi.cfg_cpol = mode[1]; spi.cfg_cpha = mode[0]; spi.cfg_lsb = lsb; spi.cfg_wl = w; spi.t_v = rd_dly * Tser + 0.3;
+      set_cs(rnd(0, imin(NCS, 16) - 1), rnd(0, 5), rnd(0, 5), rnd(0, 6));
+    end
+  endtask
+  // dir 0: full duplex, 1: send only, 2: receive only. In full duplex rd is ignored; the opcode always is.
+  task p_cmd(input integer dir, input integer n);
+    begin
+      for (a19 = 0; a19 <= n && a19 < 65536; a19 = a19 + 1) spi.tx[a19] = pat(a19, 0);
+      m_do = 1; tm_rxd = (dir == 1) ? 0 : d19; wr(A_ADDR, rnd32(0)); wr(A_LEN, n);
+      wr(A_CMD, 32'h8040_0000 | ((dir == 0) << 23) | (((dir == 2) || (dir == 0 && rnd(0, 1))) << 21) | rnd(0, 255));
+    end
+  endtask
+  task p_push(input integer from, input integer to, input integer n); integer e; for (e = from; e < to; e = e + 1) push(word19(e, n, 1)); endtask
+  task p_pop(input integer cnt, input integer n); integer e; for (e = 0; e < cnt; e = e + 1) pop_chk(word19(e, n, 0), "word received without opcode"); endtask
+  // Pins of the command that has ended: one frame, the right bits from the first one, IO0 driven and stable.
+  task p_pins(input integer dir, input integer units); integer e;
+    begin
+      `CHK(spi.n_frames - nf19, 1, "chip selects of a data-only command"); `CHK(spi.n_bits, units * cur_wl, "bits of a data-only command"); `CHK(spi.n_edges, 2 * units * cur_wl, "SCLK edges of a data-only command");
+      `CHK(spi.n_z, 0, "IO0 not driven"); if (dir == 2) begin `CHK(spi.n_low, 0, "IO0 low in a receive-only command"); end
+      else begin for (e = 0; e < units; e = e + 1) `CHK(spi.rx[e], pat(e, 1), "word sent without opcode"); `CHK(spi.first_bit, pat(0, 1) >> (m_lsb ? 0 : cur_wl - 1) & 1, "IO0 when CS falls");
+        `CHK(spi.su_min > (cur_div + 1) * Tser - 0.1, 1, "IO0 stable for half a period before the sample edge"); end
+    end
+  endtask
+  task p_run(input integer dir, input integer n, input string what);
+    begin
+      nf19 = spi.n_frames; if (dir != 2) p_push(0, ent(n), n); p_cmd(dir, n); finish_op(R_DONE, what); p_pins(dir, n);
+      if (dir != 1) p_pop(ent(n), n); rd(A_STS, v); `CHK(v[4:1], 4'b1010, "FIFO flags after a data-only command");
+    end
+  endtask
+  // Send what is left in the TX FIFO; the words must follow number "from" without a gap.
+  task p_drain(input integer from, input integer n); integer f;
+    begin
+      f = from; rd(A_STS, v);
+      while (!v[2] && f < from + 70) begin nf19 = spi.n_frames; p_cmd(1, 1); finish_op(R_DONE, "command that empties the TX FIFO"); `CHK(spi.rx[0], pat(f, 1), "word left in the TX FIFO"); f = f + 1; rd(A_STS, v); end
+      ne19 = f - from;
+    end
+  endtask
+  task test_019;
+    begin
+      if (!$value$plusargs("SEC=%d", s19)) s19 = -1; peer = 2; tm_on = 1; if (part == 4 && s19 < 0) s19 = 5;
+      for (m19 = (part < 0 || part > 3) ? 0 : part; m19 <= ((part < 0) ? 3 : (part > 3) ? 0 : part); m19 = m19 + 1) begin
+        if (s19 < 0 || s19 == 0) begin
+          // The shortest cases first: one unit at divisor 0 in every direction.
+          for (l19 = 0; l19 < 2; l19 = l19 + 1) for (dir19 = 0; dir19 < 3; dir19 = dir19 + 1) begin p_setup(m19, l19, 4, 0, 0); set_cs(0, 0, 0, 0); p_run(dir19, 1, "one 4-bit word"); end
+          for (l19 = 0; l19 < 2; l19 = l19 + 1) for (w19 = 4; w19 <= 32; w19 = w19 + 1) for (dir19 = 0; dir19 < 3; dir19 = dir19 + 1) if (!light || rnd(0, 3) == 0) begin
+            p_setup(m19, l19, w19, rnd(0, 3), (dir19 != 1 && rnd(0, 1)) ? rnd(1, 15) : 0);
+            k19 = (w19 == 8) ? 4 * DEPTH : DEPTH; p_run(dir19, (rnd(0, 7) == 0) ? k19 : rnd(1, imin(k19, 6)), "data-only command");
+            cv_pl[m19 * 174 + l19 * 87 + (w19 - 4) * 3 + dir19] = cv_pl[m19 * 174 + l19 * 87 + (w19 - 4) * 3 + dir19] + 1; end
+        end
+        if (s19 < 0 || s19 == 1) for (it19 = 0; it19 < (light ? 8 : 24); it19 = it19 + 1) begin
+          // TX FIFO empty at the start: CS falls and rises, no bit is clocked, tx_err without done.
+          p_setup(m19, rnd(0, 1), rnd(4, 32), rnd(0, 3), (it19 % 2) ? rnd(1, 15) : 0); dir19 = it19 / 2 % 2; nf19 = spi.n_frames;
+          p_cmd(dir19, rnd(1, 9)); finish_op(R_TX, "TX FIFO empty at the start"); `CHK(spi.n_frames - nf19, 1, "chip selects without a TX word"); `CHK(spi.n_edges, 0, "SCLK edges without a TX word"); hit(E_PEMPTY);
+          rd(A_STS, v); `CHK(v[4], 1, "RX FIFO without a TX word");
+          // TX FIFO empty later: the words before it are sent, and in full duplex every one of them is received.
+          k19 = rnd(1, imin(DEPTH, 5)); w19 = (cur_wl == 8) ? 4 * k19 : k19; nf19 = spi.n_frames; p_push(0, k19, w19);
+          p_cmd(dir19, w19 + rnd(1, 9)); finish_op(R_TX, "TX underflow without opcode"); p_pins(dir19, w19); hit(E_PUND); if (dir19 == 0 && d19 != 0) hit(E_PUNDD);
+          if (dir19 == 0) p_pop(k19, w19); rd(A_STS, v); `CHK(v[4:1], 4'b1010, "FIFO flags after a TX underflow");
+          p_run(rnd(0, 2), 1, "command after a TX underflow");
+        end
+        if (s19 < 0 || s19 == 2) for (it19 = 0; it19 < (light ? 6 : 16); it19 = it19 + 1) begin
+          // RX FIFO full: the stored words stay, the next one is lost, the command ends with rx_err.
+          w19 = rnd(4, 32); if (w19 == 8) w19 = 9; p_setup(m19, rnd(0, 1), w19, imin(stream_div(1) + 2, 60) + rnd(0, 2), (it19 % 2) ? rnd(1, 15) : 0); dir19 = (it19 % 4 < 2) ? 0 : 2; nf19 = spi.n_frames;
+          if (dir19 == 0) p_push(0, DEPTH, DEPTH + 2); p_cmd(dir19, DEPTH + 2);
+          if (dir19 == 0) for (k19 = DEPTH; k19 < DEPTH + 2; k19 = k19 + 1) begin v = 2; while (v[1]) rd(A_STS, v); push(word19(k19, DEPTH + 2, 1)); end
+          finish_op(R_RX, "RX overflow without opcode"); hit(E_POVF); `CHK(spi.n_frames - nf19, 1, "chip selects with an RX overflow"); k19 = spi.n_bits;
+          // With divisors this slow the delayed decision still comes inside the word after the lost one.
+          if (d19 == 0) begin `CHK(k19, (DEPTH + 1) * w19, "bits until the overflow"); end else `CHK(k19 >= (DEPTH + 1) * w19 && k19 < (DEPTH + 2) * w19, 1, "bits until a delayed overflow");
+          p_pop(DEPTH, DEPTH + 2); rd(A_STS, v); `CHK(v[4], 1, "RX FIFO after an overflow");
+          if (dir19 == 0) begin
+            if (k19 % w19 == 0 && d19 == 0) begin p_drain(DEPTH + 1, DEPTH + 2); `CHK(ne19, 1, "TX words left after an overflow"); end
+            else p_drain((k19 + w19 - 1) / w19, DEPTH + 2); end
+          p_run(rnd(0, 2), 1, "command after an RX overflow");
+        end
+        if (s19 < 0 || s19 == 3) for (it19 = 0; it19 < 26; it19 = it19 + 1) begin
+          // Illegal settings: fl_err, no pin activity, and the TX FIFO keeps its word.
+          p_setup(m19, 0, (it19 % 2) ? 8 : rnd(4, 32), 0, 0); p_push(0, 1, 1); u19 = 32'h8040_0000 | (rnd(0, 1) << 21) | rnd(0, 255); k19 = rnd(1, 9); u19[23] = rnd(0, 1);
+          case (it19)
+            0, 1, 2, 3, 4, 5, 6: u19 = u19 | ((it19 + 1) << 8);
+            7, 8, 9: u19 = u19 | ((it19 - 6) << 11);
+            10, 11, 12, 13, 14, 15, 16, 17: u19 = u19 | (1 << (it19 + 3));
+            18, 19, 20: k19 = 0;
+            21, 22: begin u19[22] = 0; u19[23] = 1; end
+            23: begin u19[22] = 0; u19[23] = 1; k19 = 0; end
+            24: u19 = u19 | (255 << 13);
+            default: begin u19[22] = 0; u19[23] = 1; u19[21] = 0; end
+          endcase
+          c0 = n_cs; k = spi.n_frames; wr(A_LEN, k19); wr(A_CMD, u19); finish_op(R_FL, "illegal data-only setting"); #(40.0 * Tser); hit(E_PILL);
+          `CHK(n_cs - c0, 0, "chip selects of an illegal command"); `CHK(sclk, m19 >> 1, "SCLK of an illegal command"); `CHK(io_oe, 0, "lane enables of an illegal command");
+          rd(A_STS, v); `CHK(v[2], 0, "TX FIFO after an illegal command"); nf19 = spi.n_frames; p_cmd(1, 1); finish_op(R_DONE, "legal command after an illegal one"); p_pins(1, 1);
+        end
+        if (s19 < 0 || s19 == 4) for (it19 = 0; it19 < (light ? 10 : 30); it19 = it19 + 1) begin
+          // Flash commands with an opcode, XIP reads and data-only commands one after the other, at every CS timing.
+          if (rnd(0, 1)) begin p_setup(rnd(0, 3), rnd(0, 1), rnd(4, 32), rnd(0, 2), rnd(0, 1) ? rnd(1, 15) : 0); p_run(rnd(0, 2), rnd(1, imin(DEPTH, 4)), "data-only command between others"); end
+          else begin peer = 0; set_mode((rnd(0, 1)) ? 3 : 0, 0); set_wl(8); set_div(rnd(1, 3)); wr(A_IOC, 0); tm_rxd = 0; set_cs(0, 0, 1, 8); a = rnd(0, FLASH_SZ - 9); read_cmd(8'h03, 0, 3, a, 0, 5); finish_op(R_DONE, "flash read between data-only commands");
+            for (j = 0; j < 5; j = j + 1) `CHK(qb[j], refm[a + j], "flash byte between data-only commands");
+            if (XSIZE != 0) begin tm_on = DEPTH >= 8; set_xip(1, 8'h0B, 0, 0, 8, 0, 0); xip_flash_read(100, 0); wait_idle; tm_on = 1; end peer = 2; end
+        end
+      end
+      // The longest command, sent and received while software serves both FIFOs.
+      if (s19 == 5) begin
+        p_setup(0, 0, 8, imin(stream_div(1) * 2, 60), 3); nf19 = spi.n_frames; n = 65535; p_push(0, DEPTH, n); p_cmd(0, n); i = DEPTH; j = 0;
+        while (j < ent(n)) begin rd(A_STS, v); if (!v[1] && i < ent(n)) begin push(word19(i, n, 1)); i = i + 1; end if (!v[4]) begin pop_chk(word19(j, n, 0), "word of the longest command"); j = j + 1; end
+          else if (!v[0] && j < ent(n) && v[4]) begin rd(A_STS, v); if (v[4]) begin `CHK(j, ent(n), "words received before the longest command ended"); j = n; end end end
+        finish_op(R_DONE, "65535 units"); p_pins(0, n); hit(E_PLONG); end
+      `CHK(n_te, 0, "pin timing violations"); tm_on = 0; wr(A_IOC, 0); tm_rxd = 0; m_do = 0; set_wl(8); peer = 0; set_cs(0, 1, 1, 4);
+    end
+  endtask
+
   // ---------------------------------------------------------------- control
   initial begin
     if (!$value$plusargs("TEST=%d", test_id)) test_id = 1; if (!$value$plusargs("SEED=%d", seed0)) seed0 = 1; if (!$value$plusargs("PART=%d", part)) part = -1; if (!$value$plusargs("LIGHT=%d", light)) light = 0;
@@ -779,7 +903,7 @@ module tb_qspi #(
     do_reset;
     case (test_id)
       1: test_001; 2: test_002; 3: test_003; 4: test_004; 5: test_005; 6: test_006; 7: test_007; 8: test_008; 9: test_009; 10: test_010;
-      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; 17: test_017; 18: test_018; default: errors = errors + 1;
+      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; 17: test_017; 18: test_018; 19: test_019; default: errors = errors + 1;
     endcase
     #(50.0 * (Tapb + Taxi + Tser)); report(0);
   end

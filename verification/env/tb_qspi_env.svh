@@ -66,20 +66,22 @@
     .o_spi_io_oe(io_oe), .o_spi_cs_ctrl_n(cs_n), .o_int_qspi(irq));
 
   // ------------------------------------------------------------ peripherals on the shared pads
-  integer peer = 0, cs_idx = 0;                      // peer 0: flash, 1: generic device
+  integer peer = 0, cs_idx = 0;                      // peer 0: flash, 1: generic device, 2: full-duplex peripheral
   wire [3:0] f_o, f_oe, d_o, d_oe;
   wire f_cs_n = (peer == 0) ? cs_n[cs_idx] : 1'b1;
   wire d_cs_n = (peer == 1) ? cs_n[cs_idx] : 1'b1;
   nor_flash_model #(.ADDR_W(FLASH_AW)) flash (.sck(sclk), .cs_n(f_cs_n), .io_i(io_o), .io_o(f_o), .io_oe(f_oe));
   qspi_dev_bfm dev (.sck(sclk), .cs_n(d_cs_n), .io_i(io_o), .io_o(d_o), .io_oe(d_oe));
-  wire [3:0] p_oe = f_oe | d_oe, p_o = (f_o & f_oe) | (d_o & d_oe);
+  wire miso, miso_oe, s_cs_n = (peer == 2) ? cs_n[cs_idx] : 1'b1;
+  spi_fd_model spi (.sck(sclk), .cs_n(s_cs_n), .mosi(io_o[0]), .mosi_oe(io_oe[0]), .miso(miso), .miso_oe(miso_oe));
+  wire [3:0] p_oe = f_oe | d_oe | {2'b00, miso_oe, 1'b0}, p_o = (f_o & f_oe) | (d_o & d_oe) | {2'b00, miso & miso_oe, 1'b0};
   genvar gk;
   generate for (gk = 0; gk < 4; gk = gk + 1) begin : g_pad
     assign io_i[gk] = host_on ? ((gk == 0) ? h_mosi : 1'b1) : p_oe[gk] ? p_o[gk] : io_oe[gk] ? io_o[gk] : 1'b1;
   end endgenerate
 
   // ------------------------------------------------------------ checkers
-  reg m_cpol = 0, m_cpha = 0, m_lsb = 0, m_qpi = 0;  // mode of the commands under test
+  reg m_cpol = 0, m_cpha = 0, m_lsb = 0, m_qpi = 0, m_do = 0;  // mode of the commands under test
   axi_checker #(.DW(DW), .IDW(IDW)) sva1 (.clk(clk_axi), .rst_n(rst_n), .arvalid(arvalid), .arready(arready),
     .arid(arid), .arlen(arlen), .rvalid(rvalid), .rready(rready), .rlast(rlast), .rid(rid), .rdata(rdata),
     .rresp(rresp), .awvalid(awvalid), .awready(awready), .awid(awid), .wvalid(wvalid), .wready(wready),
@@ -89,7 +91,7 @@
   pad_checker #(.NCS(NCS)) sva23 (.rst_n(rst_n), .sclk(sclk), .cs_n(cs_n), .io_o(io_o), .io_oe(io_oe),
     .ctrl_oe(dut.u_controller_engine.o_spi_io_oe), .tgt_oe(dut.u_target_engine.o_spi_io_oe),
     .tgt_role_en(dut.u_pin_mux.i_role_target), .tgt_cs_n(h_cs_n), .cpol(m_cpol), .cpha(m_cpha), .lsb(m_lsb),
-    .qpi(m_qpi), .peer_oe(p_oe));
+    .qpi(m_qpi), .peer_oe(p_oe), .data_only(m_do));
 
   // ------------------------------------------------------------ controller pin timing (section 6.6)
   integer n_cs = 0, n_te = 0; reg tm_on = 0; integer tm_h = 1, tm_su = 0, tm_ho = 0, tm_hi = 0, tm_hi_q = 0, tm_rxd = 0;   // tm_rxd: RX sample delay of a read
@@ -126,17 +128,19 @@
   endtask
 
   // ------------------------------------------------------------ coverage
-  integer cv_ctrl [0:463], cv_tgt [0:231], cv_fmt [0:79], cv_xip [0:47], cv_evt [0:63], cv_rxd [0:95];
+  integer cv_ctrl [0:463], cv_tgt [0:231], cv_fmt [0:79], cv_xip [0:47], cv_evt [0:63], cv_rxd [0:95], cv_pl [0:695];
   integer ci;
   initial begin for (ci = 0; ci < 464; ci = ci + 1) cv_ctrl[ci] = 0; for (ci = 0; ci < 232; ci = ci + 1) cv_tgt[ci] = 0;
     for (ci = 0; ci < 80; ci = ci + 1) cv_fmt[ci] = 0; for (ci = 0; ci < 48; ci = ci + 1) cv_xip[ci] = 0;
-    for (ci = 0; ci < 64; ci = ci + 1) cv_evt[ci] = 0; for (ci = 0; ci < 96; ci = ci + 1) cv_rxd[ci] = 0; end
+    for (ci = 0; ci < 64; ci = ci + 1) cv_evt[ci] = 0; for (ci = 0; ci < 96; ci = ci + 1) cv_rxd[ci] = 0;
+    for (ci = 0; ci < 696; ci = ci + 1) cv_pl[ci] = 0; end
   localparam integer E_RSTALL = 0, E_RLONG = 1, E_RFAST = 2, E_BSTALL = 3, E_WFIRST = 4, E_FIXED = 5, E_WRAP = 6, E_SIZE = 7,
     E_LOCK = 8, E_4K = 9, E_MISH = 10, E_MISW = 11, E_BELOW = 12, E_ABOVE = 13, E_STRAD = 14, E_XDIS = 15, E_CDIS = 16,
     E_XROLE = 17, E_XTCS = 18, E_LEN = 19, E_XFMT = 20, E_XAB = 21, E_XMODE = 22, E_PSTRB = 23, E_PMIS = 24, E_PUNM = 25,
     E_POUT = 26, E_TXSTRB = 27, E_TXFULLERR = 28, E_TXFULL = 29, E_RXEMPTYERR = 30, E_RXFULL = 31, E_TXUND = 32, E_RXOVF = 33,
     E_SIMUL = 34, E_OVXIP = 35, E_OVIND = 36, E_BUSYST = 37, E_VETO = 38, E_HFULL = 39, E_HCS = 40, E_HROLE = 41, E_RXWR = 42,
-    E_TXRD = 43, E_TRXFULL = 44, E_TUND = 45, E_RSTMID = 46, E_WERR = 47, E_TPART = 48, E_FLXIP = 49, E_FLIND = 50, E_DOVF = 51, E_DSTALL = 52, E_DDUE2 = 53, E_DSHORT = 54, E_DNEXT = 55, N_EVT = 56;
+    E_TXRD = 43, E_TRXFULL = 44, E_TUND = 45, E_RSTMID = 46, E_WERR = 47, E_TPART = 48, E_FLXIP = 49, E_FLIND = 50, E_DOVF = 51, E_DSTALL = 52, E_DDUE2 = 53, E_DSHORT = 54,
+    E_PEMPTY = 55, E_PUND = 56, E_PUNDD = 57, E_POVF = 58, E_PILL = 59, E_PLONG = 60, E_DNEXT = 61, N_EVT = 62;
   string en [0:N_EVT-1];
   initial begin
     en[0]="axi_r_stall"; en[1]="axi_r_long_stall"; en[2]="axi_r_no_stall"; en[3]="axi_b_stall"; en[4]="axi_w_before_aw";
@@ -150,7 +154,9 @@
     en[38]="role_veto"; en[39]="head_push_full"; en[40]="head_push_cs"; en[41]="head_push_role"; en[42]="rxf_write";
     en[43]="txf_read"; en[44]="tgt_rx_full"; en[45]="tgt_tx_underflow"; en[46]="reset_mid_command"; en[47]="axi_write";
     en[48]="tgt_partial_word"; en[49]="flush_queued_xip"; en[50]="flush_queued_indirect";
-    en[51]="rx_delay_overflow"; en[52]="rx_delay_sclk_stall"; en[53]="rx_delay_two_words_on_the_way"; en[54]="rx_delay_longer_than_data_phase"; en[55]="longer_rx_delay_in_next_command";
+    en[51]="rx_delay_overflow"; en[52]="rx_delay_sclk_stall"; en[53]="rx_delay_two_words_on_the_way"; en[54]="rx_delay_longer_than_data_phase"; en[61]="longer_rx_delay_in_next_command";
+    en[55]="plain_tx_empty_at_start"; en[56]="plain_tx_underflow"; en[57]="plain_tx_underflow_with_rx_delay"; en[58]="plain_rx_overflow";
+    en[59]="plain_illegal_setting"; en[60]="plain_65535_units";
   end
   task hit(input integer e); cv_evt[e] = cv_evt[e] + 1; endtask
   task cov_print;
@@ -160,6 +166,7 @@
       for (ci = 0; ci < 80; ci = ci + 1) $display("COV ctrl_multi:fmt%0d_mode%0d_%s_%s %0d", ci / 16 + 1, (ci / 4) % 4, ((ci / 2) % 2) ? "lsb" : "msb", (ci % 2) ? "rd" : "wr", cv_fmt[ci]);
       for (ci = 0; ci < 48; ci = ci + 1) $display("COV xip:fmt%0d_mode%0d_%s %0d", ci / 8, (ci / 2) % 4, (ci % 2) ? "lsb" : "msb", cv_xip[ci]);
       for (ci = 0; ci < 96; ci = ci + 1) $display("COV rx_delay:d%0d_div%0d_%s %0d", ci / 6, (ci / 2) % 3 + ((ci / 2) % 3 == 2), (ci % 2) ? "xip" : "ind", cv_rxd[ci]);
+      for (ci = 0; ci < 696; ci = ci + 1) $display("COV plain_spi:mode%0d_%s_wl%0d_%s %0d", ci / 174, ((ci / 87) % 2) ? "lsb" : "msb", ((ci / 3) % 29) + 4, (ci % 3 == 0) ? "dup" : (ci % 3 == 1) ? "txo" : "rxo", cv_pl[ci]);
       for (ci = 0; ci < N_EVT; ci = ci + 1) $display("COV event:%s %0d", en[ci], cv_evt[ci]);
     end
   endtask
@@ -200,7 +207,7 @@
     begin sva23.desc[op] = {rdn, dummy[7:0], mbits[3:0], abits[5:0], fmt[2:0]}; sva23.desc_v[op] = 1'b1; end
   endtask
   task cmd(input [7:0] op, input integer fmt, input rdn, input integer ab, input [31:0] a, input integer dummy, input integer cnt);
-    begin                                            // ab: number of address bytes 0, 3 or 4
+    begin m_do = 0;                                  // ab: number of address bytes 0, 3 or 4
       describe(op, fmt, rdn, ab * 8, 0, dummy);
       wr(A_ADDR, a); wr(A_LEN, cnt);
       wr(A_CMD, 32'h8000_0000 | (rdn << 21) | (dummy << 13) | (((ab == 0) ? 0 : ab - 2) << 11) | (fmt << 8) | op);

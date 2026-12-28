@@ -56,8 +56,11 @@ module m_qspi #(
   localparam logic [31:0] LPARA_AXI_BURST_MAX = 32'd16,
   localparam logic [31:0] LPARA_NUM_CS_MAX = 32'd16,
   localparam logic [31:0] LPARA_FIFO_DEPTH_MIN = 32'd2,
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd140,
-  localparam logic [31:0] LPARA_XIP_REQ_DATA_W = LPARA_CMD_DATA_W + LPARA_XIP_LEN_W +
+  // An indirect command is {duplex, no_opcode} and then the fields it shares with an XIP command.
+  localparam logic [31:0] LPARA_CMD_PLAIN_W = 32'd2,
+  localparam logic [31:0] LPARA_XIP_CMD_W = 32'd140,
+  localparam logic [31:0] LPARA_CMD_DATA_W = LPARA_XIP_CMD_W + LPARA_CMD_PLAIN_W,
+  localparam logic [31:0] LPARA_XIP_REQ_DATA_W = LPARA_XIP_CMD_W + LPARA_XIP_LEN_W +
                                                 LPARA_XIP_SIZE_W,
   localparam logic [31:0] LPARA_CFG_AXI_W = 32'd88,
   localparam logic [31:0] LPARA_CTRL_CFG_W = 32'd3,
@@ -225,9 +228,9 @@ module m_qspi #(
   logic [7:0] w_cs_cfg_cs_setup;
   logic [3:0] w_cs_cfg_cs_sel;
   logic [3:0] w_io_cfg_rx_delay;
-  // Fields of the functions that follow in the next steps: full-duplex SPI, FIFO levels and DMA.
-  logic w_unused_cmd_duplex;
-  logic w_unused_cmd_no_opcode;
+  logic w_qspi_cmd_duplex;
+  logic w_qspi_cmd_no_opcode;
+  // Fields of the functions that follow in the next step: FIFO levels, DMA and SCLK wait.
   logic w_unused_irq_en_rx_lvl;
   logic w_unused_irq_en_tx_lvl;
   logic w_unused_irq_inj_rx_lvl;
@@ -347,7 +350,7 @@ module m_qspi #(
   logic w_xip_req_ready_axi;
   logic [LPARA_XIP_LEN_W-1:0] w_xip_req_len_axi;
   logic [LPARA_XIP_SIZE_W-1:0] w_xip_req_size_axi;
-  logic [LPARA_CMD_DATA_W-1:0] w_xip_req_cmd_axi;
+  logic [LPARA_XIP_CMD_W-1:0] w_xip_req_cmd_axi;
   logic [LPARA_XIP_REQ_DATA_W-1:0] w_xip_req_bundle_axi;
   logic [$clog2(PARA_AXI_DATA_W / LPARA_BYTE_W)-1:0] w_xip_rsp_lane_axi;
   logic [LPARA_XIP_LEN_W-1:0] w_xip_rsp_len_axi;
@@ -371,7 +374,7 @@ module m_qspi #(
   // Interconnect declarations: serial arbiter and controller engine.
   logic w_arb_xip_valid;
   logic w_arb_xip_ready;
-  logic [LPARA_CMD_DATA_W-1:0] w_arb_xip_data;
+  logic [LPARA_XIP_CMD_W-1:0] w_arb_xip_data;
   logic w_arb_cmd_valid;
   logic w_arb_cmd_ready;
   logic w_arb_owner_xip;
@@ -394,6 +397,8 @@ module m_qspi #(
   logic [1:0] w_xip_rsp_low_serial;
   logic [2:0] w_eng_rx_low;
   logic w_arb_flush_ind;
+  logic w_cmd_duplex;
+  logic w_cmd_no_opcode;
   logic [3:0] w_cmd_rx_delay;
   logic [5:0] w_cmd_word_len_m1;
   logic [2:0] w_cmd_format;
@@ -772,8 +777,8 @@ module m_qspi #(
     .o_qspi_cmd_start           (w_qspi_cmd_start),
     .i_hw_wdata_qspi_cmd_start  (w_ind_cmd_start_hw_data),
     .i_hw_we_qspi_cmd_start     (w_ind_cmd_start_hw_we),
-    .o_qspi_cmd_duplex          (w_unused_cmd_duplex),
-    .o_qspi_cmd_no_opcode       (w_unused_cmd_no_opcode),
+    .o_qspi_cmd_duplex          (w_qspi_cmd_duplex),
+    .o_qspi_cmd_no_opcode       (w_qspi_cmd_no_opcode),
     .o_qspi_cmd_rd              (w_qspi_cmd_rd),
     .o_qspi_cmd_dummy_cyc       (w_qspi_cmd_dummy_cyc),
     .o_qspi_cmd_addr_bytes      (w_qspi_cmd_addr_bytes),
@@ -1038,6 +1043,8 @@ module m_qspi #(
     .i_cmd_addr_bytes   (w_qspi_cmd_addr_bytes),
     .i_cmd_dummy_cycles (w_qspi_cmd_dummy_cyc),
     .i_cmd_rd           (w_qspi_cmd_rd),
+    .i_cmd_no_opcode    (w_qspi_cmd_no_opcode),
+    .i_cmd_duplex       (w_qspi_cmd_duplex),
     .i_cmd_byte_count   (w_qspi_len_byte_count),
     .o_cmd_start_hw_we  (w_ind_cmd_start_hw_we),
     .o_cmd_start_hw_data(w_ind_cmd_start_hw_data),
@@ -1235,7 +1242,7 @@ module m_qspi #(
     .i_target_role     (w_ctrl_role_serial),
     .i_xip_valid       (w_arb_xip_valid),
     .o_xip_ready       (w_arb_xip_ready),
-    .i_xip_data        (w_arb_xip_data),
+    .i_xip_data        ({{LPARA_CMD_PLAIN_W{1'b0}}, w_arb_xip_data}),
     .i_indirect_valid  (w_ind_cmd_valid_serial),
     .o_indirect_ready  (w_ind_cmd_ready_serial),
     .i_indirect_data   (w_ind_cmd_data_serial),
@@ -1274,7 +1281,9 @@ module m_qspi #(
     .o_ctrl_busy    (w_ctrl_busy_serial)
   );
 
-  // Decode the selected command bundle according to the fixed 140-bit command contract.
+  // Decode the selected command bundle according to the fixed 142-bit command contract.
+  assign w_cmd_duplex       = w_arb_cmd_data[141];
+  assign w_cmd_no_opcode    = w_arb_cmd_data[140];
   assign w_cmd_rx_delay     = w_arb_cmd_data[139:136];
   assign w_cmd_word_len_m1  = w_arb_cmd_data[135:130];
   assign w_cmd_format       = w_arb_cmd_data[129:127];
@@ -1323,6 +1332,8 @@ module m_qspi #(
     .i_cmd_mode_count   (w_cmd_mode_count),
     .i_cmd_dummy_cycles (w_cmd_dummy_cycles),
     .i_cmd_rd           (w_cmd_rd),
+    .i_cmd_no_opcode    (w_cmd_no_opcode),
+    .i_cmd_duplex       (w_cmd_duplex),
     .i_cmd_word_len_m1  (w_cmd_word_len_m1),
     .i_cmd_byte_count   (w_cmd_byte_count),
     .i_tx_data          (w_ctrl_tx_data),

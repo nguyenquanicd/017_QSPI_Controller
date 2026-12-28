@@ -43,10 +43,10 @@ if [ "$BUILD" = 1 ]; then
 fi
 for m in def wide max min noxip big d2 top eng tgt; do [ -s o_$m/sim.exe ] || { echo "no simulator for $m"; exit 1; }; done
 # The configurations, clock sets, seeds and parts are those of run_req_tests.sh.
-{ for o in $SEEDS; do for t in 1 5 6 17 18 2 3 4 7 8 9 10 11 12 13 14 15 16; do
+{ for o in $SEEDS; do for t in 1 5 6 17 18 19 2 3 4 7 8 9 10 11 12 13 14 15 16; do
     while read -r c k s l; do
-      [ $c = big ] && [ $t != 17 ] && continue; [ $c = d2 ] && [ $t != 18 ] && continue; [ $c = noxip ] && case $t in 1|3|4|11|15) continue ;; esac
-      P=-1; case $t.$l in 1.*|5.*|6.*|18.*|17.0) P="0 1 2 3" ;; esac
+      [ $c = big ] && [ $t != 17 ] && continue; [ $c = d2 ] && [ $t != 18 ] && [ $t != 19 ] && continue; [ $c = noxip ] && case $t in 1|3|4|11|15) continue ;; esac
+      P=-1; case $t.$l in 1.*|5.*|6.*|18.*|19.*|17.0) P="0 1 2 3" ;; esac; [ $c.$t = wide.19 ] && P="0 1 2 3 4"
       for q in $P; do echo "$c s$o.t$t.p$q +TEST=$t +CLK=$k +SEED=$((s + o)) +LIGHT=$l +PART=$q"; done
     done <<< $'def 0 1 0\nwide 1 2 1\nmax 2 3 1\nmin 3 4 1\nnoxip 0 5 1\nbig 1 6 1\nd2 1 7 1'
   done; done

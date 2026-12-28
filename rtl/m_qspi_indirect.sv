@@ -10,7 +10,7 @@
 `timescale 1ns/1ps
 
 module m_qspi_indirect #(
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd140,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd142,
   localparam logic [31:0] LPARA_RSP_DATA_W = 32'd2
 ) (
   // APB command clock and reset
@@ -38,6 +38,8 @@ module m_qspi_indirect #(
   input  wire  [1:0]                  i_cmd_addr_bytes,
   input  wire  [7:0]                  i_cmd_dummy_cycles,
   input  wire                         i_cmd_rd,
+  input  wire                         i_cmd_no_opcode,
+  input  wire                         i_cmd_duplex,
   input  wire  [15:0]                 i_cmd_byte_count,
 
   // Hardware clear for the APB start bit and APB status events
@@ -98,6 +100,8 @@ module m_qspi_indirect #(
       reg_start_seen <= i_cmd_start;
       if (w_start_accept)
         reg_cmd_data_apb <= {
+          i_cmd_duplex,
+          i_cmd_no_opcode,
           i_rx_delay,
           i_frame_word_len_m1,
           i_cmd_format,

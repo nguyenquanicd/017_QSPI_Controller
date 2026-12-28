@@ -9333,6 +9333,12 @@
    "text": "Gate counts are text estimates of the RTL scan, not synthesis results. The synthesis of 2026-12-27 with XIP reports 5569 flops, the scan 5926.",
    "owner": "designer",
    "impact": "share of each block in the failure rate"
+  },
+  {
+   "id": "OI-11",
+   "text": "This analysis describes the RTL of specification 0.19. Specification 0.20 adds the RX sample delay, data-only and full-duplex commands, FIFO levels, DMA requests and the SCLK wait, and synchronizes each FIFO pointer and the target CS once per clock domain. These parts have no failure modes, mechanisms or failure rates here yet.",
+   "owner": "safety analyst",
+   "impact": "The scores do not cover the RTL of specification 0.20. Repeat the RTL scan and update the block list and the FMEDA before the ASIL B and D mechanisms are implemented."
   }
  ],
  "rtl_candidates": {

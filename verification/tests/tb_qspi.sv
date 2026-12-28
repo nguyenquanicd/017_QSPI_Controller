@@ -1056,6 +1056,11 @@ module tb_qspi #(
     if (!$value$plusargs("TEST=%d", test_id)) test_id = 1; if (!$value$plusargs("SEED=%d", seed0)) seed0 = 1; if (!$value$plusargs("PART=%d", part)) part = -1; if (!$value$plusargs("LIGHT=%d", light)) light = 0;
     seed = seed0 * 7919 + test_id * 16 + part; sb_seed = seed + 1;
     #1; $display("RUN TEST-%03d part %0d seed %0d clk %0d AW%0d DW%0d ID%0d MAXB%0d NCS%0d DEPTH%0d XSIZE%0h", test_id, part, seed0, clkset, AW, DW, IDW, MAXB, NCS, DEPTH, XSIZE);
+`ifdef VERILATOR
+    // Two-state simulation starts the reset synchronizers at 0, so the first reset of the target domain has no falling
+    // edge, and SCLK does not run during reset: flops with a non-zero reset value would keep 0. A second reset has the edge.
+    do_reset;
+`endif
     do_reset;
     case (test_id)
       1: test_001; 2: test_002; 3: test_003; 4: test_004; 5: test_005; 6: test_006; 7: test_007; 8: test_008; 9: test_009; 10: test_010;

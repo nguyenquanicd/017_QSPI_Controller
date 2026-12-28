@@ -4,6 +4,8 @@
 # Approved by Nguyen Quan (user, in chat) on 2026-12-25; a new or changed entry needs a new approval.
 # On 2026-12-26 the user approved deleting one entry of m_qspi_indirect.sv that tests now reach.
 # On 2026-12-26 the user also approved deleting 41 entries of XIP request bits that the RTL no longer has.
+# On 2026-12-29 the user approved the changes for version 0.20: 5 entries narrowed, 2 renamed, 1 deleted, 11 added (3 reserved bits,
+# 8 upper bits of the FIFO word counts, which are constant only for PARA_FIFO_DEPTH up to 64).
 # toggle <file> <signal>[<hi>:<lo>] # reason        expr|line <file> <text in the point name> # reason
 # const is toggle for a net with a fixed value: only its 0->1 step at time 0 may be hit
 
@@ -14,14 +16,17 @@ toggle m_vlsit_csr_qspi.sv w_qspi_frame_value[31:6] # reserved register bits, co
 toggle m_vlsit_csr_qspi.sv w_qspi_xip_cfg_value[31:29] # reserved register bits, constant 0
 toggle m_vlsit_csr_qspi.sv w_qspi_xip_cfg_value[7:1] # reserved register bits, constant 0
 toggle m_vlsit_csr_qspi.sv w_qspi_xip_mode_value[31:13] # reserved register bits, constant 0
-toggle m_vlsit_csr_qspi.sv w_qspi_cmd_value[30:22] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_cmd_value[30:24] # reserved register bits, constant 0
 toggle m_vlsit_csr_qspi.sv w_qspi_len_value[31:16] # reserved register bits, constant 0
 toggle m_vlsit_csr_qspi.sv w_qspi_sts_value[31:8] # reserved register bits, constant 0
-toggle m_vlsit_csr_qspi.sv w_qspi_irq_raw_value[31:4] # reserved register bits, constant 0
-toggle m_vlsit_csr_qspi.sv w_qspi_irq_en_value[31:4] # reserved register bits, constant 0
-toggle m_vlsit_csr_qspi.sv w_qspi_irq_inj_value[31:4] # reserved register bits, constant 0
-toggle m_vlsit_csr_qspi.sv w_qspi_irq_sts_value[31:4] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_irq_raw_value[31:6] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_irq_en_value[31:6] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_irq_inj_value[31:6] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_irq_sts_value[31:6] # reserved register bits, constant 0
 toggle m_vlsit_csr_qspi.sv w_qspi_cs_cfg_value[31:28] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_io_cfg_value[31:9] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_io_cfg_value[7:4] # reserved register bits, constant 0
+toggle m_vlsit_csr_qspi.sv w_qspi_dma_value[31:2] # reserved register bits, constant 0
 # Register block: identification and tied inputs
 const m_vlsit_csr_qspi.sv i_qspi_id_ip_id # identification constants
 const m_vlsit_csr_qspi.sv i_qspi_id_ver_major # identification constants
@@ -110,8 +115,8 @@ toggle m_qspi_xip_rsp_pack.sv reg_word_byte_idx[2] # index 0 to 3 inside a word
 toggle m_qspi_axi_xip.sv reg_ar_last_byte[16:10] # 256 beats of 4 bytes end at offset 1023
 toggle m_qspi_axi_xip.sv reg_ar_end_low[16:13] # page offset plus 1023 stays below 8192
 # Library FIFO wrapper: its software reset is tied off (i_rst_n_sw = 1), so its handshake never starts
-toggle m_qspi_async_fifo.sv w_req_wr # software reset request, tied off
-toggle m_qspi_async_fifo.sv w_ack_rd # software reset acknowledge, tied off
+toggle m_qspi_async_fifo.sv w_unused_req_wr # software reset request, tied off
+toggle m_qspi_async_fifo.sv w_unused_ack_rd # software reset acknowledge, tied off
 const m_qspi.sv w_ind_rsp_ready_apb # constant 1, the response is always taken
 const m_qspi_cdc.sv i_ind_rsp_ready_apb # constant 1, the response is always taken
 expr m_qspi_indirect.sv (o_rsp_dst_ready==0) => 0 # the operand is the constant 1
@@ -120,4 +125,12 @@ expr m_qspi_indirect.sv (w_start_event==1 && reg_cmd_pending==1) => 1 # reg_busy
 toggle m_qspi_controller_engine.sv reg_opcode_lanes[1] # values 1 and 4 only
 toggle m_qspi_controller_engine.sv w_seq_nxt_state[3] # states 3 to 7 only
 toggle m_qspi_controller_engine.sv reg_seq_nxt_state[3] # states 3 to 7 only
-toggle m_qspi_async_fifo.sv gen_wr_level.reg_wr_level[6:5] # this FIFO holds one XIP burst, at most 16 words
+# Upper bits of the FIFO word counts
+toggle m_qspi_fifo_level.sv o_tx_lvl[15:7] # word counts are below 128 for PARA_FIFO_DEPTH up to 64, the largest depth that is checked
+toggle m_qspi_fifo_level.sv o_rx_lvl[15:7] # word counts are below 128 for PARA_FIFO_DEPTH up to 64, the largest depth that is checked
+toggle m_vlsit_csr_qspi.sv i_qspi_fifo_lvl_tx_lvl[15:7] # word counts are below 128 for PARA_FIFO_DEPTH up to 64, the largest depth that is checked
+toggle m_vlsit_csr_qspi.sv i_qspi_fifo_lvl_rx_lvl[15:7] # word counts are below 128 for PARA_FIFO_DEPTH up to 64, the largest depth that is checked
+toggle m_vlsit_csr_qspi.sv w_qspi_fifo_lvl_value[15:7] # word counts are below 128 for PARA_FIFO_DEPTH up to 64, the largest depth that is checked
+toggle m_vlsit_csr_qspi.sv w_qspi_fifo_lvl_value[31:23] # word counts are below 128 for PARA_FIFO_DEPTH up to 64, the largest depth that is checked
+toggle m_qspi.sv w_fifo_lvl_tx_lvl[15:7] # word counts are below 128 for PARA_FIFO_DEPTH up to 64, the largest depth that is checked
+toggle m_qspi.sv w_fifo_lvl_rx_lvl[15:7] # word counts are below 128 for PARA_FIFO_DEPTH up to 64, the largest depth that is checked

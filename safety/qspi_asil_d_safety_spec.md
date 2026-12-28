@@ -645,6 +645,7 @@ Nothing in this plan has been run. The mechanisms do not exist in the RTL yet.
 | OI-07 | The SPFM counts the hardware of the mechanisms as safety related, as the method allows. That hardware has no single-point faults and raises the result. Counted over the functional logic alone, the permanent SPFM is below the limit for both targets (see section 8). | safety manager | the margin is small; the assessor may ask for the stricter count |
 | OI-08 | The registers for the key, the injection and the alarm status have no address in the CSR map yet. | designer | HSR-10 and HSR-16 need a new version of the CSR workbook |
 | OI-10 | Gate counts are text estimates of the RTL scan, not synthesis results. The synthesis of 2026-12-27 with XIP reports 5569 flops, the scan 5926. | designer | share of each block in the failure rate |
+| OI-11 | This analysis describes the RTL of specification 0.19. Specification 0.20 adds the RX sample delay, data-only and full-duplex commands, FIFO levels, DMA requests and the SCLK wait, and synchronizes each FIFO pointer and the target CS once per clock domain. These parts have no failure modes, mechanisms or failure rates here yet. | safety analyst | The scores do not cover the RTL of specification 0.20. Repeat the RTL scan and update the block list and the FMEDA before the ASIL B and D mechanisms are implemented. |
 
 ## 12. Improvement recommendations
 

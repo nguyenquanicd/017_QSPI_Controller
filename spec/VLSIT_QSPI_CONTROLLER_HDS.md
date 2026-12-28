@@ -884,11 +884,11 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 
 ### 15.1 Scope and strategy
 
-**Evidence today.** The test results are from the RTL of 2026-12-28, which has all functions of version 0.20. The `sclk_wait` runs of TEST-018 and TEST-019 are part of the TEST-020 program, which uses the same device models with random RX sample delays. The code coverage is still from the version 0.19 RTL. Two suites run with Icarus Verilog; Verilator runs the simulation tests of both for code coverage.
+**Evidence today.** The test results are from the RTL of 2026-12-28, which has all functions of version 0.20. The `sclk_wait` runs of TEST-018 and TEST-019 are part of the TEST-020 program, which uses the same device models with random RX sample delays. The code coverage was measured on 2026-12-29 with the same RTL. Two suites run with Icarus Verilog; Verilator runs the simulation tests of both for code coverage.
 
 - Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-020 of section 15.2 with the checkers and coverage of section 15.3 in five configurations, TEST-017 also with an XIP window of 4 GiB - 4 KiB and TEST-018 to TEST-020 also with a FIFO depth of 2. The run of 2026-12-28 passed all 200 runs. Earlier runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. Verification found three errors in the new RX sample delay before its first commit: CS rose too early when the data phase was shorter than the delay; SCLK stopped one word too late with CPHA = 1, divisor 0 and a full queue of depth 2; and a command with a longer delay than the one directly before it stored a word of that command again. TEST-018 covers all three and they are fixed. The checkers found no violation in 51,110 AXI read beats, 2,278,705 APB transfers, 24,501 serial commands and 20,741 DMA requests. 1770 of 1770 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-28_r4/summary.txt`.
 - Bug tests: `verification/tests/run_bug_tests.sh` runs 50 testcases for the fixed defects, with structural checks for CDC cells, latches, scan control, SDC and timing. All 50 pass.
-- Code coverage: `verification/tests/run_coverage.sh` runs the specification tests with two seed sets and the simulation testcases of the bug benches in Verilator. All 289 runs passed with the version 0.19 RTL. The result is in section 15.3.
+- Code coverage: `verification/tests/run_coverage.sh` runs the specification tests with two seed sets and the simulation testcases of the bug benches in Verilator. All 441 runs of 2026-12-29 passed. The result is in section 15.3.
 
 Not done: formal proofs of properties (the comparison with the version 0.19 RTL at `rx_delay = 0` is in `syn/SYN_REPORT_2026-12-28.md` and its revisions 2 to 4), a run with a commercial simulator, code coverage with a commercial tool and gate-level simulation.
 
@@ -934,16 +934,16 @@ Not done: formal proofs of properties (the comparison with the version 0.19 RTL 
 | COV-002 | AXI backpressure, APB errors, FIFO full/empty and overlapping requests | REQ-IF-001 through REQ-IF-003, REQ-ARCH-003 | Counters in `verification/env/tb_qspi_env.svh` | Success/error and stall bins hit for each enabled interface |
 | COV-003 | Line (with branches), expression, FSM and toggle coverage of the RTL files of this IP | All | Verilator, `verification/tests/run_coverage.sh` | Every type above 95 % in every module without the points of `verification/tests/cov_exclusions.txt` |
 
-**Code coverage, 2026-12-26** (`verification/sim/cov_2026-12-26_r3/coverage.txt`). A point is one place in the RTL; its count is summed over instances, configurations, benches and seeds. The shared cells of `000_Common` and `001_AsyncGrayFIFO` are not counted.
+**Code coverage, 2026-12-29** (`verification/sim/cov_2026-12-29/coverage.txt`). A point is one place in the RTL; its count is summed over instances, configurations, benches and seeds. The shared cells of `000_Common` and `001_AsyncGrayFIFO` are not counted.
 
 | Type | Nothing excluded | Without points that cannot change | Lowest module |
 |---|---|---|---|
-| Line, with branches | 589 of 591 (99.7 %) | 589 of 591 (99.7 %) | 98.8 % |
-| Expression | 1,286 of 1,298 (99.1 %) | 1,286 of 1,296 (99.2 %) | 97.9 % |
-| FSM states / transitions | 12 of 12 / 8 of 8 (100 %) | 12 of 12 / 8 of 8 (100 %) | 100 % |
-| Toggle | 22,702 of 24,254 (93.6 %) | 22,649 of 22,734 (99.6 %) | 97.5 % |
+| Line, with branches | 663 of 665 (99.7 %) | 663 of 665 (99.7 %) | 98.8 % |
+| Expression | 1,765 of 1,779 (99.2 %) | 1,765 of 1,777 (99.3 %) | 97.7 % |
+| FSM states / transitions | 12 of 12 / 7 of 7 (100 %) | 12 of 12 / 7 of 7 (100 %) | 100 % |
+| Toggle | 24,838 of 26,632 (93.3 %) | 24,783 of 24,878 (99.6 %) | 97.6 % |
 
-The toggle goal is met only with the exclusions; without them seven modules are below 95 %, the lowest being the register block (75.1 %) and the pin multiplexer (76.0 %). The exclusion list names 1,520 toggle and 2 expression points with a reason each: reserved register bits, constants, tied inputs and bits that the parameter limits hold at 0. Nguyen Quan (user, in chat) approved the list on 2026-12-25 and, on 2026-12-26, the deletion of one entry that tests now reach and of 41 entries for XIP request bits that the RTL no longer has. The report fails when a test changes an excluded point; for constants the step from the simulator's initial value at time 0 is allowed. The points still uncovered, such as default branches, XIP request length bits 7:4 and size bit 2, unused FIFO outputs and generator options that are off, stay counted and are listed in the report.
+The goal is met only with the exclusions; without them seven modules are below 95 % for toggle, the lowest being the register block (74.7 %) and the pin multiplexer (76.0 %), and `m_qspi_indirect` has exactly 95.0 % for expressions. The exclusion list names 1,754 toggle and 2 expression points with a reason each: reserved register bits, constants, tied inputs and bits that the parameter limits hold at 0. Nguyen Quan (user, in chat) approved the list on 2026-12-25 and, on 2026-12-26, the deletion of one entry that tests now reach and of 41 entries for XIP request bits that the RTL no longer has. On 2026-12-29 the same person approved the changes for version 0.20: entries for reserved bits of the new registers, narrowed, renamed and deleted entries where the RTL changed, and eight entries for the upper bits of the FIFO word counts. Those eight hold only for FIFO depths up to 64, the largest depth that is checked; a larger FIFO needs a new review of them. The report fails when a test changes an excluded point; for constants the step from the simulator's initial value at time 0 is allowed. The points still uncovered, such as default branches, XIP request length bits 7:4 and size bit 2, unused FIFO outputs and generator options that are off, stay counted and are listed in the report.
 
 The SVA properties are clocked checks in plain SystemVerilog, because Icarus Verilog does not support concurrent assertions.
 
@@ -957,6 +957,10 @@ The SVA properties are clocked checks in plain SystemVerilog, because Icarus Ver
 Status 2026-12-23: the CDC review `review/cdc_2026-12-23_r2/` lists every crossing found in the netlist and has two findings, both waived by the engineer: F-01 (status bits synchronised twice) and F-02, on the condition that the external controller keeps the CS-to-SCLK time of section 6.6. No commercial CDC tool was run. Formal proofs are not done.
 
 Status 2026-12-24: the RDC review `review/rdc_2026-12-23/` lists 23 reset-domain crossings and has seven findings, all decided by the engineer. F-01 and F-02 are fixed in the RTL (BUG-051, BUG-052), F-04 and F-05 in the SDC. F-03 and F-06 are waived on the conditions of section 7.3. F-07 (FIFO storage without reset) needs no action. No commercial RDC tool was run, and recovery and removal need layout STA.
+
+Status 2026-12-28: the delta review `review/cdc_rdc_2026-12-28/` covers the functions of version 0.20. CDC finding F-01 is closed by an RTL change: no signal enters two synchronizers of the same domain any more. F-02 stays waived on its condition. There is no new reset domain.
+
+The functional safety analysis in `safety/` describes the RTL of version 0.19. Its scores do not cover the functions of version 0.20 (open issue OI-11 there).
 
 ## 16. DFT and testability
 

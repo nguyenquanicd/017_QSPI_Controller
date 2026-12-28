@@ -75,7 +75,10 @@ bash verification/tests/run_coverage.sh -o /path/to/out -s "200" -b 0      # reu
 Ten simulators are built: the seven configurations above and one per bug bench. Building took about 45 minutes and the
 runs about 15 on a loaded 12-core machine. `cov_report.py` prints one table with nothing excluded and one without the points of
 `cov_exclusions.txt`. That list holds only points that cannot change, each with its reason; an entry that a test hits
-or that names nothing fails the report. The stored result is `../sim/cov_2026-12-26_r3/coverage.txt`.
+or that names nothing fails the report. The stored result is `../sim/cov_2026-12-29/coverage.txt`.
+
+Verilator has two signal values only, so a reset that is LOW from time 0 gives no falling edge to flops whose clock
+stands still, such as the FIFO write side of the target. `tb_qspi.sv` therefore resets twice at power-up under Verilator.
 
 ## Bug testcases
 

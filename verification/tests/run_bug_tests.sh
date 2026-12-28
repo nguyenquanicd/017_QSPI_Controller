@@ -54,6 +54,8 @@ AFIFO="$WS/000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv $WS/000_Common/rtl_cell
  $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_top.sv"
 # An RTL copy without scan ports (before BUG-043) is built with NO_SCAN.
 grep -q i_scan_mode "$RTL/m_qspi.sv" || DEF="$DEF -DNO_SCAN"
+# One whose target engine synchronizes CS itself (before 2026-12-28) is built with NO_CS_APB.
+grep -q i_cs_active_apb "$RTL/m_qspi_target_engine.sv" || DEF="$DEF -DNO_CS_APB"
 # An RTL copy without the RX sample delay (specification 0.19 and older) is built with NO_RX_DELAY.
 grep -q i_rx_low "$RTL/m_qspi_controller_engine.sv" || DEF="$DEF -DNO_RX_DELAY"
 # One without commands that have no opcode is built with NO_PLAIN_SPI.

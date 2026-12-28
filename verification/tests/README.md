@@ -14,7 +14,7 @@ sh verification/tests/run_req_tests.sh -r /path/to/rtl     # an RTL copy
 ```
 
 The full set took 26 minutes with 6 parallel runs (`-j 6`) on a loaded 12-core machine. `summary.log` in the output folder names
-the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-26_r2/summary.txt`.
+the date, tool, commit and seeds, and lists every run and the merged coverage. The stored run is `../sim/req_2026-12-28_r4/summary.txt`.
 
 | Configuration | Parameters | Clocks APB / AXI / serial (ns) | Matrices |
 |---|---|---|---|
@@ -52,7 +52,8 @@ FIFOs that is compared with the levels in every APB cycle of every test. `+SEC=<
 data-only commands, 1 SCLK wait of commands with an opcode, 2 long waits, 3 levels and interrupts, 4 DMA enable, 5 target
 role, 6 the longest command. Sections 0 to 2 are also the `sclk_wait` runs of TEST-018 and TEST-019.
 
-Detection check, 2026-12-28: 14 RTL copies with one deliberate fault each were all reported as FAIL by TEST-020. The faults
+Detection check, 2026-12-28: 14 RTL copies with one deliberate fault each were all reported as FAIL by TEST-020, also after
+the FIFO pointers got one synchronizer each. The faults
 are in the threshold compare, the role selection, the DMA settle time, holding and clearing a request, the injection of a
 level, the late TX word, the RX FIFO room and its last entry, and the first, word and shift waits of SCLK.
 

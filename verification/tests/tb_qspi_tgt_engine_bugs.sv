@@ -10,7 +10,8 @@
 //                      an illegal word length reports frame_cfg_err, no frame_done and no
 //                      tx_err (BUG-030).
 // Define OLD_RTL to build against the pre-fix port list (fail-before runs), NO_SCAN for an engine
-// without the scan ports of BUG-043; the run script detects the latter.
+// without the scan ports of BUG-043, NO_CS_APB for an engine that synchronizes CS itself; the run
+// script detects the last two.
 module tb_qspi_tgt_engine_bugs;
   logic clk_apb = 1'b0;
   always #5 clk_apb = ~clk_apb;
@@ -39,6 +40,10 @@ module tb_qspi_tgt_engine_bugs;
     .i_clk_rd(clk_shift), .i_rst_n_rd(rst_n), .i_rd_en(tx_pop), .o_rd_data(tx_data),
     .o_empty(tx_empty));
 
+  // CS in the APB domain, from one library synchronizer as in the top level.
+  wire cs_active_apb;
+  VLSIT_CELL_SYNC_2FF_RN u_cs_sync (.CK(clk_apb), .RN(rst_n), .D(~cs_n), .Q(cs_active_apb));
+
   m_qspi_target_engine dut (
     .i_clk_apb(clk_apb), .i_rst_n_apb(rst_n),
     .i_clk_tgt_sample(clk_sample), .i_clk_tgt_shift(clk_shift), .i_rst_n_tgt(rst_n),
@@ -48,6 +53,9 @@ module tb_qspi_tgt_engine_bugs;
     .i_target_apb(target_apb), .i_word_bits_ok_apb(word_ok), .o_frame_cfg_err(frame_cfg_err),
 `else
     .o_busy(),
+`endif
+`ifndef NO_CS_APB
+    .i_cs_active_apb(cs_active_apb),
 `endif
 `ifndef NO_SCAN
     .i_scan_mode(1'b0), .i_rst_n_scan(1'b0),

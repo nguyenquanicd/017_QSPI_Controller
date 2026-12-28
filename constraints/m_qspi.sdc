@@ -110,4 +110,4 @@ set_false_path -through [get_pins u_rst_sync/u_dont_touch_scan_rst_target/Z] -to
 
 # ---- Target CS as data: it goes only to library synchroniser cells (BUG-033) ----
 set_false_path -from [get_ports i_spi_cs_tgt_n] \
-  -to [get_pins -hierarchical {*u_dont_touch_cfg_sync*/D *u_dont_touch_cs_sync_apb/D}]
+  -to [get_pins -hierarchical {*u_dont_touch_cfg_sync*/D}]

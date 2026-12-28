@@ -23,6 +23,7 @@ module m_qspi_async_fifo #(
   // Parameter unit: count
   parameter logic [31:0] PARA_WR_THR = 32'd1,
   localparam logic [31:0] LPARA_AFIFO_SYNC_CELL = 32'd2,
+  localparam logic [31:0] LPARA_AFIFO_SYNC_NONE = 32'd0,
   localparam logic [31:0] LPARA_ADDR_W = $clog2(PARA_FIFO_DEPTH),
   localparam logic [31:0] LPARA_PTR_W = LPARA_ADDR_W + 32'd1,
   // Levels at which two and three entries are left; a smaller queue is always that low.
@@ -61,8 +62,6 @@ module m_qspi_async_fifo #(
 );
 
   logic w_rd_acc;
-  logic w_req_wr;
-  logic w_ack_rd;
   logic w_mem_wr_en;
   logic [LPARA_PTR_W-1:0]      w_wr_gray;
   logic [LPARA_PTR_W-1:0]      w_rd_gray;
@@ -77,20 +76,50 @@ module m_qspi_async_fifo #(
   logic w_unused_full_thr;
   logic w_unused_overflow;
   logic w_unused_sw_rst_busy;
+  logic w_unused_req_wr;
   logic w_unused_empty_thr;
   logic w_unused_underflow;
   logic w_unused_rd_blk;
+  logic w_unused_ack_rd;
   logic [LPARA_ADDR_W-1:0]     w_unused_mem_rd_addr;
 
   // The pointer, flag and synchronizer modules of the shared FIFO are used unchanged; only the
   // storage is local (BUG-039). The software reset is tied inactive because the top-level reset
   // clears both pointer domains, so its request and the read block term carry nothing (BUG-037).
+  // Each Gray pointer is synchronized once, in this module, and every user takes that copy. The
+  // synchronizers inside the shared modules are set to bypass, so i_rd_gray and i_wr_gray must be
+  // synchronized here. The bypass also covers the software reset handshake, so its two inputs are
+  // tied inactive and no unsynchronized path is left.
   assign w_rd_acc = i_rd_en & ~o_empty;
+
+  // Read pointer in the write domain: full flag, occupancy and threshold flags (BUG-022).
+  m_vlsit_afifo_sync #(
+    .PARA_AFIFO_SYNC_W       (LPARA_PTR_W),
+    .PARA_AFIFO_SYNC_RST_VAL (32'd0),
+    .PARA_AFIFO_CELL_TYPE    (LPARA_AFIFO_SYNC_CELL)
+  ) u_rd_gray_sync (
+    .i_clk_dst   (i_clk_wr),
+    .i_rst_n_dst (i_rst_n_wr),
+    .i_data      (w_rd_gray),
+    .o_data      (w_rd_gray_sync)
+  );
+
+  // Write pointer in the read domain: empty flag, read-side full flag and occupancy.
+  m_vlsit_afifo_sync #(
+    .PARA_AFIFO_SYNC_W       (LPARA_PTR_W),
+    .PARA_AFIFO_SYNC_RST_VAL (32'd0),
+    .PARA_AFIFO_CELL_TYPE    (LPARA_AFIFO_SYNC_CELL)
+  ) u_wr_gray_sync (
+    .i_clk_dst   (i_clk_rd),
+    .i_rst_n_dst (i_rst_n_rd),
+    .i_data      (w_wr_gray),
+    .o_data      (w_wr_gray_sync)
+  );
 
   m_vlsit_afifo_wr #(
     .PARA_AFIFO_DEPTH     (PARA_FIFO_DEPTH),
     .PARA_AFIFO_DATA_W    (PARA_FIFO_DATA_W),
-    .PARA_AFIFO_CELL_TYPE (LPARA_AFIFO_SYNC_CELL)
+    .PARA_AFIFO_CELL_TYPE (LPARA_AFIFO_SYNC_NONE)
   ) u_afifo_wr (
     .i_clk_wr      (i_clk_wr),
     .i_rst_n_wr    (i_rst_n_wr),
@@ -98,14 +127,14 @@ module m_qspi_async_fifo #(
     .i_wr_data     (i_wr_data),
     .i_full_thr    ('0),
     .i_rst_n_sw    (1'b1),
-    .i_rd_gray     (w_rd_gray),
-    .i_ack_rd      (w_ack_rd),
+    .i_rd_gray     (w_rd_gray_sync),
+    .i_ack_rd      (1'b0),
     .o_full        (o_full),
     .o_full_thr    (w_unused_full_thr),
     .o_overflow    (w_unused_overflow),
     .o_sw_rst_busy (w_unused_sw_rst_busy),
     .o_wr_gray     (w_wr_gray),
-    .o_req_wr      (w_req_wr),
+    .o_req_wr      (w_unused_req_wr),
     .o_mem_wr_en   (w_mem_wr_en),
     .o_mem_wr_addr (w_unused_mem_wr_addr),
     .o_mem_wr_data (w_mem_wr_data)
@@ -114,14 +143,14 @@ module m_qspi_async_fifo #(
   m_vlsit_afifo_rd #(
     .PARA_AFIFO_DEPTH     (PARA_FIFO_DEPTH),
     .PARA_AFIFO_DATA_W    (PARA_FIFO_DATA_W),
-    .PARA_AFIFO_CELL_TYPE (LPARA_AFIFO_SYNC_CELL)
+    .PARA_AFIFO_CELL_TYPE (LPARA_AFIFO_SYNC_NONE)
   ) u_afifo_rd (
     .i_clk_rd      (i_clk_rd),
     .i_rst_n_rd    (i_rst_n_rd),
     .i_rd_en       (i_rd_en),
     .i_empty_thr   ('0),
-    .i_wr_gray     (w_wr_gray),
-    .i_req_wr      (w_req_wr),
+    .i_wr_gray     (w_wr_gray_sync),
+    .i_req_wr      (1'b0),
     .i_mem_rd_data (w_mem_rd_data),
     .o_rd_data     (o_rd_data),
     .o_empty       (o_empty),
@@ -129,7 +158,7 @@ module m_qspi_async_fifo #(
     .o_underflow   (w_unused_underflow),
     .o_rd_blk      (w_unused_rd_blk),
     .o_rd_gray     (w_rd_gray),
-    .o_ack_rd      (w_ack_rd),
+    .o_ack_rd      (w_unused_ack_rd),
     .o_mem_rd_addr (w_unused_mem_rd_addr)
   );
 
@@ -145,19 +174,6 @@ module m_qspi_async_fifo #(
     .i_rst_n_rd    (i_rst_n_rd),
     .i_rd_acc      (w_rd_acc),
     .o_rd_data     (w_mem_rd_data)
-  );
-
-  // Each side reads the occupancy from its own registered pointer and its own synchronized copy of
-  // the other pointer (BUG-022).
-  m_vlsit_afifo_sync #(
-    .PARA_AFIFO_SYNC_W       (LPARA_PTR_W),
-    .PARA_AFIFO_SYNC_RST_VAL (32'd0),
-    .PARA_AFIFO_CELL_TYPE    (LPARA_AFIFO_SYNC_CELL)
-  ) u_level_sync (
-    .i_clk_dst   (i_clk_wr),
-    .i_rst_n_dst (i_rst_n_wr),
-    .i_data      (w_rd_gray),
-    .o_data      (w_rd_gray_sync)
   );
 
   // A write threshold above one needs the full occupancy. It is computed in three registered steps
@@ -218,27 +234,15 @@ module m_qspi_async_fifo #(
     end
   endgenerate
 
-  // Read-side full flag, for status only: the synchronized write pointer is one full turn ahead of
-  // the read pointer. Gray pointers one turn apart differ in the two upper bits only, so this is a
-  // plain compare without the occupancy subtraction.
-  m_vlsit_afifo_sync #(
-    .PARA_AFIFO_SYNC_W       (LPARA_PTR_W),
-    .PARA_AFIFO_SYNC_RST_VAL (32'd0),
-    .PARA_AFIFO_CELL_TYPE    (LPARA_AFIFO_SYNC_CELL)
-  ) u_rd_full_sync (
-    .i_clk_dst   (i_clk_rd),
-    .i_rst_n_dst (i_rst_n_rd),
-    .i_data      (w_wr_gray),
-    .o_data      (w_wr_gray_sync)
-  );
-
   // Pointer pairs for a word count outside this module (DEC-024).
   assign o_wr_own_gray  = w_wr_gray;
   assign o_wr_peer_gray = w_rd_gray_sync;
   assign o_rd_own_gray  = w_rd_gray;
   assign o_rd_peer_gray = w_wr_gray_sync;
 
-  // Full as seen from the read side: the pointers differ in the two upper gray bits only.
+  // Read-side full flag, for status only: the synchronized write pointer is one full turn ahead of
+  // the read pointer. Gray pointers one turn apart differ in the two upper bits only, so this is a
+  // plain compare without the occupancy subtraction.
   assign o_rd_full = (w_wr_gray_sync == (w_rd_gray ^ LPARA_FULL_MSK[LPARA_PTR_W-1:0]));
 
 endmodule

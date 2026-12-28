@@ -1086,6 +1086,7 @@ module m_qspi #(
     .i_cpha_cfg        (w_tgt_cpha_cfg),
     .i_lsb_first_cfg   (w_tgt_lsb_first_cfg),
     .i_word_bits_cfg   (w_tgt_word_bits_cfg),
+    .i_cs_active_apb   (w_tgt_cs_active_apb),
     .i_target_apb      (w_target_apb),
     .i_word_bits_ok_apb(w_tgt_word_len_ok_apb),
     .i_head_valid      (w_tgt_head_valid_cfg),

@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-27
+ * Date         : 2026-12-28
  * Description  : APB-side status and interrupt logic: busy, role lock, error code, sticky causes
  *                from controller, target and injection events, and the combined interrupt.
  */
@@ -45,6 +45,13 @@ module m_qspi_sts_irq #(
   input  wire  [3:0] i_irq_inj,
   output logic [3:0] o_irq_set,
   output logic [3:0] o_irq_sts,
+
+  // Level conditions {rx_lvl, tx_lvl} with their enable and injection bits
+  input  wire  [1:0] i_lvl_cond,
+  input  wire  [1:0] i_lvl_en,
+  input  wire  [1:0] i_lvl_inj,
+  output logic [1:0] o_lvl_raw,
+  output logic [1:0] o_lvl_sts,
 
   // Status fields and the interrupt output
   output logic       o_busy,
@@ -122,6 +129,10 @@ module m_qspi_sts_irq #(
   assign o_irq_set = {w_fl_err_event, w_rx_err_event, w_tx_err_event, w_done_event} | w_irq_inj_event;
   // Each raw cause drives the interrupt while it is enabled.
   assign o_irq_sts = i_irq_raw & i_irq_en;
-  assign o_int     = |o_irq_sts;
+  // A level cause shows the present condition and is not stored; injection holds it at 1 (DEC-024).
+  assign o_lvl_raw = i_lvl_cond | i_lvl_inj;
+  assign o_lvl_sts = o_lvl_raw & i_lvl_en;
+  // The interrupt combines the sticky and the level causes.
+  assign o_int     = (|o_irq_sts) | (|o_lvl_sts);
 
 endmodule

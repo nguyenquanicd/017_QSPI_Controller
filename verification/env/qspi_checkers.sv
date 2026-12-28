@@ -134,3 +134,20 @@ module pad_checker #(parameter integer NCS = 1) (
     idx = idx + 1;
   end
 endmodule
+
+// SVA-004: a DMA request stays HIGH until its acknowledge or the clearing of its enable, and is LOW after either.
+module dma_checker (input wire clk, rst_n, en, req, ack);
+  integer n_err = 0, n_req = 0; reg seen = 0, p_rst = 0,   // seen: the first reset has come
+    p_en = 0, p_req = 0, p_ack = 0;
+  task bad(input [40*8-1:0] m); begin n_err = n_err + 1; if (n_err < 10) $display("  SVA-004 FAIL %0t: %0s", $time, m); end endtask
+  always @(posedge clk) begin
+    if (!rst_n) seen = 1;
+    assert (^req !== 1'bx || !seen) else bad("X on a request");
+    if (rst_n && p_rst) begin
+      if (p_req && !req) assert (p_ack || !p_en) else bad("request dropped without an acknowledge");
+      if (p_req && (p_ack || !p_en)) assert (!req) else bad("request HIGH after its end");
+      if (!p_req && req) begin n_req = n_req + 1; assert (p_en) else bad("request without an enable"); end
+    end
+    p_rst = rst_n; p_en = en; p_req = req; p_ack = ack;
+  end
+endmodule

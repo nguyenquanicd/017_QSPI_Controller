@@ -2,7 +2,7 @@
   localparam [15:0] A_CTRL = 16'h00, A_CLKDIV = 16'h04, A_FRAME = 16'h08, A_XIP_CFG = 16'h0C,
                     A_XIP_MODE = 16'h10, A_CMD = 16'h14, A_ADDR = 16'h18, A_LEN = 16'h1C,
                     A_STS = 16'h20, A_RAW = 16'h24, A_IEN = 16'h28, A_INJ = 16'h2C, A_ISTS = 16'h30,
-                    A_CS = 16'h34, A_ID = 16'h38, A_IOC = 16'h60, A_TXF = 16'h1000, A_RXF = 16'h1004, A_HEAD = 16'h1008;
+                    A_CS = 16'h34, A_ID = 16'h38, A_IOC = 16'h60, A_THR = 16'h64, A_LVL = 16'h68, A_DMA = 16'h6C, A_TXF = 16'h1000, A_RXF = 16'h1004, A_HEAD = 16'h1008;
   localparam [31:0] R_DONE = 1, R_TX = 2, R_RX = 4, R_FL = 8;
   localparam integer FLASH_AW = 17, FLASH_SZ = 1 << FLASH_AW;
   localparam integer BB = DW / 8;
@@ -48,6 +48,7 @@
   always @(negedge awvalid) aw_sb = $random(sb_seed);
   always @(negedge arvalid) ar_sb = $random(sb_seed);
 
+  reg dma_tx_ack = 0, dma_rx_ack = 0; wire dma_tx_req, dma_rx_req;
   m_qspi #(.PARA_AXI_ADDR_W(AW), .PARA_AXI_DATA_W(DW), .PARA_AXI_ID_W(IDW), .PARA_AXI_MAX_BURST(MAXB),
     .PARA_XIP_BASE_ADDR(XBASE), .PARA_XIP_SIZE_BYTES(XSIZE), .PARA_NUM_CS(NCS), .PARA_FIFO_DEPTH(DEPTH)) dut (
     .i_clk_apb(clk_apb), .i_rst_n_apb(rst_n), .i_clk_axi(clk_axi), .i_rst_n_axi(rst_n),
@@ -63,7 +64,8 @@
     .i_axi_arregion(ar_sb[14:11]), .i_axi_arvalid(arvalid), .o_axi_arready(arready), .o_axi_rid(rid), .o_axi_rdata(rdata),
     .o_axi_rresp(rresp), .o_axi_rlast(rlast), .o_axi_rvalid(rvalid), .i_axi_rready(rready),
     .o_clk_spi_ctrl(sclk), .i_clk_spi_tgt(h_sclk), .i_spi_cs_tgt_n(h_cs_n), .i_spi_io_i(io_i), .o_spi_io_o(io_o),
-    .o_spi_io_oe(io_oe), .o_spi_cs_ctrl_n(cs_n), .o_int_qspi(irq));
+    .o_spi_io_oe(io_oe), .o_spi_cs_ctrl_n(cs_n),
+    .o_dma_tx_req(dma_tx_req), .i_dma_tx_ack(dma_tx_ack), .o_dma_rx_req(dma_rx_req), .i_dma_rx_ack(dma_rx_ack), .o_int_qspi(irq));
 
   // ------------------------------------------------------------ peripherals on the shared pads
   integer peer = 0, cs_idx = 0;                      // peer 0: flash, 1: generic device, 2: full-duplex peripheral
@@ -92,6 +94,39 @@
     .ctrl_oe(dut.u_controller_engine.o_spi_io_oe), .tgt_oe(dut.u_target_engine.o_spi_io_oe),
     .tgt_role_en(dut.u_pin_mux.i_role_target), .tgt_cs_n(h_cs_n), .cpol(m_cpol), .cpha(m_cpha), .lsb(m_lsb),
     .qpi(m_qpi), .peer_oe(p_oe), .data_only(m_do));
+  dma_checker sva4t (.clk(clk_apb), .rst_n(rst_n), .en(dut.w_dma_tx_en), .req(dma_tx_req), .ack(dma_tx_ack));
+  dma_checker sva4r (.clk(clk_apb), .rst_n(rst_n), .en(dut.w_dma_rx_en), .req(dma_rx_req), .ack(dma_rx_ack));
+
+  // ------------------------------------------------------------ word count of every FIFO, index 0 controller, 1 target
+  // Words that went in and out are counted at the FIFO strobes. The levels of the IP may differ from the count only
+  // to the safe side (TX too high, RX too low) and only for the settling time of 8 APB cycles; 3 cycles for own accesses.
+  integer mtp [0:1], mto [0:1], mrp [0:1], mro [0:1], n_lv = 0, mr = 0, m_age = 0, mhk, l_tx, l_rx, t_tx, t_rx;
+  integer htp [0:2], hro [0:2], hto [0:8], hrp [0:8]; reg q_tx = 0, q_rx = 0;
+  always @(posedge clk_ser or negedge rst_n) if (!rst_n) begin mto[0] = 0; mrp[0] = 0; end else begin
+    if (dut.w_ctrl_tx_pop && !dut.w_ctrl_tx_empty) mto[0] = mto[0] + 1; if (dut.w_ctrl_rx_push && !dut.w_ctrl_rx_full) mrp[0] = mrp[0] + 1; end
+  always @(posedge dut.w_clk_tgt_shift or negedge rst_n) if (!rst_n) mto[1] = 0; else if (dut.w_tgt_tx_pop && !dut.w_tgt_tx_empty) mto[1] = mto[1] + 1;
+  always @(posedge dut.w_clk_tgt_sample or negedge rst_n) if (!rst_n) mrp[1] = 0; else if (dut.w_tgt_rx_push && !dut.w_tgt_rx_full) mrp[1] = mrp[1] + 1;
+  task lv_bad(input string what, input integer got, input integer want); begin n_lv = n_lv + 1; if (n_lv < 8) $display("  LEVEL FAIL %0t: %0s %0d, limit %0d", $time, what, got, want); end endtask
+  always @(posedge clk_apb or negedge rst_n) if (!rst_n) begin
+    mtp[0] = 0; mtp[1] = 0; mro[0] = 0; mro[1] = 0; m_age = 0; q_tx = 0; q_rx = 0;
+  end else begin
+    if (mr != dut.w_qspi_ctrl_role) begin mr = dut.w_qspi_ctrl_role; m_age = 0; end else m_age = m_age + 1;
+    l_tx = dut.w_fifo_lvl_tx_lvl; l_rx = dut.w_fifo_lvl_rx_lvl; t_tx = dut.w_fifo_thr_tx_thr; t_rx = dut.w_fifo_thr_rx_thr;   // signed copies
+    if (m_age > 12) begin
+      if (l_tx < htp[2] - mto[mr] || l_tx > DEPTH) lv_bad("TX level too low", l_tx, htp[2] - mto[mr]);
+      if (l_tx > mtp[mr] - hto[8]) lv_bad("TX level too high", l_tx, mtp[mr] - hto[8]);
+      if (l_rx > mrp[mr] - hro[2]) lv_bad("RX level too high", l_rx, mrp[mr] - hro[2]);
+      if (l_rx < hrp[8] - mro[mr]) lv_bad("RX level too low", l_rx, hrp[8] - mro[mr]);
+      if (dma_tx_req && !q_tx && mtp[mr] - mto[mr] > t_tx) lv_bad("TX request with words", mtp[mr] - mto[mr], t_tx);
+      if (dma_rx_req && !q_rx && (mrp[mr] - mro[mr] < t_rx || t_rx == 0)) lv_bad("RX request with words", mrp[mr] - mro[mr], t_rx);
+    end
+    q_tx = dma_tx_req; q_rx = dma_rx_req;
+    if (mr == 0) begin if (dut.w_ctrl_tx_push && !dut.w_ctrl_tx_full) mtp[0] = mtp[0] + 1; if (dut.w_ctrl_rx_pop && !dut.w_ctrl_rx_empty) mro[0] = mro[0] + 1; end
+    else begin if (dut.w_tgt_tx_push && !dut.w_tgt_tx_full) mtp[1] = mtp[1] + 1; if (dut.w_tgt_rx_pop && !dut.w_tgt_rx_empty) mro[1] = mro[1] + 1; end
+    for (mhk = 2; mhk > 0; mhk = mhk - 1) begin htp[mhk] = htp[mhk - 1]; hro[mhk] = hro[mhk - 1]; end
+    for (mhk = 8; mhk > 0; mhk = mhk - 1) begin hto[mhk] = hto[mhk - 1]; hrp[mhk] = hrp[mhk - 1]; end
+    htp[0] = mtp[mr]; hro[0] = mro[mr]; hto[0] = mto[mr]; hrp[0] = mrp[mr];
+  end
 
   // ------------------------------------------------------------ controller pin timing (section 6.6)
   integer n_cs = 0, n_te = 0; reg tm_on = 0; integer tm_h = 1, tm_su = 0, tm_ho = 0, tm_hi = 0, tm_hi_q = 0, tm_rxd = 0;   // tm_rxd: RX sample delay of a read
@@ -128,11 +163,11 @@
   endtask
 
   // ------------------------------------------------------------ coverage
-  integer cv_ctrl [0:463], cv_tgt [0:231], cv_fmt [0:79], cv_xip [0:47], cv_evt [0:63], cv_rxd [0:95], cv_pl [0:695];
+  integer cv_ctrl [0:463], cv_tgt [0:231], cv_fmt [0:79], cv_xip [0:47], cv_evt [0:95], cv_wt [0:47], cv_dma [0:43], cv_rxd [0:95], cv_pl [0:695];
   integer ci;
   initial begin for (ci = 0; ci < 464; ci = ci + 1) cv_ctrl[ci] = 0; for (ci = 0; ci < 232; ci = ci + 1) cv_tgt[ci] = 0;
     for (ci = 0; ci < 80; ci = ci + 1) cv_fmt[ci] = 0; for (ci = 0; ci < 48; ci = ci + 1) cv_xip[ci] = 0;
-    for (ci = 0; ci < 64; ci = ci + 1) cv_evt[ci] = 0; for (ci = 0; ci < 96; ci = ci + 1) cv_rxd[ci] = 0;
+    for (ci = 0; ci < 96; ci = ci + 1) cv_evt[ci] = 0; for (ci = 0; ci < 48; ci = ci + 1) cv_wt[ci] = 0; for (ci = 0; ci < 44; ci = ci + 1) cv_dma[ci] = 0; for (ci = 0; ci < 96; ci = ci + 1) cv_rxd[ci] = 0;
     for (ci = 0; ci < 696; ci = ci + 1) cv_pl[ci] = 0; end
   localparam integer E_RSTALL = 0, E_RLONG = 1, E_RFAST = 2, E_BSTALL = 3, E_WFIRST = 4, E_FIXED = 5, E_WRAP = 6, E_SIZE = 7,
     E_LOCK = 8, E_4K = 9, E_MISH = 10, E_MISW = 11, E_BELOW = 12, E_ABOVE = 13, E_STRAD = 14, E_XDIS = 15, E_CDIS = 16,
@@ -140,7 +175,8 @@
     E_POUT = 26, E_TXSTRB = 27, E_TXFULLERR = 28, E_TXFULL = 29, E_RXEMPTYERR = 30, E_RXFULL = 31, E_TXUND = 32, E_RXOVF = 33,
     E_SIMUL = 34, E_OVXIP = 35, E_OVIND = 36, E_BUSYST = 37, E_VETO = 38, E_HFULL = 39, E_HCS = 40, E_HROLE = 41, E_RXWR = 42,
     E_TXRD = 43, E_TRXFULL = 44, E_TUND = 45, E_RSTMID = 46, E_WERR = 47, E_TPART = 48, E_FLXIP = 49, E_FLIND = 50, E_DOVF = 51, E_DSTALL = 52, E_DDUE2 = 53, E_DSHORT = 54,
-    E_PEMPTY = 55, E_PUND = 56, E_PUNDD = 57, E_POVF = 58, E_PILL = 59, E_PLONG = 60, E_DNEXT = 61, N_EVT = 62;
+    E_PEMPTY = 55, E_PUND = 56, E_PUNDD = 57, E_POVF = 58, E_PILL = 59, E_PLONG = 60, E_DNEXT = 61,
+    E_WTX1 = 62, E_WTX = 63, E_WRX1 = 64, E_WRX = 65, E_ITXL = 66, E_IRXL = 67, E_RTHR0 = 68, E_LINJ = 69, E_DCLR = 70, E_DRST = 71, E_DIDLE = 72, E_DLONG = 73, N_EVT = 74;
   string en [0:N_EVT-1];
   initial begin
     en[0]="axi_r_stall"; en[1]="axi_r_long_stall"; en[2]="axi_r_no_stall"; en[3]="axi_b_stall"; en[4]="axi_w_before_aw";
@@ -157,6 +193,8 @@
     en[51]="rx_delay_overflow"; en[52]="rx_delay_sclk_stall"; en[53]="rx_delay_two_words_on_the_way"; en[54]="rx_delay_longer_than_data_phase"; en[61]="longer_rx_delay_in_next_command";
     en[55]="plain_tx_empty_at_start"; en[56]="plain_tx_underflow"; en[57]="plain_tx_underflow_with_rx_delay"; en[58]="plain_rx_overflow";
     en[59]="plain_illegal_setting"; en[60]="plain_65535_units";
+    en[62]="sclk_waits_for_first_tx_word"; en[63]="sclk_waits_for_tx_word"; en[64]="sclk_waits_for_room_at_start"; en[65]="sclk_waits_for_room"; en[66]="tx_level_interrupt"; en[67]="rx_level_interrupt";
+    en[68]="rx_threshold_zero"; en[69]="level_injection"; en[70]="dma_enable_cleared_in_request"; en[71]="reset_in_dma_request"; en[72]="dma_ack_without_request"; en[73]="dma_65535_units";
   end
   task hit(input integer e); cv_evt[e] = cv_evt[e] + 1; endtask
   task cov_print;
@@ -167,23 +205,29 @@
       for (ci = 0; ci < 48; ci = ci + 1) $display("COV xip:fmt%0d_mode%0d_%s %0d", ci / 8, (ci / 2) % 4, (ci % 2) ? "lsb" : "msb", cv_xip[ci]);
       for (ci = 0; ci < 96; ci = ci + 1) $display("COV rx_delay:d%0d_div%0d_%s %0d", ci / 6, (ci / 2) % 3 + ((ci / 2) % 3 == 2), (ci % 2) ? "xip" : "ind", cv_rxd[ci]);
       for (ci = 0; ci < 696; ci = ci + 1) $display("COV plain_spi:mode%0d_%s_wl%0d_%s %0d", ci / 174, ((ci / 87) % 2) ? "lsb" : "msb", ((ci / 3) % 29) + 4, (ci % 3 == 0) ? "dup" : (ci % 3 == 1) ? "txo" : "rxo", cv_pl[ci]);
+      for (ci = 0; ci < 48; ci = ci + 1) $display("COV sclk_wait:fmt%0d_mode%0d_%s %0d", ci / 8, (ci / 2) % 4, (ci % 2) ? "rd" : "wr", cv_wt[ci]);
+      for (ci = 0; ci < 36; ci = ci + 1) $display("COV dma:ctrl_mode%0d_%s_burst_%s %0d", ci / 9, (ci / 3 % 3 == 0) ? "dup" : (ci / 3 % 3 == 1) ? "txo" : "rxo", (ci % 3 == 0) ? "1" : (ci % 3 == 1) ? "mid" : "depth", cv_dma[ci]);
+      for (ci = 36; ci < 44; ci = ci + 1) $display("COV dma:tgt_mode%0d_burst_%s %0d", (ci - 36) / 2, (ci % 2) ? "mid" : "1", cv_dma[ci]);
       for (ci = 0; ci < N_EVT; ci = ci + 1) $display("COV event:%s %0d", en[ci], cv_evt[ci]);
     end
   endtask
 
   // ------------------------------------------------------------ APB4 driver
-  reg last_err; reg [31:0] last_rd;
+  // ack_with: DMA acknowledges {rx, tx} that come in the ACCESS cycle of the next transfer.
+  reg last_err; reg [31:0] last_rd; reg [1:0] ack_with = 0; reg [31:0] len_w = 0;
   task apb(input wr, input [15:0] a, input [31:0] d, input [3:0] s);
     begin
       @(posedge clk_apb); #0.1; psel = 1; penable = 0; pwrite = wr; paddr = a; pwdata = d; pstrb = wr ? s : 4'h0; pprot = rnd(0, 7);
-      @(posedge clk_apb); #0.1; penable = 1;
+      @(posedge clk_apb); #0.1; penable = 1; {dma_rx_ack, dma_tx_ack} = ack_with; if (wr && a == A_LEN) len_w = d;
       @(posedge clk_apb); while (pready !== 1'b1) @(posedge clk_apb);
       last_err = pslverr; last_rd = prdata;
-      #0.1; psel = 0; penable = 0; pwrite = 0;
+      #0.1; psel = 0; penable = 0; pwrite = 0; if (ack_with != 0) begin {dma_rx_ack, dma_tx_ack} = 2'b00; ack_with = 0; end
     end
   endtask
   task wr(input [15:0] a, input [31:0] d); begin apb(1, a, d, 4'hF); `CHK(last_err, 0, "PSLVERR of a legal write"); end endtask
-  task rd(input [15:0] a, output [31:0] d); begin apb(0, a, 0, 0); d = last_rd; `CHK(last_err, 0, "PSLVERR of a legal read"); end endtask
+  // IRQ_RAW: the two level bits show the FIFO state; tests of the sticky causes leave them out (raw_all = 0).
+  reg raw_all = 0, late_first = 0;                   // late_first: the first TX word may come after CS
+  task rd(input [15:0] a, output [31:0] d); begin apb(0, a, 0, 0); d = last_rd; if (a == A_RAW && !raw_all) d[5:4] = 0; `CHK(last_err, 0, "PSLVERR of a legal read"); end endtask
   task rd_chk(input [15:0] a, input [31:0] e, input string what); reg [31:0] v; begin rd(a, v); `CHK(v, e, what); end endtask
 
   // ------------------------------------------------------------ controller operations

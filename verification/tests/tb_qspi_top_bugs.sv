@@ -55,6 +55,11 @@ module tb_qspi_top_bugs;
                           A_IRQ_STS = 16'h0030, A_CS_CFG = 16'h0034,
                           A_ID = 16'h0038,
                           A_TXF = 16'h1000, A_RXF = 16'h1004, A_HEAD = 16'h1008;
+`ifdef NO_DMA
+  localparam logic [31:0] QSPI_ID = 32'h5153_0100;
+`else
+  localparam logic [31:0] QSPI_ID = 32'h5153_0101;
+`endif
   localparam int IRQ_DONE = 0, IRQ_TX = 1, IRQ_RX = 2, IRQ_FL = 3;
 
   logic clk_apb = 1'b0, clk_axi = 1'b0, clk_ser = 1'b0;
@@ -106,6 +111,9 @@ module tb_qspi_top_bugs;
     .o_axi_rvalid(rvalid), .i_axi_rready(rready),
     .o_clk_spi_ctrl(sclk_ctrl), .i_clk_spi_tgt(sclk_tgt), .i_spi_cs_tgt_n(cs_tgt_n),
     .i_spi_io_i(io_i), .o_spi_io_o(io_o), .o_spi_io_oe(io_oe), .o_spi_cs_ctrl_n(cs_ctrl_n),
+`ifndef NO_DMA
+    .o_dma_tx_req(), .i_dma_tx_ack(1'b0), .o_dma_rx_req(), .i_dma_rx_ack(1'b0),
+`endif
     .o_int_qspi(irq));
 
   // ---------------------------------------------------------------- flash responder (mode 0, STD)
@@ -203,7 +211,7 @@ module tb_qspi_top_bugs;
     @(posedge clk_apb); #1; psel = 1'b1; pwrite = 1'b0; paddr = a; penable = 1'b0;
     @(posedge clk_apb); #1; penable = 1'b1;
     @(posedge clk_apb); while (!pready) @(posedge clk_apb);
-    d = prdata;
+    d = prdata; if (a == A_IRQ_RAW) d[5:4] = 2'b00;   // the level bits follow the FIFO state (TEST-020)
     #1; psel = 1'b0; penable = 1'b0;
   endtask
 
@@ -566,10 +574,10 @@ module tb_qspi_top_bugs;
       "TC_TOP_ID": begin
         apb_rd(A_ID, v);
         $display("  [id] 0x%0h", v);
-        expect_eq(v, 32'h5153_0100, "qspi_id");
+        expect_eq(v, QSPI_ID, "qspi_id");
         apb_wr(A_CS_CFG, 32'h0012_3450);
         apb_wr(A_ID, 32'hFFFF_FFFF);
-        apb_rd(A_ID, v); expect_eq(v, 32'h5153_0100, "qspi_id after a write");
+        apb_rd(A_ID, v); expect_eq(v, QSPI_ID, "qspi_id after a write");
         apb_rd(A_CS_CFG, v); expect_eq(v, 32'h0012_3450, "qspi_cs_cfg after a write to qspi_id");
       end
       "TC_TOP_BUSY": begin
@@ -746,7 +754,7 @@ module tb_qspi_top_bugs;
         if (k == 7) expect_eq(used, (i < 2) ? 2 : 1, "ACCESS cycles of a transfer long after the reset");
         if (!seen_bad) begin
           expect_eq(v2, (i == 3) ? 1 : 0, "PSLVERR after reset");
-          if (i == 1) expect_eq(v, 32'h5153_0100, "identification register after reset");
+          if (i == 1) expect_eq(v, QSPI_ID, "identification register after reset");
           if (i == 0) begin apb_rd(A_CS_CFG, v); expect_eq(v, 32'h5, "register written right after reset"); end
           if (i == 2) begin apb_rd(A_STS, v); expect_eq(v[2], 0, "STS.tx_empty after a push right after reset"); end
         end

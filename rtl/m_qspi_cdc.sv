@@ -14,7 +14,7 @@ module m_qspi_cdc #(
   // Parameter values: power of two, 2 or greater; default is 16.
   // Parameter unit: count
   parameter logic [31:0] PARA_FIFO_DEPTH = 32'd16,
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd142,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd143,
   localparam logic [31:0] LPARA_RSP_DATA_W = 32'd2,
   localparam logic [31:0] LPARA_XIP_CMD_W = 32'd140,
   localparam logic [31:0] LPARA_XIP_META_W = 32'd8 + 32'd3,
@@ -66,6 +66,11 @@ module m_qspi_cdc #(
 
   // The response packer needs no read-side full flag.
   logic w_unused_xip_rsp_rd_full;
+  // Pointer pairs of the response FIFO: only the APB FIFOs have a level for software.
+  logic [$clog2(PARA_FIFO_DEPTH):0] w_unused_xip_rsp_wr_own;
+  logic [$clog2(PARA_FIFO_DEPTH):0] w_unused_xip_rsp_wr_peer;
+  logic [$clog2(PARA_FIFO_DEPTH):0] w_unused_xip_rsp_rd_own;
+  logic [$clog2(PARA_FIFO_DEPTH):0] w_unused_xip_rsp_rd_peer;
 
   // APB indirect-command request bundle crosses into the serial domain atomically.
   m_qspi_mailbox #(
@@ -128,12 +133,16 @@ module m_qspi_cdc #(
     .o_full     (o_xip_rsp_full_serial),
     .o_wr_thr   (o_xip_rsp_afull_serial),
     .o_wr_low   (o_xip_rsp_low_serial),
+    .o_wr_own_gray  (w_unused_xip_rsp_wr_own),
+    .o_wr_peer_gray (w_unused_xip_rsp_wr_peer),
     .i_clk_rd   (i_clk_axi),
     .i_rst_n_rd (i_rst_n_axi),
     .i_rd_en    (i_xip_rsp_pop_axi),
     .o_rd_data  (o_xip_rsp_data_axi),
     .o_empty    (o_xip_rsp_empty_axi),
-    .o_rd_full  (w_unused_xip_rsp_rd_full)
+    .o_rd_full  (w_unused_xip_rsp_rd_full),
+    .o_rd_own_gray  (w_unused_xip_rsp_rd_own),
+    .o_rd_peer_gray (w_unused_xip_rsp_rd_peer)
   );
 
 endmodule

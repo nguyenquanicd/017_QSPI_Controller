@@ -57,6 +57,9 @@ module tb_qspi_ctrl_engine_bugs;
 `ifndef NO_PLAIN_SPI
     .i_cmd_no_opcode(1'b0), .i_cmd_duplex(1'b0),
 `endif
+`ifndef NO_DMA
+    .i_cmd_sclk_wait(1'b0), .i_rx_wait_low(3'd0),
+`endif
     .i_cmd_byte_count(bcnt), .i_tx_data(tx_data), .i_tx_empty(tx_empty), .o_tx_pop(tx_pop),
     .o_rx_data(rx_data), .o_rx_push(rx_push), .i_spi_io_i(io_i),
     .o_clk_spi_ctrl(sclk), .o_spi_cs_ctrl_n(cs_n), .o_spi_io_o(io_o), .o_spi_io_oe(io_oe),

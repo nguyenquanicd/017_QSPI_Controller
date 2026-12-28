@@ -4,7 +4,7 @@ Two suites: the specification tests below and the bug testcases after them.
 
 ## Specification tests
 
-`tb_qspi.sv` holds TEST-001..TEST-019 of specification section 15.2. `run_req_tests.sh` runs them:
+`tb_qspi.sv` holds TEST-001..TEST-020 of specification section 15.2. `run_req_tests.sh` runs them:
 
 ```sh
 sh verification/tests/run_req_tests.sh                     # all tests, all configurations
@@ -24,10 +24,10 @@ the date, tool, commit and seeds, and lists every run and the merged coverage. T
 | min | burst limit 1, FIFO depth 2 | 1.668 / 20 / 1.664 | random quarter |
 | noxip | no XIP window | 10 / 8 / 6 | random quarter |
 | big | XIP window from 0 to 4 GiB - 4 KiB | about 1.667 each, drifting | TEST-017 only |
-| d2 | FIFO depth 2, burst limit 16 | about 1.667 each, drifting | TEST-018 and TEST-019 only |
+| d2 | FIFO depth 2, burst limit 16 | about 1.667 each, drifting | TEST-018 to TEST-020 only |
 
 The environment is in `../env`: `tb_qspi_env.svh` (clocks, drivers, pin timing monitor, coverage), `nor_flash_model.sv`,
-`qspi_dev_bfm.sv` (serial device for any format and word length) and `qspi_checkers.sv` (SVA-001..SVA-003, APB protocol).
+`qspi_dev_bfm.sv` (serial device for any format and word length) and `qspi_checkers.sv` (SVA-001..SVA-004, APB protocol).
 The library synchroniser models add random latency in every run. They take the last clock period as their window,
 and the external SCLK stops between frames, so the external controller waits 12 % of the idle gap before CS.
 With 4-bit target words the second word must be in the TX FIFO before the first SCLK edge: the FIFO needs the
@@ -46,6 +46,15 @@ full RX FIFO, every illegal setting, data-only commands between flash commands a
 Detection check, 2026-12-28: five RTL copies with one deliberate fault each (extra TX word after an overflow, received
 words lost after a TX underflow, first bit shifted too early, illegal settings accepted, IO0 low while receiving) were all
 reported as FAIL by TEST-019.
+
+TEST-020 has a DMA model with one channel per direction that is often late, and a word count at the strobes of all four
+FIFOs that is compared with the levels in every APB cycle of every test. `+SEC=<n>` selects one section: 0 DMA with
+data-only commands, 1 SCLK wait of commands with an opcode, 2 long waits, 3 levels and interrupts, 4 DMA enable, 5 target
+role, 6 the longest command. Sections 0 to 2 are also the `sclk_wait` runs of TEST-018 and TEST-019.
+
+Detection check, 2026-12-28: 14 RTL copies with one deliberate fault each were all reported as FAIL by TEST-020. The faults
+are in the threshold compare, the role selection, the DMA settle time, holding and clearing a request, the injection of a
+level, the late TX word, the RX FIFO room and its last entry, and the first, word and shift waits of SCLK.
 
 Detection check, 2026-12-23: 17 RTL copies with one deliberate fault each (chip-select hold, output enables,
 address bytes, target word commit, partial word, head acknowledge, FIFO full, role lock, arbiter flush and priority, AXI
@@ -114,7 +123,7 @@ the target pins. Together they are the regression of the fixed bugs.
 | TC_FILELIST | run script (Icarus) | BUG-042 | `rtl/filelist.f` alone elaborates `m_qspi`, with and without `VLSIT_SYNTHESIS` |
 | TC_SCAN_CONTROL | run script (yosys, slang) + `scan_check.py` | BUG-043 | scan mode: clock and reset of every flop come from pins; functional mode: no scan pin reaches a clock or reset |
 | TC_TOP_SCAN | `tb_qspi_top_bugs.sv` | BUG-043 | target clocks follow `i_clk_scan`, domain and frame resets follow `i_rst_n_scan`, pads have no effect; a target frame works after scan mode |
-| TC_TOP_ID | `tb_qspi_top_bugs.sv` | BUG-044 | `qspi_id` reads `0x51530100`, writes are ignored |
+| TC_TOP_ID | `tb_qspi_top_bugs.sv` | BUG-044 | `qspi_id` reads `0x51530101`, writes are ignored |
 | TC_TOP_BUSY | `tb_qspi_top_bugs.sv` | BUG-044 | `qspi_sts.busy` for each source listed in specification section 11.3 |
 | TC_TOP_XIP_ABYTES | `tb_qspi_top_bugs.sv` | BUG-045 | `qspi_xip_cfg.addr_bytes` 0 and 1 send three and four address bytes; 2 and 3 return SLVERR without a flash access |
 | TC_TOP_IRQ_INJ | `tb_qspi_top_bugs.sv` | BUG-046 | A 0 to 1 change of a `qspi_irq_inj` bit sets the raw cause once, and W1C clears it |

@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
-// Requirement tests TEST-001..TEST-018 of the design specification, section 15.2.
-//   +TEST=<1..18> +SEED=<n> +CLK=<0..3>; +PART=<0..3> runs one SPI mode of the long matrices of
-//   TEST-001, 005, 006 and 018, or one section of TEST-017 (four parallel runs make the whole test); +LIGHT=1 samples a quarter of them; elaboration parameters select the DUT configuration.
+// Requirement tests TEST-001..TEST-020 of the design specification, section 15.2.
+//   +TEST=<1..20> +SEED=<n> +CLK=<0..3>; +PART=<0..3> runs one SPI mode of the long matrices of
+//   TEST-001, 005, 006, 018, 019 and 020, or one section of TEST-017 (four parallel runs make the whole test); +LIGHT=1 samples a quarter of them; elaboration parameters select the DUT configuration.
 // Expected values come from the specification and the register workbook, never from the RTL.
 module tb_qspi #(
   parameter integer AW = 32, DW = 32, IDW = 1, MAXB = 16, NCS = 1, DEPTH = 16,
@@ -297,7 +297,7 @@ module tb_qspi #(
   task test_009;
     begin
       for (i = 0; i < 19; i = i + 1) begin rm[i] = 0; mk[i] = 0; end
-      rm[1] = 32'hFFFF; rm[2] = 7; rm[3] = 32'h300; rm[8] = 32'h14; rm[14] = 32'h5153_0100;
+      rm[1] = 32'hFFFF; rm[2] = 7; rm[3] = 32'h300; rm[8] = 32'h14; rm[14] = 32'h5153_0101; rm[9] = 32'h10; raw_all = 1;   // TX FIFO empty: tx_lvl is 1
       mk[0] = 32'h1F; mk[1] = 32'hFFFF; mk[2] = 32'h3F; mk[3] = 32'h1FFF_FF01; mk[4] = 32'h1FFF; mk[5] = 32'hFF_FFFF; mk[6] = 32'hFFFF_FFFF;
       mk[7] = 32'hFFFF; mk[10] = 32'h3F; mk[13] = 32'h0FFF_FFFF;
       mk[15] = 32'h10F; mk[16] = 32'hFFFF_FFFF; mk[18] = 3;
@@ -305,7 +305,7 @@ module tb_qspi #(
       for (n = 0; n < 600; n = n + 1) begin
         i = rnd(0, 18); v = rnd32(0); if (i == 5) v[31] = 0; if (i == 11) i = 13;
         case (rnd(0, 7))
-          0, 1, 2: begin wr(ra9(i), v); rm[i] = (rm[i] & ~mk[i]) | (v & mk[i]); rd_chk(ra9(i), rm[i], "register after a write"); end
+          0, 1, 2: begin wr(ra9(i), v); rm[i] = (rm[i] & ~mk[i]) | (v & mk[i]); rm[12] = rm[10] & 32'h10; rd_chk(ra9(i), rm[i], "register after a write"); end
           3: rd_chk(ra9(i), rm[i], "register");
           4: begin apb(1, ra9(i), v, rnd(0, 14)); `CHK(last_err, 1, "PSLVERR of a partial write"); hit(E_PSTRB); rd_chk(ra9(i), rm[i], "register after a partial write"); end
           5: begin apb(rnd(0, 1), ra9(i) + rnd(1, 3), v, 4'hF); `CHK(last_err, 1, "PSLVERR of a misaligned access"); hit(E_PMIS); rd_chk(ra9(i), rm[i], "register after a misaligned access"); end
@@ -313,7 +313,7 @@ module tb_qspi #(
           default: begin a = (rnd(0, 1) ? 32'h100C : 32'h2000) + 4 * rnd(0, 60); apb(rnd(0, 1), a, v, 4'hF); `CHK(last_err, 1, "PSLVERR outside the windows"); hit(E_POUT); end
         endcase
       end
-      for (i = 0; i < 19; i = i + 1) rd_chk(ra9(i), rm[i], "register at the end"); rd_chk(A_RAW, 0, "no event from CSR traffic");
+      for (i = 0; i < 19; i = i + 1) rd_chk(ra9(i), rm[i], "register at the end"); rd_chk(A_RAW, 32'h10, "no event from CSR traffic"); raw_all = 0;
       for (i = 15; i < 19; i = i + 1) wr(ra9(i), 0);
       // Injection sets a cause once; W1C clears only the written bits; the pin follows enable.
       wr(A_CTRL, 0); wr(A_IEN, 0); wr(A_INJ, 32'hF); rd_chk(A_RAW, 32'hF, "raw after injection"); `CHK(irq, 0, "interrupt while disabled");
@@ -805,7 +805,7 @@ module tb_qspi #(
     begin
       `CHK(spi.n_frames - nf19, 1, "chip selects of a data-only command"); `CHK(spi.n_bits, units * cur_wl, "bits of a data-only command"); `CHK(spi.n_edges, 2 * units * cur_wl, "SCLK edges of a data-only command");
       `CHK(spi.n_z, 0, "IO0 not driven"); if (dir == 2) begin `CHK(spi.n_low, 0, "IO0 low in a receive-only command"); end
-      else begin for (e = 0; e < units; e = e + 1) `CHK(spi.rx[e], pat(e, 1), "word sent without opcode"); `CHK(spi.first_bit, pat(0, 1) >> (m_lsb ? 0 : cur_wl - 1) & 1, "IO0 when CS falls");
+      else begin for (e = 0; e < units; e = e + 1) `CHK(spi.rx[e], pat(e, 1), "word sent without opcode"); if (!late_first) `CHK(spi.first_bit, pat(0, 1) >> (m_lsb ? 0 : cur_wl - 1) & 1, "IO0 when CS falls");
         `CHK(spi.su_min > (cur_div + 1) * Tser - 0.1, 1, "IO0 stable for half a period before the sample edge"); end
     end
   endtask
@@ -895,6 +895,162 @@ module tb_qspi #(
     end
   endtask
 
+  // ---------------------------------------------------------------- TEST-020 FIFO levels, DMA requests, SCLK wait
+  // +SEC selects one section: 0 DMA with data-only commands, 1 SCLK wait of commands with an opcode, 2 long waits,
+  // 3 levels and interrupts, 4 DMA enable, 5 target role, 6 the longest command.
+  integer s20, b20, n20, ne20, it20, dir20, ti20, ri20, bi20, lim20, k20, t20, src20 = 0, f20; reg [31:0] v20; reg cnd20;
+  reg [31:0] old20 [0:255];
+  // Shortest time from a change of a driven lane to the SCLK sample edge.
+  realtime t_io20 = 0, su20 = 1.0e9;
+  always @(io_o) t_io20 = $realtime;
+  always @(negedge cs_any) su20 = 1.0e9;
+  always @(sclk) if (cs_any === 1'b0 && ((sclk != m_cpol) != m_cpha) && io_oe != 0 && $realtime - t_io20 < su20) su20 = $realtime - t_io20;
+  // SCLK waits only at its idle level and with CS low. A wait is the first one while no unit has been clocked.
+  integer n_bad20 = 0; wire first20 = dut.u_controller_engine.reg_units_left == len_w[15:0];
+  always @(posedge clk_ser) if (test_id == 20 && rst_n && dut.u_controller_engine.reg_sclk_wait && !dut.u_controller_engine.w_half_tick && dut.u_controller_engine.reg_tick && dut.u_controller_engine.reg_serial_phase) begin
+    if (sclk !== m_cpol || cs_any !== 1'b0) begin n_bad20 = n_bad20 + 1; if (n_bad20 < 4) $display("  WAIT FAIL %0t: SCLK %b CS %b", $time, sclk, cs_any); end
+    if (dut.u_controller_engine.reg_tx_on && dut.u_controller_engine.reg_tx_empty) hit(first20 ? E_WTX1 : E_WTX);
+    if (dut.u_controller_engine.reg_rx_on && dut.u_controller_engine.reg_rx_stall) hit(first20 ? E_WRX1 : E_WRX);
+  end
+  function integer pick_b(input integer top); integer e; begin e = 1; while (e < top && rnd(0, 2) != 0) e = e * 2; pick_b = (rnd(0, 3) == 0) ? top : e; end endfunction
+  // Every fifth run has a half period long enough for the FIFO flags to settle before the next SCLK edge.
+  // A deep FIFO takes the short end of the range, because its transfers are long.
+  function integer div20(input integer it); div20 = (it % 5 == 2) ? ((DEPTH > 16) ? rnd(6, 8) : rnd(8, 14)) : rnd(0, 1) ? 0 : rnd(1, 3); endfunction
+  // Word i of the running transfer. In target role every FIFO word is one SPI word.
+  function [31:0] tx20(input integer i); tx20 = (src20 == 2) ? pat(i, 1) : word19(i, n20, 1); endfunction
+  function [31:0] rx20(input integer i); rx20 = (src20 == 2) ? pat(i, 0) : word19(i, n20, 0); endfunction
+  // In a transfer of many bursts about six of them are late, otherwise two of three.
+  // A delay stays below 60 us, because the hang check allows 200 us without progress.
+  integer den20 = 0;
+  task late20; if (lim20 > 0 && (den20 < 10 ? rnd(0, 2) != 0 : rnd(1, den20) <= 6)) #(rnd(0, imin(lim20, 60_000)) * 1.0); endtask
+  // The acknowledge comes in the last access of the burst or later.
+  task ack20(input integer x); begin #(rnd(0, 4) * Tapb); @(posedge clk_apb); #0.1; if (x) dma_rx_ack = 1; else dma_tx_ack = 1; @(posedge clk_apb); #0.1; dma_rx_ack = 0; dma_tx_ack = 0; end endtask
+  // DMA with one channel per direction on the one APB: b20 words for every request.
+  task dma20(input integer nt, input integer nr); reg w; integer q;
+    begin
+      ti20 = 0; ri20 = 0;
+      while (ti20 < nt || ri20 < nr) begin
+        if (dma_tx_req && ti20 < nt && (!dma_rx_req || ri20 >= nr || rnd(0, 1))) begin
+          late20; w = rnd(0, 1);
+          for (q = 0; q < b20; q = q + 1) begin if (w && q == b20 - 1) ack_with = 2'b01; push(tx20(ti20)); ti20 = ti20 + 1; end
+          if (!w) ack20(0);
+        end else if (dma_rx_req && ri20 < nr) begin
+          late20; w = rnd(0, 1);
+          for (q = 0; q < b20; q = q + 1) begin if (w && q == b20 - 1) ack_with = 2'b10; pop_chk(rx20(ri20), "word read by the DMA"); ri20 = ri20 + 1; end
+          if (!w) ack20(1);
+        end else @(posedge clk_apb);
+      end
+    end
+  endtask
+  task thr20(input integer b); wr(A_THR, (b << 16) | (DEPTH - b)); endtask
+  task lvl20(input integer t, input integer r, input string what); begin #(8.0 * Tapb + 8.0 * Tser); rd_chk(A_LVL, (r << 16) | t, what); end endtask
+  task dev_cfg20(input integer mode, input integer fmt, input rdn);
+    begin
+      peer = 1; m_qpi = (fmt == 5); dev.cfg_cpol = m_cpol; dev.cfg_cpha = m_cpha; dev.cfg_lsb = m_lsb; dev.cfg_rd = rdn; dev.cfg_wl = cur_wl; dev.cfg_lop = m_qpi ? 4 : 1; dev.cfg_lad = alanes(fmt);
+      dev.cfg_lda = dlanes(fmt); dev.cfg_mbits = 0; dev.t_v = d19 * Tser + 0.3;
+      for (t20 = 0; t20 < n20 + 8; t20 = t20 + 1) dev.tx[t20] = pat(t20, 0);
+    end
+  endtask
+  task test_020;
+    begin
+      if (!$value$plusargs("SEC=%d", s20)) s20 = (part == 4) ? 6 : -1; m19 = (part < 0 || part > 3) ? rnd(0, 3) : part; n_lv = 0; late_first = 1; raw_all = 1; lim20 = 0;
+      // Data-only commands in all directions, both FIFOs served by a DMA that is often late.
+      if (s20 < 0 || s20 == 0) for (it20 = 0; it20 < (light ? (DEPTH > 16) ? 12 : 18 : 48); it20 = it20 + 1) begin
+        peer = 2; src20 = 0; if (part < 0) m19 = it20 % 4; dir20 = it20 % 3; p_setup(m19, rnd(0, 1), rnd(0, 2) ? rnd(4, 32) : 8, div20(it20), rnd(0, 1) ? rnd(1, 15) : 0); wr(A_IOC, 32'h100 | d19);
+        b20 = (it20 < 3) ? 1 : (it20 < 6) ? DEPTH : (it20 < 9 && DEPTH > 2) ? DEPTH / 2 : pick_b(DEPTH); ne20 = b20 * rnd(1, imax(2, 3 * DEPTH / b20)); if (ne20 > 120) ne20 = b20 * (120 / b20);
+        n20 = (cur_wl == 8) ? 4 * ne20 : ne20; thr20(b20); lim20 = (it20 % 4 == 3) ? 0 : (it20 % 4 == 2) ? 20 * Tapb : 3.0 * DEPTH * ((cur_wl == 8) ? 32 : cur_wl) * 2 * (cur_div + 1) * Tser;
+        den20 = ne20 / b20; nf19 = spi.n_frames; v20 = (dir20 == 0) ? 3 : (dir20 == 1) ? 1 : 2; if (rnd(0, 1)) begin wr(A_DMA, v20); p_cmd(dir20, n20); end else begin p_cmd(dir20, n20); wr(A_DMA, v20); end
+        dma20((dir20 == 2) ? 0 : ne20, (dir20 == 1) ? 0 : ne20); wait_idle; wr(A_DMA, 0); rd(A_RAW, v); `CHK(v[3:0], R_DONE, "sticky causes of a DMA transfer"); wr(A_RAW, 32'hF);
+        p_pins(dir20, n20); lvl20(0, 0, "levels after a DMA transfer"); `CHK(su20 > (cur_div + 1) * Tser - 0.1, 1, "half a period from data to the sample edge");
+        k20 = m19 * 9 + dir20 * 3 + ((b20 == 1) ? 0 : (b20 == DEPTH) ? 2 : 1); cv_dma[k20] = cv_dma[k20] + 1; den20 = 0;
+      end
+      // Commands with an opcode in every format and SPI mode; software serves the FIFO late at every word.
+      if (s20 < 0 || s20 == 1) for (it20 = 0; it20 < (light ? (DEPTH > 16) ? 12 : 24 : 72); it20 = it20 + 1) begin
+        if (part < 0) m19 = it20 / 12 % 4; f20 = it20 % 6; dir20 = it20 / 6 % 2;
+        p_setup(m19, rnd(0, 1), (f20 != 0 || rnd(0, 1)) ? 8 : rnd(4, 32), div20(it20), rnd(0, 1) ? rnd(1, 15) : 0); wr(A_IOC, 32'h100 | d19);
+        ne20 = rnd(1, 2 * imin(DEPTH, 16) + 2); n20 = (cur_wl == 8) ? 4 * ne20 - rnd(0, 3) : ne20; dev_cfg20(m19, f20, dir20); dev.cfg_abits = rnd(0, 1) ? 24 : 0; dev.cfg_dummy = rnd(0, 1) ? 4 : 0; op = rnd32(0); a = rnd32(0) & 32'hFF_FFFF;
+        lim20 = (it20 % 5 == 4) ? 0 : 2 * (cur_div + 1) * Tser * ((cur_wl == 8) ? 32 : cur_wl) / dlanes(f20) * (rnd(0, 1) ? 2 : DEPTH + 2); if (dir20 == 0) for (ti20 = 0; ti20 < rnd(0, 1) && ti20 < ne20; ti20 = ti20 + 1) push(tx20(ti20));
+        else ti20 = 0; cmd(op, f20, dir20, dev.cfg_abits / 8, a, dev.cfg_dummy, n20);
+        if (dir20) begin for (ri20 = 0; ri20 < ne20; ri20 = ri20 + 1) begin late20; v = 16; while (v[4]) rd(A_STS, v); pop_chk(rx20(ri20), "word read late"); end end
+        else while (ti20 < ne20) begin late20; v = 2; while (v[1]) rd(A_STS, v); push(tx20(ti20)); ti20 = ti20 + 1; end
+        wait_idle; rd(A_RAW, v); `CHK(v[3:0], R_DONE, "sticky causes of a command that waited"); wr(A_RAW, 32'hF); `CHK(dev.got_op, op, "opcode before a wait"); if (dev.cfg_abits != 0) `CHK(dev.got_addr, a, "address before a wait");
+        `CHK(dev.n_edges, 8 / dev.cfg_lop + dev.cfg_abits / alanes(f20) + dev.cfg_dummy + n20 * cur_wl / dlanes(f20), "SCLK cycles with waits"); `CHK(dev.n_units, n20, "units with waits");
+        if (!dir20) for (t20 = 0; t20 < n20; t20 = t20 + 1) `CHK(dev.rx[t20], pat(t20, 1), "unit sent with waits"); lvl20(0, 0, "levels after a command that waited");
+        `CHK(su20 > (cur_div + 1) * Tser - 0.1, 1, "half a period from data to the sample edge"); cv_wt[f20 * 8 + m19 * 2 + dir20] = cv_wt[f20 * 8 + m19 * 2 + dir20] + 1; #(dev.t_v + Tser);
+      end
+      // Long waits: nothing moves on the pins, busy stays, no cause is set; then every word is there.
+      if (s20 < 0 || s20 == 2) for (it20 = 0; it20 < (light ? 8 : 24); it20 = it20 + 1) begin
+        peer = 2; src20 = 0; if (part < 0) m19 = it20 / 2 % 4; p_setup(m19, rnd(0, 1), rnd(4, 32), div20(it20), rnd(0, 1) ? rnd(1, 15) : 0); if (cur_wl == 8) set_wl(9); mask19 = wmask(cur_wl); spi.cfg_wl = cur_wl; wr(A_IOC, 32'h100 | d19); lim20 = 0;
+        // The RX FIFO takes exactly PARA_FIFO_DEPTH words without help.
+        n20 = DEPTH; p_cmd(2, n20); wait_idle; rd(A_RAW, v); `CHK(v[3:0], R_DONE, "read that fills the RX FIFO"); wr(A_RAW, 32'hF); lvl20(0, DEPTH, "level of a full RX FIFO"); for (t20 = 0; t20 < DEPTH; t20 = t20 + 1) old20[t20] = rx20(t20);
+        dir20 = it20 % 2; n20 = rnd(1, 2 * DEPTH); key19 = rnd32(0); nf19 = spi.n_frames;
+        if (rnd(0, 1)) begin p_cmd(dir20 ? 2 : 0, n20); #(3000.0 * Tser); `CHK(spi.n_edges, 0, "SCLK edges before there is room"); end
+        else begin                                   // a read with an opcode waits after its command phases
+          dir20 = 1; dev_cfg20(m19, 0, 1); dev.cfg_abits = 24; dev.cfg_dummy = rnd(0, 1) * 4; op = rnd32(0); cmd(op, 0, 1, 3, 0, dev.cfg_dummy, n20); #(3000.0 * Tser); `CHK(dev.n_edges, 32 + dev.cfg_dummy, "SCLK cycles before there is room"); end
+        `CHK(cs_any, 0, "CS in a wait"); `CHK(sclk, m_cpol, "SCLK in a wait"); rd(A_STS, v); `CHK(v[0], 1, "busy in a wait"); rd(A_RAW, v); `CHK(v[3:0], 0, "causes in a wait");
+        ti20 = 0; ri20 = -DEPTH;
+        while (ri20 < n20) begin rd(A_STS, v); if (!dir20 && !v[1] && ti20 < n20 && rnd(0, 1)) begin push(tx20(ti20)); ti20 = ti20 + 1; end if (!v[4]) begin pop_chk((ri20 < 0) ? old20[ri20 + DEPTH] : rx20(ri20), "word after a long wait"); ri20 = ri20 + 1; end end
+        wait_idle; rd(A_RAW, v); `CHK(v[3:0], R_DONE, "causes after a long wait"); wr(A_RAW, 32'hF); if (peer == 2) p_pins(dir20 ? 2 : 0, n20); #(dev.t_v + Tser);
+        // Nothing to send: CS is low and SCLK does not move until the word comes.
+        peer = 2; p_setup(m19, rnd(0, 1), rnd(4, 32), rnd(0, 2), 0); wr(A_IOC, 32'h100); n20 = 1; nf19 = spi.n_frames; p_cmd(1, 1); #(1000.0 * Tser); `CHK(spi.n_edges, 0, "SCLK edges before the first word"); `CHK(cs_any, 0, "CS before the first word");
+        push(tx20(0)); wait_idle; rd(A_RAW, v); `CHK(v[3:0], R_DONE, "causes after the first word"); wr(A_RAW, 32'hF); p_pins(1, 1); lvl20(0, 0, "levels after the waits");
+      end
+      // Levels, thresholds and interrupts, controller idle.
+      if (s20 < 0 || s20 == 3) for (it20 = 0; it20 < (light ? 12 : 40); it20 = it20 + 1) begin
+        peer = 2; src20 = 0; p_setup(rnd(0, 3), 0, 9, 0, 0); lim20 = 0; k20 = (it20 % 4 == 0) ? DEPTH : rnd(0, DEPTH); b20 = (it20 % 4 == 1) ? 0 : (it20 % 4 == 2) ? DEPTH : rnd(0, DEPTH);
+        // RX: k20 words received, compared with thresholds around the level.
+        if (k20 != 0) begin n20 = k20; p_cmd(2, k20); wait_idle; wr(A_RAW, 32'hF); end
+        for (t20 = 0; t20 < k20; t20 = t20 + 1) old20[t20] = rx20(t20); wr(A_IEN, 32'h20);
+        for (j = 0; j < 7; j = j + 1) begin
+          case (j) 0: v20 = 0; 1: v20 = 1; 2: v20 = k20; 3: v20 = k20 + 1; 4: v20 = DEPTH; 5: v20 = 32'hFFFF; default: v20 = rnd(0, DEPTH); endcase
+          wr(A_THR, v20 << 16); lvl20(0, k20, "RX level"); cnd20 = (v20 != 0) && (k20 >= v20); if (v20 == 0) hit(E_RTHR0);
+          rd_chk(A_RAW, {cnd20, 5'h10}, "raw levels against rx_thr"); rd_chk(A_ISTS, {cnd20, 5'h0}, "RX level status"); `CHK(irq, cnd20, "RX level interrupt"); if (cnd20) hit(E_IRXL);
+          wr(A_RAW, 32'h3F); rd_chk(A_RAW, {cnd20, 5'h10}, "raw levels after W1C");
+        end
+        for (t20 = 0; t20 < k20; t20 = t20 + 1) pop_chk(old20[t20], "word counted by the level"); wr(A_THR, 0);
+        // TX: b20 words written.
+        for (t20 = 0; t20 < b20; t20 = t20 + 1) push(rnd32(0)); wr(A_IEN, 32'h10);
+        for (j = 0; j < 7; j = j + 1) begin
+          case (j) 0: v20 = 0; 1: v20 = b20; 2: v20 = (b20 == 0) ? 0 : b20 - 1; 3: v20 = DEPTH; 4: v20 = 32'hFFFF; 5: v20 = DEPTH - 1; default: v20 = rnd(0, DEPTH); endcase
+          wr(A_THR, v20); lvl20(b20, 0, "TX level"); cnd20 = (b20 <= v20); rd_chk(A_RAW, {cnd20, 4'h0}, "raw levels against tx_thr"); rd_chk(A_ISTS, {cnd20, 4'h0}, "TX level status"); `CHK(irq, cnd20, "TX level interrupt"); if (cnd20) hit(E_ITXL);
+        end
+        // Injection holds the raw bit and the interrupt, but asks for no DMA burst; it is not an edge.
+        wr(A_THR, 0); wr(A_IEN, 32'h30); wr(A_DMA, 3); wr(A_INJ, 32'h30); #(12.0 * Tapb); rd_chk(A_RAW, 32'h30, "raw levels with injection"); `CHK(irq, 1, "interrupt with injection"); wr(A_RAW, 32'h3F); rd_chk(A_ISTS, 32'h30, "injection after W1C");
+        `CHK(dma_rx_req, 0, "RX request with injection"); `CHK(dma_tx_req, (b20 == 0), "TX request with injection"); hit(E_LINJ); wr(A_INJ, 0); wr(A_DMA, 0); #(4.0 * Tapb); rd_chk(A_RAW, (b20 == 0) ? 32'h10 : 0, "raw levels after injection"); wr(A_IEN, 0);
+        if (b20 != 0) begin wr(A_LEN, b20); m_do = 1; wr(A_CMD, 32'h8040_0000); wait_idle; wr(A_RAW, 32'hF); end lvl20(0, 0, "levels at the end");
+      end
+      // DMA enable: words written just before it, cleared and reset during a request, acknowledge without a request.
+      if (s20 < 0 || s20 == 4) for (it20 = 0; it20 < (light ? 16 : 48); it20 = it20 + 1) begin
+        peer = 2; src20 = 0; p_setup(rnd(0, 3), 0, 9, 0, 0); k20 = rnd(1, DEPTH); v20 = rnd(0, DEPTH - 1); wr(A_THR, v20); #(10.0 * Tapb);
+        `CHK(dma_tx_req, 0, "request without an enable"); ack20(0); ack20(1);
+        for (t20 = 0; t20 < k20; t20 = t20 + 1) push(rnd32(0)); wr(A_DMA, 1); #(14.0 * Tapb); `CHK(dma_tx_req, k20 <= v20, "TX request after the enable");
+        if (dma_tx_req) begin
+          case (it20 % 3)
+            0: begin wr(A_DMA, 0); #(2.0 * Tapb); `CHK(dma_tx_req, 0, "request after the enable was cleared"); hit(E_DCLR); for (t20 = k20; t20 <= v20 && t20 < DEPTH; t20 = t20 + 1) push(rnd32(0)); wr(A_DMA, 1); #(14.0 * Tapb); `CHK(dma_tx_req, 0, "request with a stale level"); end
+            1: begin #(rnd(0, 20) * Tapb); `CHK(dma_tx_req, 1, "request without an acknowledge"); for (t20 = k20; t20 <= v20 && t20 < DEPTH; t20 = t20 + 1) push(rnd32(0)); #(12.0 * Tapb); `CHK(dma_tx_req, 1, "request while the level changes"); ack20(0); `CHK(dma_tx_req, 0, "request after the acknowledge"); #(14.0 * Tapb); `CHK(dma_tx_req, 0, "request above the threshold"); end
+            default: begin rst_n = 0; #0.5; `CHK({dma_tx_req, dma_rx_req}, 0, "requests in reset"); hit(E_DRST); end
+          endcase
+        end else begin ack20(0); #(14.0 * Tapb); `CHK(dma_tx_req, 0, "request after an idle acknowledge"); hit(E_DIDLE); end
+        do_reset; cur_wl = 8; #(10.0 * Tapb); `CHK({dma_tx_req, dma_rx_req}, 0, "requests after a reset"); rd_chk(A_THR, 0, "thresholds after a reset"); rd_chk(A_DMA, 0, "DMA enables after a reset"); lvl20(0, 0, "levels after a reset");
+      end
+      // Target role: the external controller does not wait, so the clock leaves time for the DMA.
+      if (s20 < 0 || s20 == 5) for (it20 = 0; it20 < (light ? 6 : 16); it20 = it20 + 1) begin
+        src20 = 2; if (part < 0) m19 = it20 % 4; w19 = rnd(4, 32); key19 = rnd32(0); mask19 = wmask(w19); b20 = (it20 % 2) ? 1 : pick_b(DEPTH / 2); ne20 = b20 * rnd(1, imax(1, 3 * DEPTH / b20)); if (ne20 > 100) ne20 = b20 * (100 / b20);
+        tgt_setup(m19, rnd(0, 1), w19); h_half = (50.0 * Tapb) / w19 * 2.0 + 2.0 * Tapb; lim20 = 4 * Tapb; thr20(b20); v20 = rnd32(0) & mask19; wr(A_HEAD, v20); wr(A_DMA, 3);
+        for (t20 = 0; t20 <= ne20; t20 = t20 + 1) h_tx[t20] = pat(t20, 0);
+        fork dma20(ne20, ne20); begin wait (mtp[1] - mto[1] >= imin(ne20, DEPTH)); #(10.0 * Tapb); host_cs(1); host_bits(0, ne20 * w19); end join
+        host_cs(0); wr(A_DMA, 0); wait_idle; rd(A_RAW, v); `CHK(v[3:0], R_DONE, "sticky causes of a target frame with DMA"); for (t20 = 0; t20 < ne20; t20 = t20 + 1) `CHK(h_rx[t20] & mask19, (t20 == 0) ? v20 : pat(t20 - 1, 1), "target word sent by the DMA");
+        rd(A_LVL, v); `CHK(v[31:16], 0, "target RX level after the frame"); k20 = 36 + m19 * 2 + (b20 != 1); cv_dma[k20] = cv_dma[k20] + 1;
+        to_ctrl; do_reset; cur_wl = 8; h_half = 20.0; src20 = 0;
+      end
+      // The longest command in full duplex at the highest rate: SCLK waits for the DMA again and again.
+      if (s20 == 6) begin
+        peer = 2; src20 = 0; p_setup(rnd(0, 3), 0, 8, 0, 5); wr(A_IOC, 32'h105); n20 = 65535; ne20 = 16384; b20 = DEPTH; thr20(b20); lim20 = 0; nf19 = spi.n_frames; wr(A_DMA, 3); p_cmd(0, n20); dma20(ne20, ne20);
+        wait_idle; wr(A_DMA, 0); rd(A_RAW, v); `CHK(v[3:0], R_DONE, "causes of the longest DMA transfer"); wr(A_RAW, 32'hF); p_pins(0, n20); hit(E_DLONG); end
+      `CHK(n_bad20, 0, "SCLK or CS moved in a wait"); `CHK(n_lv, 0, "levels against the scoreboard"); late_first = 0; raw_all = 0; wr(A_IOC, 0); tm_rxd = 0; m_do = 0; peer = 0;
+    end
+  endtask
+
   // ---------------------------------------------------------------- control
   initial begin
     if (!$value$plusargs("TEST=%d", test_id)) test_id = 1; if (!$value$plusargs("SEED=%d", seed0)) seed0 = 1; if (!$value$plusargs("PART=%d", part)) part = -1; if (!$value$plusargs("LIGHT=%d", light)) light = 0;
@@ -903,7 +1059,7 @@ module tb_qspi #(
     do_reset;
     case (test_id)
       1: test_001; 2: test_002; 3: test_003; 4: test_004; 5: test_005; 6: test_006; 7: test_007; 8: test_008; 9: test_009; 10: test_010;
-      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; 17: test_017; 18: test_018; 19: test_019; default: errors = errors + 1;
+      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; 17: test_017; 18: test_018; 19: test_019; 20: test_020; default: errors = errors + 1;
     endcase
     #(50.0 * (Tapb + Taxi + Tser)); report(0);
   end
@@ -917,9 +1073,9 @@ module tb_qspi #(
   task report(input to);
     begin
       cov_print;
-      $display("SVA sva001 %0d sva_apb %0d sva002_003 %0d r_beats %0d b %0d apb %0d commands %0d edges %0d", sva1.n_err, sva_apb.n_err, sva23.n_err, sva1.n_r, sva1.n_b, sva_apb.n_xfer, sva23.n_cmd, sva23.n_edge);
-      if (to || errors + sva1.n_err + sva_apb.n_err + sva23.n_err != 0 || checks < 10)
-        $display("RESULT TEST-%03d FAIL errors %0d checks %0d%s", test_id, errors + sva1.n_err + sva_apb.n_err + sva23.n_err, checks, to ? " timeout" : "");
+      $display("SVA sva001 %0d sva_apb %0d sva002_003 %0d r_beats %0d b %0d apb %0d commands %0d edges %0d sva004 %0d dma %0d", sva1.n_err, sva_apb.n_err, sva23.n_err, sva1.n_r, sva1.n_b, sva_apb.n_xfer, sva23.n_cmd, sva23.n_edge, sva4t.n_err + sva4r.n_err, sva4t.n_req + sva4r.n_req);
+      if (to || errors + sva1.n_err + sva_apb.n_err + sva23.n_err + sva4t.n_err + sva4r.n_err + n_lv != 0 || checks < 10)
+        $display("RESULT TEST-%03d FAIL errors %0d checks %0d%s", test_id, errors + sva1.n_err + sva_apb.n_err + sva23.n_err + sva4t.n_err + sva4r.n_err + n_lv, checks, to ? " timeout" : "");
       else $display("RESULT TEST-%03d PASS checks %0d", test_id, checks);
       $finish;
     end

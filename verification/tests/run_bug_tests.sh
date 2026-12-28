@@ -58,6 +58,8 @@ grep -q i_scan_mode "$RTL/m_qspi.sv" || DEF="$DEF -DNO_SCAN"
 grep -q i_rx_low "$RTL/m_qspi_controller_engine.sv" || DEF="$DEF -DNO_RX_DELAY"
 # One without commands that have no opcode is built with NO_PLAIN_SPI.
 grep -q i_cmd_no_opcode "$RTL/m_qspi_controller_engine.sv" || DEF="$DEF -DNO_PLAIN_SPI"
+# One without FIFO levels, DMA requests and SCLK wait is built with NO_DMA.
+grep -q o_dma_tx_req "$RTL/m_qspi.sv" || DEF="$DEF -DNO_DMA"
 CSR=$HERE/../../rtl/csr; [ -d "$RTL/csr" ] && CSR=$RTL/csr
 # Top-level file set: shared cells and libraries, the AFIFO, then every m_qspi*.sv and the CSR.
 TOP_FILES="$(ls "$WS"/000_Common/rtl_cells/*.sv "$WS"/000_Common/rtl_lib/*.sv) \

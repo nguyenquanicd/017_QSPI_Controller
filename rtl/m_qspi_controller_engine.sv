@@ -16,6 +16,8 @@
  *                The room check then counts the words still on their way to the receive FIFO.
  *                A command without opcode goes from CS setup to the data phase; in full duplex the
  *                TX and RX paths run in the same data phase (DEC-023).
+ *                With sclk_wait an indirect command holds SCLK idle while the next word cannot be
+ *                sent or stored, in place of a TX or RX error (DEC-024).
  */
 `timescale 1ns/1ps
 
@@ -83,6 +85,7 @@ module m_qspi_controller_engine #(
   input  wire                    i_cmd_rd,
   input  wire                    i_cmd_no_opcode,
   input  wire                    i_cmd_duplex,
+  input  wire                    i_cmd_sclk_wait,
   input  wire  [5:0]             i_cmd_word_len_m1,
   input  wire  [15:0]            i_cmd_byte_count,
 
@@ -92,6 +95,7 @@ module m_qspi_controller_engine #(
   output logic                   o_tx_pop,
   input  wire                    i_rx_full,
   input  wire  [2:0]             i_rx_low,
+  input  wire  [2:0]             i_rx_wait_low,
   output logic [31:0]            o_rx_data,
   output logic                   o_rx_push,
 
@@ -145,6 +149,7 @@ module m_qspi_controller_engine #(
   logic        reg_lsb_first;
   logic        reg_no_opcode;
   logic        reg_duplex;
+  logic        reg_sclk_wait;
   logic        reg_tx_on;
   logic        reg_rx_on;
   logic [3:0]  reg_cs_sel;
@@ -209,6 +214,10 @@ module m_qspi_controller_engine #(
   logic        reg_tx_word_valid;
   logic [5:0]  reg_tx_word_bits_left;
   logic        reg_tx_word_last;
+  logic        reg_tx_wait;
+  logic        reg_wait_first;
+  logic        reg_wait_rx;
+  logic        reg_wait_tx;
   // RX sample delay: events of the sample edge {in data, sample, unit end, word end}.
   logic [LPARA_RX_DLY_NUM-1:0][LPARA_RX_EVT_W-1:0] reg_rx_evt_dly;
   logic [LPARA_RX_EVT_W-1:0] reg_rx_evt;
@@ -242,6 +251,12 @@ module m_qspi_controller_engine #(
   logic        w_plain_invalid;
   logic        w_cmd_accept;
   logic        w_stall;
+  logic        w_wait_first;
+  logic        w_wait_rx;
+  logic        w_wait_word;
+  logic        w_wait_shift;
+  logic        w_tx_miss;
+  logic        w_tx_late;
   logic        w_half_tick;
   logic        w_phase_sample;
   logic        w_phase_shift;
@@ -254,6 +269,8 @@ module m_qspi_controller_engine #(
   logic        w_rx_unit_done;
   logic        w_rx_unit_push;
   logic        w_rx_room_low;
+  logic        w_rx_wait_full;
+  logic        w_rx_due_one;
   logic        w_rx_due_two;
   logic        w_rx_due_three;
   logic        w_hold_done;
@@ -328,6 +345,7 @@ module m_qspi_controller_engine #(
       reg_lsb_first <= 1'b0;
       reg_no_opcode <= 1'b0;
       reg_duplex <= 1'b0;
+      reg_sclk_wait <= 1'b0;
       reg_tx_on <= 1'b1;
       reg_rx_on <= 1'b0;
       reg_word_mode <= 1'b0;
@@ -351,6 +369,7 @@ module m_qspi_controller_engine #(
       reg_lsb_first <= i_lsb_first;
       reg_no_opcode <= i_cmd_no_opcode;
       reg_duplex <= i_cmd_duplex;
+      reg_sclk_wait <= i_cmd_sclk_wait;
       reg_tx_on <= i_cmd_duplex | ~i_cmd_rd;
       reg_rx_on <= i_cmd_duplex | i_cmd_rd;
       // Decoded here, because a data-only command aligns its first TX word in CHECK.
@@ -414,10 +433,20 @@ module m_qspi_controller_engine #(
   always_comb begin : p_com_serial_events
     // XIP response backpressure holds SCLK idle before the first edge of a new RX word (BUG-020).
     w_stall = reg_rx_word_start & reg_edge_lead & reg_rx_stall;
-    w_half_tick = reg_tick & reg_serial_phase & ~w_stall;
-    w_phase_sample = w_half_tick & reg_edge_sample;
+    // SCLK wait of an indirect command (DEC-024). With CPHA = 1 the shift edge that starts a word
+    // is the leading edge, so SCLK stops before it. With CPHA = 0 it is the trailing edge: SCLK
+    // returns to idle and reg_tx_wait blocks the edge after it. Both wait at the idle level. Each
+    // decision below takes only the wait that can fall on its own edge, to keep the paths short.
+    w_wait_first = reg_wait_first & reg_enter_data;
+    w_wait_rx = reg_wait_rx & reg_rx_word_start & reg_edge_lead;
+    w_wait_word = w_wait_rx | (reg_wait_tx & reg_tx_word_valid & reg_tx_word_last &
+                               ~reg_phase_complete);
+    w_wait_shift = ~reg_edge_sample & (reg_in_data ? w_wait_word :
+                                                     (w_wait_first & reg_phase_complete));
+    w_half_tick = reg_tick & reg_serial_phase & ~w_stall & ~reg_tx_wait & ~w_wait_shift;
+    w_phase_sample = reg_tick & reg_serial_phase & reg_edge_sample & ~w_stall & ~reg_tx_wait;
     w_phase_shift = w_half_tick & ~reg_edge_sample;
-    // A stall never falls on a phase end or a TX edge, so those decisions leave it out.
+    // A stall never falls on the end of a command or, without sclk_wait, on a TX edge.
     w_shift_raw = reg_tick & reg_serial_phase & ~reg_edge_sample;
     // Data-unit accounting: a unit is a byte, or a word of reg_unit_bits in word mode.
     w_unit_done = reg_in_data & w_phase_sample & reg_unit_end;
@@ -425,10 +454,11 @@ module m_qspi_controller_engine #(
     // TX word end is seen on the shift edge after its last sampled bit (BUG-012).
     // After an RX overflow in full duplex the command ends here and takes no further TX word.
     w_tx_word_end = w_shift_raw & reg_in_data & reg_tx_on & reg_tx_word_valid &
-                    reg_tx_word_last & ~reg_phase_complete & ~reg_abort;
-    w_tx_underflow_word = w_tx_word_end & reg_tx_empty;
+                    reg_tx_word_last & ~reg_phase_complete & ~reg_abort &
+                    ~reg_wait_tx & ~w_wait_rx;
+    w_tx_underflow_word = w_tx_word_end & reg_tx_empty & ~reg_sclk_wait;
     // A write that finds no TX word at DATA entry ends there without clocking a bit.
-    w_phase_exit = w_shift_raw & ~reg_in_data & reg_phase_complete;
+    w_phase_exit = w_shift_raw & ~reg_in_data & reg_phase_complete & ~w_wait_first;
     w_delay_done = (reg_delay_left == 8'd0);
     w_setup_exit = (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) & w_delay_done & ~reg_abort;
     w_setup_abort = (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) & w_delay_done & reg_abort;
@@ -440,10 +470,16 @@ module m_qspi_controller_engine #(
     // A data-only command takes its first TX word in LOAD, so the first bit is out when CS falls.
     // Without a word it ends after the CS setup time and clocks no bit.
     w_plain_load = (reg_fsm_ctrl_current_state == ENUM_ST_LOAD) & reg_no_opcode;
-    w_plain_underflow = w_plain_load & reg_tx_on & reg_tx_empty;
-    // A TX word is popped when DATA starts and when the previous word ends with units left.
-    w_tx_pop = (w_phase_exit & reg_enter_data & reg_tx_on) | (w_tx_word_end & ~reg_tx_empty) |
-               (w_plain_load & reg_tx_on & ~reg_tx_empty);
+    w_plain_underflow = w_plain_load & reg_tx_on & reg_tx_empty & ~reg_sclk_wait;
+    // A TX word is popped when DATA starts and when the previous word ends with units left. With
+    // sclk_wait a missing word is popped as soon as it is there.
+    w_tx_miss = reg_sclk_wait & reg_tx_empty &
+                ((w_phase_exit & reg_enter_data & reg_tx_on) | w_tx_word_end |
+                 (w_plain_load & reg_tx_on));
+    w_tx_late = reg_tx_wait & ~reg_tx_empty;
+    w_tx_pop = (w_phase_exit & reg_enter_data & reg_tx_on & ~(reg_sclk_wait & reg_tx_empty)) |
+               (w_tx_word_end & ~reg_tx_empty) |
+               (w_plain_load & reg_tx_on & ~reg_tx_empty) | w_tx_late;
   end
 
   // Next phase after the current one, in the fixed command order. It is registered in the first
@@ -529,6 +565,10 @@ module m_qspi_controller_engine #(
       reg_tick <= 1'b0;
       reg_edge_sample <= 1'b1;
       reg_edge_lead <= 1'b1;
+    end else if (reg_serial_phase && w_tx_late) begin
+      // The first bit of a late word gets a full half period before the next edge.
+      reg_div_left <= reg_clk_divisor;
+      reg_tick <= reg_div_zero;
     end else begin
       casez ({reg_serial_phase, w_half_tick, reg_tick})
         3'b0??: begin
@@ -547,7 +587,7 @@ module m_qspi_controller_engine #(
           reg_div_left <= reg_div_left - 16'd1;
           reg_tick <= (reg_div_left == 16'd1);
         end
-        // The tick waits while the RX FIFO stalls SCLK.
+        // The tick waits while SCLK is stopped.
         default: reg_tick <= reg_tick;
       endcase
     end
@@ -591,10 +631,13 @@ module m_qspi_controller_engine #(
       reg_phase_load_last <= 1'b0;
     end else begin
       reg_seq_nxt_state <= w_seq_nxt_state;
-      reg_enter_data <= (w_seq_nxt_state == ENUM_ST_DATA) & (~reg_tx_on | ~i_tx_empty);
+      reg_enter_data <= (w_seq_nxt_state == ENUM_ST_DATA) &
+                        (~reg_tx_on | ~i_tx_empty | reg_sclk_wait);
       reg_enter_hold <= (w_seq_nxt_state == ENUM_ST_HOLD) |
-                        ((w_seq_nxt_state == ENUM_ST_DATA) & reg_tx_on & i_tx_empty);
-      reg_enter_underflow <= (w_seq_nxt_state == ENUM_ST_DATA) & reg_tx_on & i_tx_empty;
+                        ((w_seq_nxt_state == ENUM_ST_DATA) & reg_tx_on & i_tx_empty &
+                         ~reg_sclk_wait);
+      reg_enter_underflow <= (w_seq_nxt_state == ENUM_ST_DATA) & reg_tx_on & i_tx_empty &
+                             ~reg_sclk_wait;
       // Payload of the next command phase: the address after OPCODE, the mode bits otherwise.
       if ((reg_fsm_ctrl_current_state == ENUM_ST_OPCODE) && reg_has_addr) begin
         if (reg_addr_bytes == 2'd1) begin
@@ -782,11 +825,19 @@ module m_qspi_controller_engine #(
       reg_rx_stall <= 1'b0;
       reg_rx_full <= 1'b0;
       reg_tx_empty <= 1'b1;
+      reg_wait_first <= 1'b0;
+      reg_wait_rx <= 1'b0;
+      reg_wait_tx <= 1'b0;
       reg_tx_load <= 32'd0;
     end else begin
       reg_rx_stall <= w_rx_room_low;
       reg_rx_full <= i_rx_full;
       reg_tx_empty <= i_tx_empty;
+      // The same two states for the shift edges of a CPHA = 1 command with sclk_wait.
+      reg_wait_first <= reg_sclk_wait & reg_cpha &
+                        ((reg_tx_on & i_tx_empty) | (reg_rx_on & w_rx_room_low));
+      reg_wait_rx <= reg_sclk_wait & reg_cpha & w_rx_room_low;
+      reg_wait_tx <= reg_sclk_wait & reg_cpha & reg_tx_on & i_tx_empty;
       // Byte mode keeps the little-endian byte order; word mode sends one right-aligned word.
       if (reg_lsb_first)
         reg_tx_load <= i_tx_data;
@@ -804,10 +855,16 @@ module m_qspi_controller_engine #(
       reg_tx_word_valid <= 1'b0;
       reg_tx_word_bits_left <= 6'd0;
       reg_tx_word_last <= 1'b0;
+      reg_tx_wait <= 1'b0;
       reg_tx_pop <= 1'b0;
     end else begin
       // The FIFO pops one cycle after the word was taken; the next word is needed much later.
       reg_tx_pop <= w_tx_pop;
+      // A word is due and missing: SCLK waits until it is there.
+      if (w_tx_miss)
+        reg_tx_wait <= 1'b1;
+      else if (w_cmd_accept || w_tx_late)
+        reg_tx_wait <= 1'b0;
       if (w_cmd_accept || w_tx_underflow_word)
         reg_tx_word_valid <= 1'b0;
       else if (w_tx_pop)
@@ -818,7 +875,7 @@ module m_qspi_controller_engine #(
         reg_tx_word_last <= 1'b0;
       end else begin
         reg_tx_word_last <= (reg_tx_word_bits_left <= {3'd0, reg_lanes});
-        if (reg_in_data && w_shift_raw && !reg_first_shift) begin
+        if (reg_in_data && w_shift_raw && !reg_first_shift && !reg_tx_wait && !w_wait_word) begin
           case (reg_lanes)
             LPARA_LANES_4[2:0]: reg_tx_shift <= reg_lsb_first ? (reg_tx_shift >> LPARA_LANES_4) :
                                                                 (reg_tx_shift << LPARA_LANES_4);
@@ -847,11 +904,17 @@ module m_qspi_controller_engine #(
     // Without a delay at most one finished word is missing in the fill flags, and bit 0 allows for
     // it. With a delay every missing word needs one more free entry. A word that ends now counts at
     // once, because with CPHA = 1 the next word can start one cycle later.
+    w_rx_due_one = (reg_rx_due != 2'd0) | w_sck_word_end;
     w_rx_due_two = reg_rx_due[1] | (reg_rx_due[0] & w_sck_word_end);
     w_rx_due_three = reg_rx_due[1] & (reg_rx_due[0] | w_sck_word_end);
+    // Room for an indirect word with sclk_wait is counted exactly, with and without a delay: the
+    // FIFO fills to its last entry, because software or a DMA may wait for a full FIFO (DEC-024).
+    w_rx_wait_full = i_rx_full | (w_rx_due_one & i_rx_wait_low[0]) |
+                     (w_rx_due_two & i_rx_wait_low[1]) | (w_rx_due_three & i_rx_wait_low[2]);
     w_rx_room_low = i_rx_low[0] |
                     (~reg_rx_dly_zero & ((w_rx_due_two & i_rx_low[1]) |
-                                         (w_rx_due_three & i_rx_low[2])));
+                                         (w_rx_due_three & i_rx_low[2]))) |
+                    (reg_sclk_wait & w_rx_wait_full);
   end
 
   // Delay line of rx_delay cycles in total. The tap is registered, so the sample path has one mux.

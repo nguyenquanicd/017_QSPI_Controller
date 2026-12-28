@@ -41,6 +41,10 @@ module m_qspi_async_fifo #(
   output logic                        o_wr_thr,
   output logic [1:0]                  o_wr_low,
 
+  // Gray write pointer and the synchronized Gray read pointer, both in the write domain
+  output logic [LPARA_PTR_W-1:0]      o_wr_own_gray,
+  output logic [LPARA_PTR_W-1:0]      o_wr_peer_gray,
+
   // Read clock and reset
   input  wire                         i_clk_rd,
   input  wire                         i_rst_n_rd,
@@ -49,7 +53,11 @@ module m_qspi_async_fifo #(
   input  wire                         i_rd_en,
   output logic [PARA_FIFO_DATA_W-1:0] o_rd_data,
   output logic                        o_empty,
-  output logic                        o_rd_full
+  output logic                        o_rd_full,
+
+  // Gray read pointer and the synchronized Gray write pointer, both in the read domain
+  output logic [LPARA_PTR_W-1:0]      o_rd_own_gray,
+  output logic [LPARA_PTR_W-1:0]      o_rd_peer_gray
 );
 
   logic w_rd_acc;
@@ -223,6 +231,12 @@ module m_qspi_async_fifo #(
     .i_data      (w_wr_gray),
     .o_data      (w_wr_gray_sync)
   );
+
+  // Pointer pairs for a word count outside this module (DEC-024).
+  assign o_wr_own_gray  = w_wr_gray;
+  assign o_wr_peer_gray = w_rd_gray_sync;
+  assign o_rd_own_gray  = w_rd_gray;
+  assign o_rd_peer_gray = w_wr_gray_sync;
 
   // Full as seen from the read side: the pointers differ in the two upper gray bits only.
   assign o_rd_full = (w_wr_gray_sync == (w_rd_gray ^ LPARA_FULL_MSK[LPARA_PTR_W-1:0]));

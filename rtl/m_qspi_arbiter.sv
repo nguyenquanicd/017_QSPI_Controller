@@ -13,9 +13,9 @@
 
 module m_qspi_arbiter #(
   // Parameter Description: controller command payload width.
-  // Parameter values: 1 or greater; default is 142.
+  // Parameter values: 1 or greater; default is 143.
   // Parameter unit: bit
-  parameter logic [31:0] PARA_CMD_DATA_W = 32'd142
+  parameter logic [31:0] PARA_CMD_DATA_W = 32'd143
 ) (
   // Controller clock and reset
   input  wire                        i_clk_serial,

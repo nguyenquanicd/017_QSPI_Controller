@@ -39,8 +39,10 @@ m_qspi_cfg_send.sv
 m_qspi_mailbox.sv
 m_qspi_cdc.sv
 m_qspi_controller_engine.sv
+m_qspi_dma_req.sv
 m_qspi_eng_route.sv
 m_qspi_event_sync.sv
+m_qspi_fifo_level.sv
 m_qspi_fifo_route.sv
 m_qspi_indirect.sv
 m_qspi_pin_mux.sv

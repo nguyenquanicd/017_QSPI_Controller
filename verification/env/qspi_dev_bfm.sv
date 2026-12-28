@@ -17,6 +17,7 @@ module qspi_dev_bfm #(parameter real T_V = 1.0) (
   integer n_units = 0, n_edges = 0, left_bits = 0, n_frames = 0;
   integer ph, cnt, ou, ob; reg [31:0] acc; reg rd_on;
   wire s_edge = sck ^ (cfg_cpol != cfg_cpha);   // rises on the sample edge
+  real t_v = T_V;                               // output delay, a test may change it while CS is high
   initial begin io_o = 0; io_oe = 0; rd_on = 0; ph = 9; end
 
   task take(input integer l, input integer n);   // one group of an n-bit field
@@ -64,9 +65,9 @@ module qspi_dev_bfm #(parameter real T_V = 1.0) (
       if (cfg_lsb) ov[b2] = tx[ou][ob + b2];
       else         ov[cfg_lda - 1 - b2] = tx[ou][cfg_wl - 1 - ob - b2];
     if (cfg_lda == 1) ov = {2'b00, ov[0], 1'b0};
-    io_o  <= #(T_V) ov;
-    io_oe <= #(T_V) (cfg_lda == 4) ? 4'b1111 : (cfg_lda == 2) ? 4'b0011 : 4'b0010;
+    io_o  <= #(t_v) ov;
+    io_oe <= #(t_v) (cfg_lda == 4) ? 4'b1111 : (cfg_lda == 2) ? 4'b0011 : 4'b0010;
     ob = ob + cfg_lda; if (ob >= cfg_wl) begin ob = 0; ou = ou + 1; end
   end
-  always @(posedge cs_n) begin rd_on = 0; ph = 9; io_oe <= #(T_V) 4'b0000; end
+  always @(posedge cs_n) begin rd_on = 0; ph = 9; io_oe <= #(t_v) 4'b0000; end
 endmodule

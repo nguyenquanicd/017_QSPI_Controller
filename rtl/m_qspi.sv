@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-26
+ * Date         : 2026-12-28
  * Description  : Structural top for the APB-configured QSPI controller/target, AXI XIP path,
  *                CDC queues, role-specific engines, and shared serial pads (DEC-014, DEC-018).
  *                It holds connections and instances only; all logic is in the submodules.
@@ -56,10 +56,10 @@ module m_qspi #(
   localparam logic [31:0] LPARA_AXI_BURST_MAX = 32'd16,
   localparam logic [31:0] LPARA_NUM_CS_MAX = 32'd16,
   localparam logic [31:0] LPARA_FIFO_DEPTH_MIN = 32'd2,
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd140,
   localparam logic [31:0] LPARA_XIP_REQ_DATA_W = LPARA_CMD_DATA_W + LPARA_XIP_LEN_W +
                                                 LPARA_XIP_SIZE_W,
-  localparam logic [31:0] LPARA_CFG_AXI_W = 32'd84,
+  localparam logic [31:0] LPARA_CFG_AXI_W = 32'd88,
   localparam logic [31:0] LPARA_CTRL_CFG_W = 32'd3,
   localparam logic [31:0] LPARA_CTRL_EVENT_W = 32'd3,
   localparam logic [31:0] LPARA_TGT_ERR_W = 32'd2,
@@ -224,6 +224,19 @@ module m_qspi #(
   logic [7:0] w_cs_cfg_cs_hold;
   logic [7:0] w_cs_cfg_cs_setup;
   logic [3:0] w_cs_cfg_cs_sel;
+  logic [3:0] w_io_cfg_rx_delay;
+  // Fields of the functions that follow in the next steps: full-duplex SPI, FIFO levels and DMA.
+  logic w_unused_cmd_duplex;
+  logic w_unused_cmd_no_opcode;
+  logic w_unused_irq_en_rx_lvl;
+  logic w_unused_irq_en_tx_lvl;
+  logic w_unused_irq_inj_rx_lvl;
+  logic w_unused_irq_inj_tx_lvl;
+  logic w_unused_io_cfg_sclk_wait;
+  logic [15:0] w_unused_fifo_thr_rx_thr;
+  logic [15:0] w_unused_fifo_thr_tx_thr;
+  logic w_unused_dma_rx_en;
+  logic w_unused_dma_tx_en;
   logic w_tie_protect_en;
   logic w_tie_slverr_en;
 
@@ -282,6 +295,10 @@ module m_qspi #(
   logic w_unused_ctrl_rx_wr_thr;
   logic w_unused_tgt_tx_rd_full;
   logic w_unused_tgt_rx_wr_thr;
+  logic [1:0] w_unused_ctrl_tx_wr_low;
+  logic [1:0] w_unused_ctrl_rx_wr_low;
+  logic [1:0] w_unused_tgt_tx_wr_low;
+  logic [1:0] w_unused_tgt_rx_wr_low;
   logic w_unused_cfg_axi_valid;
   logic w_unused_cfg_serial_valid;
   logic w_target_apb;
@@ -372,10 +389,12 @@ module m_qspi #(
   logic w_eng_rx_push;
   logic [31:0] w_eng_rx_data;
   logic w_eng_rx_full;
-  logic w_xip_engine_rx_stall;
+  logic [2:0] w_xip_engine_rx_low;
   logic w_xip_rsp_afull_serial;
-  logic w_eng_rx_stall;
+  logic [1:0] w_xip_rsp_low_serial;
+  logic [2:0] w_eng_rx_low;
   logic w_arb_flush_ind;
+  logic [3:0] w_cmd_rx_delay;
   logic [5:0] w_cmd_word_len_m1;
   logic [2:0] w_cmd_format;
   logic w_cmd_cpol;
@@ -407,6 +426,7 @@ module m_qspi #(
 
   // Configuration buses remain stable until software enables or starts the related operation.
   assign w_cfg_csr_bus = {
+    w_io_cfg_rx_delay,
     w_qspi_ctrl_en,
     w_qspi_ctrl_role,
     w_qspi_ctrl_cpol,
@@ -752,6 +772,8 @@ module m_qspi #(
     .o_qspi_cmd_start           (w_qspi_cmd_start),
     .i_hw_wdata_qspi_cmd_start  (w_ind_cmd_start_hw_data),
     .i_hw_we_qspi_cmd_start     (w_ind_cmd_start_hw_we),
+    .o_qspi_cmd_duplex          (w_unused_cmd_duplex),
+    .o_qspi_cmd_no_opcode       (w_unused_cmd_no_opcode),
     .o_qspi_cmd_rd              (w_qspi_cmd_rd),
     .o_qspi_cmd_dummy_cyc       (w_qspi_cmd_dummy_cyc),
     .o_qspi_cmd_addr_bytes      (w_qspi_cmd_addr_bytes),
@@ -765,6 +787,8 @@ module m_qspi #(
     .i_qspi_sts_tx_empty        (w_qspi_sts_tx_empty),
     .i_qspi_sts_tx_full         (w_apb_tx_full),
     .i_qspi_sts_busy            (w_qspi_sts_busy),
+    .i_qspi_irq_raw_rx_lvl      (1'b0),
+    .i_qspi_irq_raw_tx_lvl      (1'b0),
     .o_qspi_irq_raw_fl_err      (w_irq_raw_fl_err),
     .i_hw_wdata_qspi_irq_raw_fl_err(w_irq_set[3]),
     .i_hw_we_qspi_irq_raw_fl_err(w_irq_set[3]),
@@ -777,14 +801,20 @@ module m_qspi #(
     .o_qspi_irq_raw_done        (w_irq_raw_done),
     .i_hw_wdata_qspi_irq_raw_done(w_irq_set[0]),
     .i_hw_we_qspi_irq_raw_done (w_irq_set[0]),
+    .o_qspi_irq_en_rx_lvl       (w_unused_irq_en_rx_lvl),
+    .o_qspi_irq_en_tx_lvl       (w_unused_irq_en_tx_lvl),
     .o_qspi_irq_en_fl_err       (w_irq_en_fl_err),
     .o_qspi_irq_en_rx_err       (w_irq_en_rx_err),
     .o_qspi_irq_en_tx_err       (w_irq_en_tx_err),
     .o_qspi_irq_en_done         (w_irq_en_done),
+    .o_qspi_irq_inj_rx_lvl      (w_unused_irq_inj_rx_lvl),
+    .o_qspi_irq_inj_tx_lvl      (w_unused_irq_inj_tx_lvl),
     .o_qspi_irq_inj_fl_err      (w_irq_inj_fl_err),
     .o_qspi_irq_inj_rx_err      (w_irq_inj_rx_err),
     .o_qspi_irq_inj_tx_err      (w_irq_inj_tx_err),
     .o_qspi_irq_inj_done        (w_irq_inj_done),
+    .i_qspi_irq_sts_rx_lvl      (1'b0),
+    .i_qspi_irq_sts_tx_lvl      (1'b0),
     .i_qspi_irq_sts_fl_err      (w_irq_sts[3]),
     .i_qspi_irq_sts_rx_err      (w_irq_sts[2]),
     .i_qspi_irq_sts_tx_err      (w_irq_sts[1]),
@@ -795,7 +825,15 @@ module m_qspi #(
     .o_qspi_cs_cfg_cs_sel       (w_cs_cfg_cs_sel),
     .i_qspi_id_ip_id            (LPARA_ID_CODE[15:0]),
     .i_qspi_id_ver_major        (LPARA_VER_MAJOR[7:0]),
-    .i_qspi_id_ver_minor        (LPARA_VER_MINOR[7:0])
+    .i_qspi_id_ver_minor        (LPARA_VER_MINOR[7:0]),
+    .o_qspi_io_cfg_sclk_wait    (w_unused_io_cfg_sclk_wait),
+    .o_qspi_io_cfg_rx_delay     (w_io_cfg_rx_delay),
+    .o_qspi_fifo_thr_rx_thr     (w_unused_fifo_thr_rx_thr),
+    .o_qspi_fifo_thr_tx_thr     (w_unused_fifo_thr_tx_thr),
+    .i_qspi_fifo_lvl_rx_lvl     (16'd0),
+    .i_qspi_fifo_lvl_tx_lvl     (16'd0),
+    .o_qspi_dma_rx_en           (w_unused_dma_rx_en),
+    .o_qspi_dma_tx_en           (w_unused_dma_tx_en)
   );
 
   // Buffer controller TX/RX data between APB and the serial-engine clock.
@@ -809,6 +847,7 @@ module m_qspi #(
     .i_wr_data  (w_tx_push_data),
     .o_full     (w_ctrl_tx_full),
     .o_wr_thr   (w_ctrl_tx_nonempty_apb),
+    .o_wr_low   (w_unused_ctrl_tx_wr_low),
     .i_clk_rd   (i_clk_serial),
     .i_rst_n_rd (w_rst_n_serial),
     .i_rd_en    (w_ctrl_tx_pop),
@@ -827,6 +866,7 @@ module m_qspi #(
     .i_wr_data  (w_eng_rx_data),
     .o_full     (w_ctrl_rx_full),
     .o_wr_thr   (w_unused_ctrl_rx_wr_thr),
+    .o_wr_low   (w_unused_ctrl_rx_wr_low),
     .i_clk_rd   (i_clk_apb),
     .i_rst_n_rd (w_rst_n_apb),
     .i_rd_en    (w_ctrl_rx_pop),
@@ -846,6 +886,7 @@ module m_qspi #(
     .i_wr_data  (w_tx_push_data),
     .o_full     (w_tgt_tx_full),
     .o_wr_thr   (w_tgt_tx_nonempty_apb),
+    .o_wr_low   (w_unused_tgt_tx_wr_low),
     .i_clk_rd   (w_clk_tgt_shift),
     .i_rst_n_rd (w_rst_n_target),
     .i_rd_en    (w_tgt_tx_pop),
@@ -864,6 +905,7 @@ module m_qspi #(
     .i_wr_data  (w_tgt_rx_push_data),
     .o_full     (w_tgt_rx_full),
     .o_wr_thr   (w_unused_tgt_rx_wr_thr),
+    .o_wr_low   (w_unused_tgt_rx_wr_low),
     .i_clk_rd   (i_clk_apb),
     .i_rst_n_rd (w_rst_n_apb),
     .i_rd_en    (w_tgt_rx_pop),
@@ -989,6 +1031,7 @@ module m_qspi #(
     .i_cs_high          (w_cs_cfg_cs_high),
     .i_cs_sel           (w_cs_cfg_cs_sel),
     .i_frame_word_len_m1(w_qspi_frame_word_len_m1),
+    .i_rx_delay         (w_io_cfg_rx_delay),
     .i_cmd_format       (w_qspi_cmd_format),
     .i_cmd_opcode       (w_qspi_cmd_opcode),
     .i_cmd_addr         (w_qspi_addr_addr),
@@ -1079,6 +1122,7 @@ module m_qspi #(
     .i_cs_hold          (w_cfg_axi_bus[54:47]),
     .i_cs_high          (w_cfg_axi_bus[46:39]),
     .i_cs_sel           (w_cfg_axi_bus[38:35]),
+    .i_rx_delay         (w_cfg_axi_bus[87:84]),
     .i_xip_cfg_format   (w_cfg_axi_bus[33:31]),
     .i_xip_cfg_addr_bytes(w_cfg_axi_bus[30:29]),
     .i_xip_cfg_dummy_cyc(w_cfg_axi_bus[28:21]),
@@ -1153,6 +1197,7 @@ module m_qspi #(
     .i_xip_rsp_data_serial (w_xip_rsp_data_serial),
     .o_xip_rsp_full_serial (w_xip_rsp_full_serial),
     .o_xip_rsp_afull_serial(w_xip_rsp_afull_serial),
+    .o_xip_rsp_low_serial  (w_xip_rsp_low_serial),
     .i_xip_rsp_pop_axi     (w_xip_rsp_fifo_pop_axi),
     .o_xip_rsp_data_axi    (w_xip_rsp_fifo_data_axi),
     .o_xip_rsp_empty_axi   (w_xip_rsp_empty_axi)
@@ -1174,7 +1219,8 @@ module m_qspi #(
     .i_engine_rx_data   (w_eng_rx_data),
     .i_rsp_fifo_full    (w_xip_rsp_full_serial),
     .i_rsp_fifo_afull   (w_xip_rsp_afull_serial),
-    .o_engine_rx_stall  (w_xip_engine_rx_stall),
+    .i_rsp_fifo_low     (w_xip_rsp_low_serial),
+    .o_engine_rx_low    (w_xip_engine_rx_low),
     .o_rsp_fifo_push    (w_xip_rsp_push_serial),
     .o_rsp_fifo_data    (w_xip_rsp_data_serial)
   );
@@ -1214,9 +1260,9 @@ module m_qspi #(
     .i_owner_xip    (w_arb_owner_xip),
     .i_eng_rx_push  (w_eng_rx_push),
     .i_ctrl_rx_full (w_ctrl_rx_full),
-    .i_xip_rx_stall (w_xip_engine_rx_stall),
+    .i_xip_rx_low   (w_xip_engine_rx_low),
     .o_eng_rx_full  (w_eng_rx_full),
-    .o_eng_rx_stall (w_eng_rx_stall),
+    .o_eng_rx_low   (w_eng_rx_low),
     .o_ctrl_rx_push (w_ctrl_rx_push),
     .i_eng_fl_err   (w_eng_fl_err),
     .i_eng_rx_err   (w_eng_rx_err),
@@ -1228,7 +1274,8 @@ module m_qspi #(
     .o_ctrl_busy    (w_ctrl_busy_serial)
   );
 
-  // Decode the selected command bundle according to the fixed 136-bit command contract.
+  // Decode the selected command bundle according to the fixed 140-bit command contract.
+  assign w_cmd_rx_delay     = w_arb_cmd_data[139:136];
   assign w_cmd_word_len_m1  = w_arb_cmd_data[135:130];
   assign w_cmd_format       = w_arb_cmd_data[129:127];
   assign w_cmd_cpol         = w_arb_cmd_data[126];
@@ -1268,6 +1315,7 @@ module m_qspi #(
     .i_cs_hold          (w_cmd_cs_hold),
     .i_cs_high          (w_cmd_cs_high),
     .i_cs_sel           (w_cmd_cs_sel),
+    .i_rx_delay         (w_cmd_rx_delay),
     .i_cmd_opcode       (w_cmd_opcode),
     .i_cmd_addr         (w_cmd_addr),
     .i_cmd_addr_bytes   (w_cmd_addr_bytes),
@@ -1281,7 +1329,7 @@ module m_qspi #(
     .i_tx_empty         (w_ctrl_tx_empty),
     .o_tx_pop           (w_ctrl_tx_pop),
     .i_rx_full          (w_eng_rx_full),
-    .i_rx_stall         (w_eng_rx_stall),
+    .i_rx_low           (w_eng_rx_low),
     .o_rx_data          (w_eng_rx_data),
     .o_rx_push          (w_eng_rx_push),
     .i_spi_io_i         (i_spi_io_i),

@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-26
+ * Date         : 2026-12-28
  * Description  : Controller timing engine for Standard, Dual, Quad and QPI command phases.
  *                It serializes opcode/address/data, applies programmed SCLK and CS timing, and
  *                reports TX/RX FIFO faults without claiming flash-internal operation status.
@@ -12,6 +12,8 @@
  *                (BUG-010). Divider ticks, last-group flags, lane selects and the next phase are
  *                registered one cycle ahead of their use, so no path needs the divider compare,
  *                the phase end and the shifter in one clock (BUG-038).
+ *                Serial inputs are sampled rx_delay clocks after the SCLK sample edge (DEC-022).
+ *                The room check then counts the words still on their way to the receive FIFO.
  */
 `timescale 1ns/1ps
 
@@ -38,6 +40,14 @@ module m_qspi_controller_engine #(
   localparam logic [31:0] LPARA_WORD_LEN_M1_MIN = 32'd3,
   localparam logic [31:0] LPARA_WORD_LEN_M1_MAX = 32'd31,
   localparam logic [31:0] LPARA_WORD_LEN_M1_BYTE = 32'd7,
+  // Clocks from the end of a received word at the sample stage to the FIFO fill flags, minus one:
+  // two in this engine, one in the XIP path, one in the FIFO pointer and two in its level.
+  localparam logic [31:0] LPARA_RX_SEEN_DLY = 32'd6,
+  // Sample delay stages before the last one: a delay of 15 uses 14 of them.
+  localparam logic [31:0] LPARA_RX_DLY_NUM = 32'd14,
+  // Smallest delay that uses the delay stages; a delay of one is the output register alone.
+  localparam logic [31:0] LPARA_RX_DLY_LINE_MIN = 32'd2,
+  localparam logic [31:0] LPARA_RX_EVT_W = 32'd4,
   // IO2 and IO3 share one output enable value.
   localparam logic [31:0] LPARA_UPPER_IO_NUM = 32'd2
 ) (
@@ -60,6 +70,7 @@ module m_qspi_controller_engine #(
   input  wire  [7:0]             i_cs_hold,
   input  wire  [7:0]             i_cs_high,
   input  wire  [3:0]             i_cs_sel,
+  input  wire  [3:0]             i_rx_delay,
   input  wire  [7:0]             i_cmd_opcode,
   input  wire  [31:0]            i_cmd_addr,
   input  wire  [1:0]             i_cmd_addr_bytes,
@@ -75,7 +86,7 @@ module m_qspi_controller_engine #(
   input  wire                    i_tx_empty,
   output logic                   o_tx_pop,
   input  wire                    i_rx_full,
-  input  wire                    i_rx_stall,
+  input  wire  [2:0]             i_rx_low,
   output logic [31:0]            o_rx_data,
   output logic                   o_rx_push,
 
@@ -129,6 +140,7 @@ module m_qspi_controller_engine #(
   logic        reg_lsb_first;
   logic        reg_cmd_rd;
   logic [3:0]  reg_cs_sel;
+  logic [3:0]  reg_rx_delay;
   logic [7:0]  reg_opcode;
   logic [31:0] reg_addr;
   logic [1:0]  reg_addr_bytes;
@@ -147,6 +159,7 @@ module m_qspi_controller_engine #(
   logic        reg_has_data;
   logic        reg_mode_last;
   logic        reg_div_zero;
+  logic        reg_rx_dly_zero;
   logic [2:0]  reg_opcode_lanes;
   logic [2:0]  reg_addr_lanes;
   logic [2:0]  reg_data_lanes;
@@ -188,6 +201,13 @@ module m_qspi_controller_engine #(
   logic        reg_tx_word_valid;
   logic [5:0]  reg_tx_word_bits_left;
   logic        reg_tx_word_last;
+  // RX sample delay: events of the sample edge {in data, sample, unit end, word end}.
+  logic [LPARA_RX_DLY_NUM-1:0][LPARA_RX_EVT_W-1:0] reg_rx_evt_dly;
+  logic [LPARA_RX_EVT_W-1:0] reg_rx_evt;
+  logic        reg_rx_not_started;
+  logic [1:0]  reg_sck_byte_idx;
+  logic [LPARA_RX_SEEN_DLY-1:0] reg_rx_seen_dly;
+  logic [1:0]  reg_rx_due;
   logic [31:0] reg_rx_acc;
   logic        reg_rx_fin;
   logic        reg_rx_fin_push;
@@ -216,7 +236,17 @@ module m_qspi_controller_engine #(
   logic        w_phase_sample;
   logic        w_phase_shift;
   logic        w_unit_done;
+  logic        w_sck_word_end;
+  logic [LPARA_RX_EVT_W-1:0] w_sck_evt;
+  logic [LPARA_RX_EVT_W-1:0] w_rx_evt_tap;
+  logic        w_rx_in_data;
+  logic        w_rx_sample;
+  logic        w_rx_unit_done;
   logic        w_rx_unit_push;
+  logic        w_rx_room_low;
+  logic        w_rx_due_two;
+  logic        w_rx_due_three;
+  logic        w_hold_done;
   logic        w_tx_word_end;
   logic        w_tx_underflow_word;
   logic        w_phase_exit;
@@ -279,6 +309,7 @@ module m_qspi_controller_engine #(
       reg_lsb_first <= 1'b0;
       reg_cmd_rd <= 1'b0;
       reg_cs_sel <= 4'd0;
+      reg_rx_delay <= 4'd0;
       reg_opcode <= 8'd0;
       reg_addr <= 32'd0;
       reg_addr_bytes <= 2'd0;
@@ -297,6 +328,7 @@ module m_qspi_controller_engine #(
       reg_lsb_first <= i_lsb_first;
       reg_cmd_rd <= i_cmd_rd;
       reg_cs_sel <= i_cs_sel;
+      reg_rx_delay <= i_rx_delay;
       reg_opcode <= i_cmd_opcode;
       reg_addr <= i_cmd_addr;
       reg_addr_bytes <= i_cmd_addr_bytes;
@@ -320,6 +352,7 @@ module m_qspi_controller_engine #(
       reg_mode_last <= 1'b0;
       reg_mode_msb <= 8'd0;
       reg_div_zero <= 1'b0;
+      reg_rx_dly_zero <= 1'b1;
       reg_opcode_lanes <= LPARA_LANES_1[2:0];
       reg_addr_lanes <= LPARA_LANES_1[2:0];
       reg_data_lanes <= LPARA_LANES_1[2:0];
@@ -336,6 +369,7 @@ module m_qspi_controller_engine #(
       // The count is 1 to 8 here, so the shift is the negated count modulo 8.
       reg_mode_msb <= reg_mode_value << (3'd0 - reg_mode_count[2:0]);
       reg_div_zero <= (reg_clk_divisor == 16'd0);
+      reg_rx_dly_zero <= (reg_rx_delay == 4'd0);
       reg_opcode_lanes <= (reg_format == LPARA_FMT_QPI[2:0]) ? LPARA_LANES_4[2:0] :
                                                                LPARA_LANES_1[2:0];
       reg_addr_lanes <= w_mode_lanes;
@@ -361,7 +395,7 @@ module m_qspi_controller_engine #(
     w_shift_raw = reg_tick & reg_serial_phase & ~reg_edge_sample;
     // Data-unit accounting: a unit is a byte, or a word of reg_unit_bits in word mode.
     w_unit_done = reg_in_data & w_phase_sample & reg_unit_end;
-    w_rx_unit_push = w_unit_done & reg_cmd_rd & reg_rx_push_due;
+    w_sck_word_end = w_unit_done & reg_cmd_rd & reg_rx_push_due;
     // TX word end is seen on the shift edge after its last sampled bit (BUG-012).
     w_tx_word_end = w_shift_raw & reg_in_data & ~reg_cmd_rd & reg_tx_word_valid &
                     reg_tx_word_last & ~reg_phase_complete;
@@ -372,6 +406,8 @@ module m_qspi_controller_engine #(
                 (w_shift_raw & reg_in_data & (reg_phase_complete | reg_abort)) |
                 w_tx_underflow_word;
     w_delay_done = (reg_delay_left == 8'd0);
+    // HOLD also waits until the last delayed sample of a read is taken.
+    w_hold_done = w_delay_done & ~(w_rx_in_data & reg_cmd_rd) & ~reg_rx_not_started;
     // A TX word is popped when DATA starts and when the previous word ends with units left.
     w_setup_exit = (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) & w_delay_done;
     w_tx_pop = (w_phase_exit & reg_enter_data & ~reg_cmd_rd) | (w_tx_word_end & ~reg_tx_empty);
@@ -423,7 +459,7 @@ module m_qspi_controller_engine #(
           w_fsm_ctrl_nxt_state = ENUM_ST_HOLD;
       end
       ENUM_ST_HOLD: begin
-        if (w_delay_done)
+        if (w_hold_done)
           w_fsm_ctrl_nxt_state = ENUM_ST_DONE;
       end
       ENUM_ST_DONE: w_fsm_ctrl_nxt_state = ENUM_ST_HIGH;
@@ -442,7 +478,7 @@ module m_qspi_controller_engine #(
       reg_cs_n <= '1;
     else if (reg_fsm_ctrl_current_state == ENUM_ST_LOAD)
       reg_cs_n <= reg_cs_onehot_n;
-    else if ((reg_fsm_ctrl_current_state == ENUM_ST_HOLD) && w_delay_done)
+    else if ((reg_fsm_ctrl_current_state == ENUM_ST_HOLD) && w_hold_done)
       reg_cs_n <= '1;
   end
 
@@ -673,7 +709,7 @@ module m_qspi_controller_engine #(
         reg_abort <= 1'b1;
 
       // High while the next leading edge starts a new RX word: the only place SCLK may stall.
-      casez ({reg_in_data, w_rx_unit_push, w_phase_sample})
+      casez ({reg_in_data, w_sck_word_end, w_phase_sample})
         3'b0??: reg_rx_word_start <= w_phase_exit & reg_enter_data & reg_cmd_rd;
         3'b11?: reg_rx_word_start <= ~reg_units_last & ~reg_rx_full;
         3'b101: reg_rx_word_start <= 1'b0;
@@ -691,7 +727,7 @@ module m_qspi_controller_engine #(
       reg_tx_empty <= 1'b1;
       reg_tx_load <= 32'd0;
     end else begin
-      reg_rx_stall <= i_rx_stall;
+      reg_rx_stall <= w_rx_room_low;
       reg_rx_full <= i_rx_full;
       reg_tx_empty <= i_tx_empty;
       // Byte mode keeps the little-endian byte order; word mode sends one right-aligned word.
@@ -740,17 +776,92 @@ module m_qspi_controller_engine #(
     end
   end
 
+  // RX sample delay: the events of the sample edge are delayed, not the data (DEC-022). SCLK, CS,
+  // TX data and output enables never use the delayed events.
+  always_comb begin : p_com_rx_delay
+    w_sck_evt = {reg_in_data, w_phase_sample, w_unit_done & reg_cmd_rd, w_sck_word_end};
+    {w_rx_in_data, w_rx_sample, w_rx_unit_done, w_rx_unit_push} = reg_rx_dly_zero ? w_sck_evt :
+                                                                                    reg_rx_evt;
+    w_rx_evt_tap = w_sck_evt;
+    for (int idx = 0; idx < LPARA_RX_DLY_NUM; idx++) begin
+      if ({28'd0, reg_rx_delay} == (idx + LPARA_RX_DLY_LINE_MIN))
+        w_rx_evt_tap = reg_rx_evt_dly[idx];
+    end
+    // Without a delay at most one finished word is missing in the fill flags, and bit 0 allows for
+    // it. With a delay every missing word needs one more free entry. A word that ends now counts at
+    // once, because with CPHA = 1 the next word can start one cycle later.
+    w_rx_due_two = reg_rx_due[1] | (reg_rx_due[0] & w_sck_word_end);
+    w_rx_due_three = reg_rx_due[1] & (reg_rx_due[0] | w_sck_word_end);
+    w_rx_room_low = i_rx_low[0] |
+                    (~reg_rx_dly_zero & ((w_rx_due_two & i_rx_low[1]) |
+                                         (w_rx_due_three & i_rx_low[2])));
+  end
+
+  // Delay line of rx_delay cycles in total. The tap is registered, so the sample path has one mux.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_rx_delay
+    if (!i_rst_n_serial) begin
+      reg_rx_evt_dly <= '0;
+      reg_rx_evt <= '0;
+      reg_rx_not_started <= 1'b0;
+    end else begin
+      // The data phase of a read has begun and its delayed copy has not. A short phase can end
+      // before that, and CS must still wait for its samples. Without a delay this never happens.
+      reg_rx_not_started <= ~w_rx_in_data & (reg_rx_not_started | (reg_in_data & reg_cmd_rd));
+      // The last sample of a command is stored before the next one is accepted. The older events
+      // still in the line are dropped, because a longer delay of the next command would reach them.
+      if (w_cmd_accept) begin
+        reg_rx_evt_dly <= '0;
+        reg_rx_evt <= '0;
+      end else begin
+        reg_rx_evt_dly <= {reg_rx_evt_dly[LPARA_RX_DLY_NUM-2:0], w_sck_evt};
+        reg_rx_evt <= w_rx_evt_tap;
+      end
+    end
+  end
+
+  // Words whose clocks have ended and that the FIFO fill flags do not show yet. A word lasts at
+  // least eight cycles and is missing for at most 21, so the count never passes three.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_rx_due
+    if (!i_rst_n_serial) begin
+      reg_rx_seen_dly <= '0;
+      reg_rx_due <= 2'd0;
+    end else begin
+      reg_rx_seen_dly <= {reg_rx_seen_dly[LPARA_RX_SEEN_DLY-2:0], w_rx_unit_push};
+      case ({w_sck_word_end, reg_rx_seen_dly[LPARA_RX_SEEN_DLY-1]})
+        2'b10: reg_rx_due <= reg_rx_due + 2'd1;
+        2'b01: reg_rx_due <= reg_rx_due - 2'd1;
+        default: reg_rx_due <= reg_rx_due;
+      endcase
+    end
+  end
+
+  // Byte position of the unit on the SCLK side: it decides the word end before the delay. Four
+  // bytes fill a word, so the counter returns to zero by itself.
+  always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_sck_byte
+    if (!i_rst_n_serial) begin
+      reg_sck_byte_idx <= 2'd0;
+      reg_rx_push_due <= 1'b0;
+    end else begin
+      reg_rx_push_due <= reg_word_mode | (reg_sck_byte_idx == LPARA_BYTE_LAST_IDX[1:0]) |
+                         (reg_units_left == 16'd1);
+      if (w_cmd_accept)
+        reg_sck_byte_idx <= 2'd0;
+      else if (w_unit_done)
+        reg_sck_byte_idx <= reg_sck_byte_idx + 2'd1;
+    end
+  end
+
   // RX bits shift in on sample edges, from the right for MSB first and from the left for LSB
   // first. The finished unit is aligned and packed in the next cycle, before the next sample edge.
   always_comb begin : p_com_rx_map
     w_in_bits = 4'b0000;
     w_rx_acc_nxt = reg_rx_acc;
-    case (reg_lanes)
+    case (reg_data_lanes)
       LPARA_LANES_2[2:0]: w_in_bits = {2'b00, i_spi_io_i[1:0]};
       LPARA_LANES_4[2:0]: w_in_bits = i_spi_io_i;
       default:            w_in_bits = {3'b000, i_spi_io_i[1]};
     endcase
-    case (reg_lanes)
+    case (reg_data_lanes)
       LPARA_LANES_2[2:0]: w_rx_acc_nxt = reg_lsb_first ? {w_in_bits[1:0], reg_rx_acc[31:2]} :
                                                          {reg_rx_acc[29:0], w_in_bits[1:0]};
       LPARA_LANES_4[2:0]: w_rx_acc_nxt = reg_lsb_first ? {w_in_bits, reg_rx_acc[31:4]} :
@@ -770,20 +881,18 @@ module m_qspi_controller_engine #(
       reg_rx_acc <= 32'd0;
       reg_rx_fin <= 1'b0;
       reg_rx_fin_push <= 1'b0;
-      reg_rx_push_due <= 1'b0;
       reg_rx_word <= 32'd0;
       reg_rx_byte_idx <= 2'd0;
       reg_rx_data <= 32'd0;
       reg_rx_push_pulse <= 1'b0;
     end else begin
-      reg_rx_fin <= w_unit_done & reg_cmd_rd;
-      reg_rx_fin_push <= w_rx_unit_push & ~reg_rx_full;
+      // Units that end after an overflow are dropped.
+      reg_rx_fin <= w_rx_unit_done;
+      reg_rx_fin_push <= w_rx_unit_push & ~reg_rx_full & ~reg_abort;
       reg_rx_push_pulse <= reg_rx_fin_push;
-      reg_rx_push_due <= reg_word_mode | (reg_rx_byte_idx == LPARA_BYTE_LAST_IDX[1:0]) |
-                         (reg_units_left == 16'd1);
-      if (!reg_in_data || reg_rx_fin)
+      if (!w_rx_in_data || reg_rx_fin)
         reg_rx_acc <= 32'd0;
-      else if (w_phase_sample)
+      else if (w_rx_sample)
         reg_rx_acc <= w_rx_acc_nxt;
       if (reg_rx_fin_push)
         reg_rx_data <= reg_word_mode ? w_rx_unit : w_rx_word_nxt;
@@ -824,10 +933,10 @@ module m_qspi_controller_engine #(
         reg_busy <= ~w_cmd_invalid;
       else if ((reg_fsm_ctrl_current_state == ENUM_ST_HIGH) && (reg_cs_high_left == 8'd0))
         reg_busy <= 1'b0;
-      reg_done_pulse <= (reg_fsm_ctrl_current_state == ENUM_ST_HOLD) & w_delay_done & ~reg_abort;
+      reg_done_pulse <= (reg_fsm_ctrl_current_state == ENUM_ST_HOLD) & w_hold_done & ~reg_abort;
       reg_fl_err_pulse <= (reg_fsm_ctrl_current_state == ENUM_ST_CHECK) & w_cmd_invalid;
       reg_tx_err_pulse <= w_tx_underflow_word | (w_phase_exit & reg_enter_underflow);
-      reg_rx_err_pulse <= w_rx_unit_push & reg_rx_full;
+      reg_rx_err_pulse <= w_rx_unit_push & reg_rx_full & ~reg_abort;
     end
   end
 

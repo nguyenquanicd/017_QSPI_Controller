@@ -87,6 +87,17 @@ set_max_delay -datapath_only -from [get_clocks CLK_TGT_CS] \
 set_min_delay [expr {-$QSPI_PER(TGT)}] -from [get_clocks CLK_TGT_CS] \
   -to [get_clocks {CLK_TGT_SAMPLE_R CLK_TGT_SAMPLE_F CLK_TGT_SHIFT_R CLK_TGT_SHIFT_F}]
 
+# ---- Flash inputs and the RX sample delay (spec 6.6) ----
+# The flash I/O delays depend on the datasheet, the pads and the board and stay with the integrator.
+# With D = qspi_io_cfg.rx_delay and H = divisor + 1 the data of io_i is captured H + D serial cycles
+# after the SCLK shift edge and has to stay until then. For the one D and H that firmware programs,
+# with <max> and <min> the round trip from the SCLK pin of the IP back to io_i, that is:
+#   set_input_delay -clock CLK_SERIAL -max <max> [get_ports {i_spi_io_i[*]}]
+#   set_input_delay -clock CLK_SERIAL -min <min> [get_ports {i_spi_io_i[*]}] -add_delay
+#   set_multicycle_path -setup [expr {H + D}] -from [get_ports {i_spi_io_i[*]}]
+#   set_multicycle_path -hold  [expr {2 * H - 1}] -from [get_ports {i_spi_io_i[*]}]
+# The data stays valid for one SCLK period, 2 x H cycles, which gives the hold multiplier.
+
 # ---- Reset paths (RDC review 2026-12-23, F-05) ----
 # The raw reset pins drive only the asynchronous pins of the reset synchronisers. Recovery and removal
 # of the synchronised resets inside APB, AXI and SERIAL stay timed.

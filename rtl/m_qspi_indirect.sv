@@ -3,14 +3,14 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-11-03
+ * Date         : 2026-12-28
  * Description  : Captures APB indirect commands and transfers command/status bundles through
  *                request/acknowledge mailboxes between APB and controller-clock domains.
  */
 `timescale 1ns/1ps
 
 module m_qspi_indirect #(
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd140,
   localparam logic [31:0] LPARA_RSP_DATA_W = 32'd2
 ) (
   // APB command clock and reset
@@ -31,6 +31,7 @@ module m_qspi_indirect #(
   input  wire  [7:0]                  i_cs_high,
   input  wire  [3:0]                  i_cs_sel,
   input  wire  [5:0]                  i_frame_word_len_m1,
+  input  wire  [3:0]                  i_rx_delay,
   input  wire  [2:0]                  i_cmd_format,
   input  wire  [7:0]                  i_cmd_opcode,
   input  wire  [31:0]                 i_cmd_addr,
@@ -97,6 +98,7 @@ module m_qspi_indirect #(
       reg_start_seen <= i_cmd_start;
       if (w_start_accept)
         reg_cmd_data_apb <= {
+          i_rx_delay,
           i_frame_word_len_m1,
           i_cmd_format,
           i_ctrl_cpol,

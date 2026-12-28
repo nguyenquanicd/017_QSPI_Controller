@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-26
+ * Date         : 2026-12-28
  * Description  : Accepts one XIP burst command, arbitrates it as a controller request, and routes
  *                returned serial words into an asynchronous AXI-response FIFO.
  */
@@ -11,14 +11,16 @@
 
 module m_qspi_xip_serial #(
   // The request bundle is {size, len, cmd}: the flash address is inside the command.
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd140,
   localparam logic [31:0] LPARA_REQ_LEN_W = 32'd8,
   localparam logic [31:0] LPARA_REQ_SIZE_W = 32'd3,
   localparam logic [31:0] LPARA_REQ_LEN_LSB = LPARA_CMD_DATA_W,
   localparam logic [31:0] LPARA_REQ_SIZE_LSB = LPARA_REQ_LEN_LSB + LPARA_REQ_LEN_W,
   localparam logic [31:0] LPARA_REQ_DATA_W = LPARA_REQ_SIZE_LSB + LPARA_REQ_SIZE_W,
   localparam logic [31:0] LPARA_BYTES_PER_WORD = 32'd4,
-  localparam logic [31:0] LPARA_RSP_DATA_W = 32'd36
+  localparam logic [31:0] LPARA_RSP_DATA_W = 32'd36,
+  // Fill flags of the response FIFO: at most one, two and three free entries.
+  localparam logic [31:0] LPARA_RX_LOW_W = 32'd3
 ) (
   // Controller clock and reset
   input  wire                         i_clk_serial,
@@ -41,7 +43,8 @@ module m_qspi_xip_serial #(
   input  wire  [31:0]                 i_engine_rx_data,
   input  wire                         i_rsp_fifo_full,
   input  wire                         i_rsp_fifo_afull,
-  output logic                        o_engine_rx_stall,
+  input  wire  [1:0]                  i_rsp_fifo_low,
+  output logic [LPARA_RX_LOW_W-1:0]   o_engine_rx_low,
   output logic                        o_rsp_fifo_push,
   output logic [LPARA_RSP_DATA_W-1:0] o_rsp_fifo_data
 );
@@ -77,8 +80,9 @@ module m_qspi_xip_serial #(
       w_rsp_data = {1'b1, 3'd0, 32'd0};
     o_rsp_fifo_push = reg_rsp_push;
     o_rsp_fifo_data = reg_rsp_data;
-    // The response FIFO applies backpressure by stalling SCLK, never by aborting (BUG-020).
-    o_engine_rx_stall = reg_xip_active & i_rsp_fifo_afull;
+    // The response FIFO applies backpressure by stalling SCLK, never by aborting (BUG-020). Bit n
+    // tells the engine that at most n + 1 entries are free.
+    o_engine_rx_low = {LPARA_RX_LOW_W{reg_xip_active}} & {i_rsp_fifo_low, i_rsp_fifo_afull};
   end
 
   // The response FIFO is written from registers and its full flag is registered (BUG-039). Words

@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-26
+ * Date         : 2026-12-28
  * Description  : AXI4 subordinate for read-only XIP. It validates requests, reports write errors,
  *                and exchanges one read burst at a time with the controller-side request path.
  */
@@ -43,7 +43,7 @@ module m_qspi_axi_xip #(
   localparam logic [31:0] LPARA_SPAN_W = 32'd17,
   localparam logic [31:0] LPARA_CMD_ADDR_LSB = 32'd40,
   localparam logic [31:0] LPARA_AXI_ADDR_W_MINUS_ONE = 32'd31,
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd140,
   localparam logic [31:0] LPARA_FLASH_ADDR_W = 32'd32,
   localparam logic [31:0] LPARA_BYTE_W = 32'd8,
   localparam logic [31:0] LPARA_RSP_LANE_W = $clog2(PARA_AXI_DATA_W / LPARA_BYTE_W),
@@ -116,6 +116,7 @@ module m_qspi_axi_xip #(
   input  wire  [7:0]                   i_cs_hold,
   input  wire  [7:0]                   i_cs_high,
   input  wire  [3:0]                   i_cs_sel,
+  input  wire  [3:0]                   i_rx_delay,
   input  wire  [2:0]                   i_xip_cfg_format,
   input  wire  [1:0]                   i_xip_cfg_addr_bytes,
   input  wire  [7:0]                   i_xip_cfg_dummy_cyc,
@@ -345,6 +346,7 @@ module m_qspi_axi_xip #(
       // The address and byte-count fields are completed in the check steps.
       casez ({w_ar_accept, reg_chk_decode, reg_chk_add})
         3'b1??: reg_req_cmd_data <= {
+          i_rx_delay,
           LPARA_XIP_WORD_LEN_M1[5:0],
           i_xip_cfg_format,
           i_ctrl_cpol,

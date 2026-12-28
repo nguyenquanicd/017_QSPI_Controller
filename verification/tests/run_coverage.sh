@@ -38,17 +38,17 @@ if [ "$BUILD" = 1 ]; then
   T=tb_qspi.sv
   ( model def tb_qspi $T; model wide tb_qspi $T -GAW=40 -GDW=64 -GIDW=4 -GNCS=4 -GDEPTH=4; model top tb_qspi_top_bugs tb_qspi_top_bugs.sv ) &
   ( model max tb_qspi $T -GAW=64 -GDW=128 -GIDW=16 -GNCS=16 -GDEPTH=64; model noxip tb_qspi $T -GXSIZE=0; model eng tb_qspi_ctrl_engine_bugs tb_qspi_ctrl_engine_bugs.sv ) &
-  ( model big tb_qspi $T -GXBASE=0 -GXSIZE=32\'hFFFFF000; model min tb_qspi $T -GMAXB=1 -GDEPTH=2; model tgt tb_qspi_tgt_engine_bugs tb_qspi_tgt_engine_bugs.sv ) &
+  ( model big tb_qspi $T -GXBASE=0 -GXSIZE=32\'hFFFFF000; model min tb_qspi $T -GMAXB=1 -GDEPTH=2; model d2 tb_qspi $T -GDEPTH=2; model tgt tb_qspi_tgt_engine_bugs tb_qspi_tgt_engine_bugs.sv ) &
   wait
 fi
-for m in def wide max min noxip big top eng tgt; do [ -s o_$m/sim.exe ] || { echo "no simulator for $m"; exit 1; }; done
+for m in def wide max min noxip big d2 top eng tgt; do [ -s o_$m/sim.exe ] || { echo "no simulator for $m"; exit 1; }; done
 # The configurations, clock sets, seeds and parts are those of run_req_tests.sh.
-{ for o in $SEEDS; do for t in 1 5 6 17 2 3 4 7 8 9 10 11 12 13 14 15 16; do
+{ for o in $SEEDS; do for t in 1 5 6 17 18 2 3 4 7 8 9 10 11 12 13 14 15 16; do
     while read -r c k s l; do
-      [ $c = big ] && [ $t != 17 ] && continue; [ $c = noxip ] && case $t in 1|3|4|11|15) continue ;; esac
-      P=-1; case $t.$l in 1.*|5.*|6.*|17.0) P="0 1 2 3" ;; esac
+      [ $c = big ] && [ $t != 17 ] && continue; [ $c = d2 ] && [ $t != 18 ] && continue; [ $c = noxip ] && case $t in 1|3|4|11|15) continue ;; esac
+      P=-1; case $t.$l in 1.*|5.*|6.*|18.*|17.0) P="0 1 2 3" ;; esac
       for q in $P; do echo "$c s$o.t$t.p$q +TEST=$t +CLK=$k +SEED=$((s + o)) +LIGHT=$l +PART=$q"; done
-    done <<< $'def 0 1 0\nwide 1 2 1\nmax 2 3 1\nmin 3 4 1\nnoxip 0 5 1\nbig 1 6 1'
+    done <<< $'def 0 1 0\nwide 1 2 1\nmax 2 3 1\nmin 3 4 1\nnoxip 0 5 1\nbig 1 6 1\nd2 1 7 1'
   done; done
   for x in top:tb_qspi_top_bugs eng:tb_qspi_ctrl_engine_bugs tgt:tb_qspi_tgt_engine_bugs; do
     grep -oE '^ *"TC_[A-Z0-9_]*" *:' "$HERE/${x#*:}.sv" | grep -oE 'TC_[A-Z0-9_]*' | sort -u | sed "s/.*/${x%%:*} & +TC=&/"; done; } > jobs

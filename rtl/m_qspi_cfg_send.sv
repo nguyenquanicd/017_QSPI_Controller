@@ -3,14 +3,14 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-26
+ * Date         : 2026-12-28
  * Description  : APB-side send control of the configuration mailboxes to AXI and serial, and the
  *                hold of an indirect command until the newest CTRL value has arrived.
  */
 `timescale 1ns/1ps
 
 module m_qspi_cfg_send #(
-  localparam logic [31:0] LPARA_CFG_AXI_W = 32'd84,
+  localparam logic [31:0] LPARA_CFG_AXI_W = 32'd88,
   localparam logic [31:0] LPARA_CTRL_CFG_W = 32'd3
 ) (
   // APB clock and reset

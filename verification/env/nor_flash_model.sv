@@ -29,6 +29,7 @@ module nor_flash_model #(
   reg [2:0] ph; reg [3:0] kind; integer al, dl, abits, mbits, dummy, cnt, nbyte, i;
   reg [31:0] acc, addr; reg [7:0] op, mode_bits = 0, obyte; integer obit; reg rd_on;
   real wip_time; event ev_busy;
+  real t_v = T_V;                      // a test may change it while CS is high
 
   function [7:0] init_byte(input integer a);
     init_byte = (a * 8'h1D) ^ (a >> 8) ^ (a >> 13) ^ 8'h5A;
@@ -117,15 +118,15 @@ module nor_flash_model #(
       nbyte = nbyte + 1;
     end
     case (dl)
-      4: begin io_o <= #(T_V) obyte[7 - obit -: 4]; io_oe <= #(T_V) 4'b1111; end
-      2: begin io_o <= #(T_V) {2'b00, obyte[7 - obit -: 2]}; io_oe <= #(T_V) 4'b0011; end
-      default: begin io_o <= #(T_V) {2'b00, obyte[7 - obit], 1'b0}; io_oe <= #(T_V) 4'b0010; end
+      4: begin io_o <= #(t_v) obyte[7 - obit -: 4]; io_oe <= #(t_v) 4'b1111; end
+      2: begin io_o <= #(t_v) {2'b00, obyte[7 - obit -: 2]}; io_oe <= #(t_v) 4'b0011; end
+      default: begin io_o <= #(t_v) {2'b00, obyte[7 - obit], 1'b0}; io_oe <= #(t_v) 4'b0010; end
     endcase
     obit = (obit + dl) % 8;
   end
 
   always @(posedge cs_n) begin
-    io_oe <= #(T_V) 4'b0000; rd_on = 0;
+    io_oe <= #(t_v) 4'b0000; rd_on = 0;
     if (ph == P_OP || ph == P_ADDR || ph == P_MODE || ph == P_DUMMY ||
         (ph == P_DATA && kind == K_PROG && cnt != 0) || (ph == P_IGN && kind != K_NONE && cnt != 0)) begin
       if ($time > 0) begin

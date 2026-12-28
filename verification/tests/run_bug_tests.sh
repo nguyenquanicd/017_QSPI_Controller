@@ -54,6 +54,8 @@ AFIFO="$WS/000_Common/rtl_lib/m_vlsit_afifo_cell_sync.sv $WS/000_Common/rtl_cell
  $WS/001_AsyncGrayFIFO/rtl/m_vlsit_afifo_top.sv"
 # An RTL copy without scan ports (before BUG-043) is built with NO_SCAN.
 grep -q i_scan_mode "$RTL/m_qspi.sv" || DEF="$DEF -DNO_SCAN"
+# An RTL copy without the RX sample delay (specification 0.19 and older) is built with NO_RX_DELAY.
+grep -q i_rx_low "$RTL/m_qspi_controller_engine.sv" || DEF="$DEF -DNO_RX_DELAY"
 CSR=$HERE/../../rtl/csr; [ -d "$RTL/csr" ] && CSR=$RTL/csr
 # Top-level file set: shared cells and libraries, the AFIFO, then every m_qspi*.sv and the CSR.
 TOP_FILES="$(ls "$WS"/000_Common/rtl_cells/*.sv "$WS"/000_Common/rtl_lib/*.sv) \

@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-26
+ * Date         : 2026-12-28
  * Description  : Parameterized dual-clock FIFO wrapper reused for TX, RX and CDC payload queues.
  *                The underlying Gray FIFO is supplied by common_rtl.
  */
@@ -25,6 +25,9 @@ module m_qspi_async_fifo #(
   localparam logic [31:0] LPARA_AFIFO_SYNC_CELL = 32'd2,
   localparam logic [31:0] LPARA_ADDR_W = $clog2(PARA_FIFO_DEPTH),
   localparam logic [31:0] LPARA_PTR_W = LPARA_ADDR_W + 32'd1,
+  // Levels at which two and three entries are left; a smaller queue is always that low.
+  localparam logic [31:0] LPARA_LOW2_THR = (PARA_FIFO_DEPTH > 32'd2) ? (PARA_FIFO_DEPTH - 32'd2) : 32'd0,
+  localparam logic [31:0] LPARA_LOW3_THR = (PARA_FIFO_DEPTH > 32'd3) ? (PARA_FIFO_DEPTH - 32'd3) : 32'd0,
   localparam logic [31:0] LPARA_FULL_MSK = 32'd3 << (LPARA_PTR_W - 32'd2)
 ) (
   // Write clock and reset
@@ -36,6 +39,7 @@ module m_qspi_async_fifo #(
   input  wire  [PARA_FIFO_DATA_W-1:0] i_wr_data,
   output logic                        o_full,
   output logic                        o_wr_thr,
+  output logic [1:0]                  o_wr_low,
 
   // Read clock and reset
   input  wire                         i_clk_rd,
@@ -56,7 +60,7 @@ module m_qspi_async_fifo #(
   logic [LPARA_PTR_W-1:0]      w_rd_gray;
   logic [LPARA_PTR_W-1:0]      w_rd_gray_sync;
   logic [LPARA_PTR_W-1:0]      w_wr_gray_sync;
-  logic [LPARA_ADDR_W-1:0]     w_mem_wr_addr;
+  logic [LPARA_ADDR_W-1:0]     w_unused_mem_wr_addr;
   logic [PARA_FIFO_DATA_W-1:0] w_mem_wr_data;
   logic [PARA_FIFO_DATA_W-1:0] w_mem_rd_data;
 
@@ -95,7 +99,7 @@ module m_qspi_async_fifo #(
     .o_wr_gray     (w_wr_gray),
     .o_req_wr      (w_req_wr),
     .o_mem_wr_en   (w_mem_wr_en),
-    .o_mem_wr_addr (w_mem_wr_addr),
+    .o_mem_wr_addr (w_unused_mem_wr_addr),
     .o_mem_wr_data (w_mem_wr_data)
   );
 
@@ -126,8 +130,8 @@ module m_qspi_async_fifo #(
     .PARA_FIFO_DATA_W (PARA_FIFO_DATA_W)
   ) u_mem (
     .i_clk_wr      (i_clk_wr),
+    .i_rst_n_wr    (i_rst_n_wr),
     .i_wr_en       (w_mem_wr_en),
-    .i_wr_addr     (w_mem_wr_addr),
     .i_wr_data     (w_mem_wr_data),
     .i_clk_rd      (i_clk_rd),
     .i_rst_n_rd    (i_rst_n_rd),
@@ -150,7 +154,9 @@ module m_qspi_async_fifo #(
 
   // A write threshold above one needs the full occupancy. It is computed in three registered steps
   // from the synchronized read pointer (BUG-039), so it follows the FIFO after
-  // four write clocks; the user keeps that many clocks between its writes.
+  // four write clocks; the user keeps that many clocks between its writes, or counts the words that
+  // do not show yet and compares them with o_wr_low: bit 0 at most two free entries, bit 1 at most
+  // three.
   generate
     if (PARA_WR_THR > 32'd1) begin : gen_wr_level
       logic [LPARA_PTR_W-1:0] w_wr_thr;
@@ -160,6 +166,7 @@ module m_qspi_async_fifo #(
       logic [LPARA_PTR_W-1:0] reg_rd_bin;
       logic [LPARA_PTR_W-1:0] reg_wr_level;
       logic reg_wr_thr;
+      logic [1:0] reg_wr_low;
 
       // Threshold in pointer width.
       assign w_wr_thr = PARA_WR_THR[LPARA_PTR_W-1:0];
@@ -181,19 +188,25 @@ module m_qspi_async_fifo #(
           reg_rd_bin <= '0;
           reg_wr_level <= '0;
           reg_wr_thr <= 1'b0;
+          reg_wr_low <= 2'b00;
         end else begin
           reg_wr_bin <= w_wr_bin;
           reg_rd_bin <= w_rd_bin;
           reg_wr_level <= reg_wr_bin - reg_rd_bin;
           reg_wr_thr <= (reg_wr_level >= w_wr_thr);
+          reg_wr_low <= {(reg_wr_level >= LPARA_LOW3_THR[LPARA_PTR_W-1:0]),
+                         (reg_wr_level >= LPARA_LOW2_THR[LPARA_PTR_W-1:0])};
         end
       end
 
-      // The threshold flag leaves from a register.
+      // The threshold flags leave from registers.
       assign o_wr_thr = reg_wr_thr;
+      assign o_wr_low = reg_wr_low;
     end else begin : gen_wr_not_empty
       // Not empty: the pointers differ, so no subtraction is needed.
       assign o_wr_thr = (w_wr_gray != w_rd_gray_sync);
+      // No occupancy here: always low, which is the exact value for a depth of two.
+      assign o_wr_low = 2'b11;
     end
   endgenerate
 

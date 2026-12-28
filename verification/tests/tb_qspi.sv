@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
-// Requirement tests TEST-001..TEST-017 of the design specification, section 15.2.
-//   +TEST=<1..17> +SEED=<n> +CLK=<0..3>; +PART=<0..3> runs one SPI mode of the long matrices of
-//   TEST-001, 005 and 006, or one section of TEST-017 (four parallel runs make the whole test); +LIGHT=1 samples a quarter of them; elaboration parameters select the DUT configuration.
+// Requirement tests TEST-001..TEST-018 of the design specification, section 15.2.
+//   +TEST=<1..18> +SEED=<n> +CLK=<0..3>; +PART=<0..3> runs one SPI mode of the long matrices of
+//   TEST-001, 005, 006 and 018, or one section of TEST-017 (four parallel runs make the whole test); +LIGHT=1 samples a quarter of them; elaboration parameters select the DUT configuration.
 // Expected values come from the specification and the register workbook, never from the RTL.
 module tb_qspi #(
   parameter integer AW = 32, DW = 32, IDW = 1, MAXB = 16, NCS = 1, DEPTH = 16,
@@ -290,26 +290,31 @@ module tb_qspi #(
   endtask
 
   // ---------------------------------------------------------------- TEST-009 APB
-  reg [31:0] rm [0:14], mk [0:14];
+  // Masks from the CSR workbook. Entries 15 to 18 are the registers at 0x60 to 0x6C.
+  // qspi_fifo_lvl (17) is read-only.
+  function [31:0] ra9(input integer k); ra9 = (k < 15) ? 4 * k : 32'h60 + 4 * (k - 15); endfunction
+  reg [31:0] rm [0:18], mk [0:18];
   task test_009;
     begin
-      for (i = 0; i < 15; i = i + 1) begin rm[i] = 0; mk[i] = 0; end
+      for (i = 0; i < 19; i = i + 1) begin rm[i] = 0; mk[i] = 0; end
       rm[1] = 32'hFFFF; rm[2] = 7; rm[3] = 32'h300; rm[8] = 32'h14; rm[14] = 32'h5153_0100;
-      mk[0] = 32'h1F; mk[1] = 32'hFFFF; mk[2] = 32'h3F; mk[3] = 32'h1FFF_FF01; mk[4] = 32'h1FFF; mk[5] = 32'h3F_FFFF; mk[6] = 32'hFFFF_FFFF;
-      mk[7] = 32'hFFFF; mk[10] = 32'hF; mk[13] = 32'h0FFF_FFFF;
-      for (i = 0; i < 15; i = i + 1) rd_chk(4 * i, rm[i], "register reset value");
+      mk[0] = 32'h1F; mk[1] = 32'hFFFF; mk[2] = 32'h3F; mk[3] = 32'h1FFF_FF01; mk[4] = 32'h1FFF; mk[5] = 32'hFF_FFFF; mk[6] = 32'hFFFF_FFFF;
+      mk[7] = 32'hFFFF; mk[10] = 32'h3F; mk[13] = 32'h0FFF_FFFF;
+      mk[15] = 32'h10F; mk[16] = 32'hFFFF_FFFF; mk[18] = 3;
+      for (i = 0; i < 19; i = i + 1) rd_chk(ra9(i), rm[i], "register reset value");
       for (n = 0; n < 600; n = n + 1) begin
-        i = rnd(0, 14); v = rnd32(0); if (i == 5) v[31] = 0; if (i == 11) i = 13;
+        i = rnd(0, 18); v = rnd32(0); if (i == 5) v[31] = 0; if (i == 11) i = 13;
         case (rnd(0, 7))
-          0, 1, 2: begin wr(4 * i, v); rm[i] = (rm[i] & ~mk[i]) | (v & mk[i]); rd_chk(4 * i, rm[i], "register after a write"); end
-          3: rd_chk(4 * i, rm[i], "register");
-          4: begin apb(1, 4 * i, v, rnd(0, 14)); `CHK(last_err, 1, "PSLVERR of a partial write"); hit(E_PSTRB); rd_chk(4 * i, rm[i], "register after a partial write"); end
-          5: begin apb(rnd(0, 1), 4 * i + rnd(1, 3), v, 4'hF); `CHK(last_err, 1, "PSLVERR of a misaligned access"); hit(E_PMIS); rd_chk(4 * i, rm[i], "register after a misaligned access"); end
-          6: begin a = 4 * rnd(15, 1023); wr(a, v); rd_chk(a, 0, "unmapped register"); hit(E_PUNM); end
+          0, 1, 2: begin wr(ra9(i), v); rm[i] = (rm[i] & ~mk[i]) | (v & mk[i]); rd_chk(ra9(i), rm[i], "register after a write"); end
+          3: rd_chk(ra9(i), rm[i], "register");
+          4: begin apb(1, ra9(i), v, rnd(0, 14)); `CHK(last_err, 1, "PSLVERR of a partial write"); hit(E_PSTRB); rd_chk(ra9(i), rm[i], "register after a partial write"); end
+          5: begin apb(rnd(0, 1), ra9(i) + rnd(1, 3), v, 4'hF); `CHK(last_err, 1, "PSLVERR of a misaligned access"); hit(E_PMIS); rd_chk(ra9(i), rm[i], "register after a misaligned access"); end
+          6: begin a = 4 * rnd(15, 1023); if (a >= 32'h60 && a <= 32'h6C) a = a + 32'h10; wr(a, v); rd_chk(a, 0, "unmapped register"); hit(E_PUNM); end
           default: begin a = (rnd(0, 1) ? 32'h100C : 32'h2000) + 4 * rnd(0, 60); apb(rnd(0, 1), a, v, 4'hF); `CHK(last_err, 1, "PSLVERR outside the windows"); hit(E_POUT); end
         endcase
       end
-      for (i = 0; i < 15; i = i + 1) rd_chk(4 * i, rm[i], "register at the end"); rd_chk(A_RAW, 0, "no event from CSR traffic");
+      for (i = 0; i < 19; i = i + 1) rd_chk(ra9(i), rm[i], "register at the end"); rd_chk(A_RAW, 0, "no event from CSR traffic");
+      for (i = 15; i < 19; i = i + 1) wr(ra9(i), 0);
       // Injection sets a cause once; W1C clears only the written bits; the pin follows enable.
       wr(A_CTRL, 0); wr(A_IEN, 0); wr(A_INJ, 32'hF); rd_chk(A_RAW, 32'hF, "raw after injection"); `CHK(irq, 0, "interrupt while disabled");
       for (i = 0; i < 4; i = i + 1) begin wr(A_IEN, 1 << i); rd_chk(A_ISTS, 1 << i, "status of one cause"); `CHK(irq, 1, "interrupt"); wr(A_RAW, 1 << i);
@@ -607,6 +612,165 @@ module tb_qspi #(
     end
   endtask
 
+  // ---------------------------------------------------------------- TEST-018 RX sample delay
+  // The device answers rt ns after the shift edge at the SCLK pin; no signal of the IP is used for that.
+  // Section 6.6: data is right when (D - H) x T < rt < (H + D) x T, and wrong outside.
+  integer d18 = 0, h18 = 1, bad18 = 0, pops18 = 0;
+  task set_rxd(input integer d); begin d18 = d; wr(A_IOC, d); end endtask
+  // One read of the generic device, indirect or XIP; bad18 counts the wrong bytes.
+  task dly_read(input xip, input integer mode, input integer lsb, input integer fmt, input integer cnt, input real rt);
+    integer q, len; begin
+      peer = 1; dev.t_v = rt; set_mode(mode, lsb); m_qpi = (fmt == 5); bad18 = 0; tm_rxd = d18; h18 = cur_div + 1;
+      for (q = 0; q < cnt + 32; q = q + 1) dev.tx[q] = rnd32(0) & 255;
+      dev.cfg_cpol = m_cpol; dev.cfg_cpha = m_cpha; dev.cfg_lsb = lsb; dev.cfg_rd = 1; dev.cfg_wl = 8;
+      dev.cfg_lop = m_qpi ? 4 : 1; dev.cfg_lad = alanes(fmt); dev.cfg_lda = dlanes(fmt);
+      dev.cfg_abits = 24; dev.cfg_mbits = 0; dev.cfg_dummy = 4; op = rnd32(0); a = 256 * rnd(0, 255); n = 0;
+      if (xip) begin
+        set_xip(1, op, fmt, 0, 4, 0, 0); len = cnt / 4 - 1; axi_rd(XBASE + a, len, 2, 1, 0, 100, 0);
+        for (q = 0; q < cnt; q = q + 1) if (rq[q / 4][8 * ((a + q) % BB) +: 8] !== dev.tx[q][7:0]) bad18 = bad18 + 1;
+        for (q = 0; q < rn; q = q + 1) `CHK(rs[q], 0, "RRESP with an RX delay");
+        wait_idle; wait (&cs_n);
+      end else begin
+        cmd(op, fmt, 1, 3, a, 4, cnt); finish_op(R_DONE, "read with an RX delay");
+        for (q = 0; q < (cnt + 3) / 4; q = q + 1) begin rd(A_RXF, v);
+          for (k = 0; k < 4 && 4 * q + k < cnt; k = k + 1) if (v[8 * k +: 8] !== dev.tx[4 * q + k][7:0]) bad18 = bad18 + 1; end
+        rd(A_STS, v); `CHK(v[4], 1, "RX FIFO empty after the read");
+      end
+      `CHK(dev.got_op, op, "opcode with an RX delay"); `CHK(dev.got_addr, a, "address with an RX delay");
+      `CHK(dev.n_edges, 8 / dev.cfg_lop + 24 / alanes(fmt) + 4 + cnt * 8 / dlanes(fmt), "SCLK cycles do not move with rx_delay");
+      #(rt + Tser);                                  // the late device releases the lines
+    end
+  endtask
+  function real rt_max(input integer dummy); rt_max = (cur_div + 1 + d18) * Tser; endfunction
+  function real rt_min(input integer dummy); rt_min = (d18 > cur_div + 1) ? (d18 - cur_div - 1) * Tser : 0.0; endfunction
+  // Reads far longer than the queue, with the consumer late or slow at a random time.
+  always @(posedge clk_ser) if (test_id == 18 && d18 != 0) begin
+    if (dut.u_controller_engine.w_stall && dut.u_controller_engine.reg_tick) hit(E_DSTALL);
+    if (dut.u_controller_engine.reg_rx_due >= 2) hit(E_DDUE2);
+  end
+  // An indirect read into a full FIFO: what software reads is the start of the data without a hole.
+  task dly_overflow(input integer fmt, input integer wl);
+    integer q, w4, extra; reg [31:0] ex, s; begin
+      peer = 1; set_mode(rnd(0, 3), rnd(0, 1)); m_qpi = (fmt == 5); if (cur_wl != wl) set_wl(wl); dev.t_v = (rt_min(0) + rt_max(0)) / 2.0;
+      w4 = (wl == 8) ? 4 : 1; k = w4 * (DEPTH + 12); for (q = 0; q < k + 8; q = q + 1) dev.tx[q] = rnd32(0) & wmask(wl);
+      dev.cfg_cpol = m_cpol; dev.cfg_cpha = m_cpha; dev.cfg_lsb = m_lsb; dev.cfg_rd = 1; dev.cfg_wl = wl;
+      dev.cfg_lop = m_qpi ? 4 : 1; dev.cfg_lad = alanes(fmt); dev.cfg_lda = dlanes(fmt); dev.cfg_abits = 0; dev.cfg_mbits = 0; dev.cfg_dummy = 0;
+      op = rnd32(0); cmd(op, fmt, 1, 0, 0, 0, k); pops18 = 0; extra = rnd(0, 3);
+      s = 0; while (!s[3]) rd(A_STS, s);             // full: the overflow follows within one word
+      #(rnd(0, 40) * Tser);
+      s = 0; while (!s[4]) begin
+        rd(A_RXF, v); ex = dev.tx[pops18]; if (wl == 8) for (q = 0; q < 4; q = q + 1) ex[8 * q +: 8] = dev.tx[4 * pops18 + q];
+        `CHK(v, ex, "word before the overflow"); pops18 = pops18 + 1;
+        if (extra > 0) begin extra = extra - 1; #(rnd(0, 20) * Tser); end
+        rd(A_STS, s); if (s[4] && s[0]) begin wait_idle; rd(A_STS, s); end
+      end
+      rd(A_RAW, v); if (pops18 * w4 < k) begin `CHK(v, R_RX, "IRQ_RAW after an overflow"); hit(E_DOVF);
+        // Units clocked after the overflow: those of the delay and of the edge that stops SCLK.
+        `CHK(dev.n_units <= (pops18 + 1) * w4 + (d18 + 4) / (2 * (cur_div + 1)) + 1, 1, "SCLK stops after the overflow"); end
+      else `CHK(v, R_DONE, "IRQ_RAW without an overflow");
+      wr(A_RAW, 32'hF); wait_idle; #(dev.t_v + Tser);
+    end
+  endtask
+  task test_018;
+    real lo_t, hi_t; integer dv, di, nb, sec, it; begin
+      if (!$value$plusargs("SEC=%d", sec)) sec = -1;  // one section only: 0 window, 1 short phases, 2 words, 3 value in use, 4 stalls, 5 overflow, 6 flash model, 7 next command
+      rd_chk(A_IOC, 0, "IO_CFG after a reset"); wr(A_IOC, 32'hF); rd_chk(A_IOC, 32'hF, "IO_CFG written"); wr(A_IOC, 0);
+      if (sec < 0 || sec == 0) for (dv = 0; dv < 16; dv = dv + 1) for (di = 0; di < 3; di = di + 1) for (f = 0; f < 6; f = f + 1) for (m = 0; m < 4; m = m + 1) if (on(m) && pick_it(0)) begin
+        set_div((di == 2) ? 3 : di); set_cs(rnd(0, NCS - 1), rnd(0, 3), rnd(0, 1) ? rnd(0, 18) : 0, 24); set_rxd(dv); tm_on = 1;
+        lo_t = rt_min(0); hi_t = rt_max(0);
+        for (w = 0; w < ((XSIZE != 0) ? 2 : 1); w = w + 1) begin
+          nb = w ? 4 * rnd(1, imin(MAXB, 6)) : rnd(1, imin(24, 4 * DEPTH));
+          if (w && DEPTH < 8) tm_on = 0;             // a short queue may stop SCLK between two words
+          // Inside the window, at both ends of it, and outside on both sides.
+          case (rnd(0, 2)) 0: dly_read(w, m, rnd(0, 1), f, nb, lo_t + 0.05); 1: dly_read(w, m, rnd(0, 1), f, nb, hi_t - 0.05);
+            default: dly_read(w, m, rnd(0, 1), f, nb, lo_t + (hi_t - lo_t) * rnd(10, 90) / 100.0); endcase
+          `CHK(bad18, 0, "wrong bytes inside the sampling window"); cv_rxd[dv * 6 + di * 2 + w] = cv_rxd[dv * 6 + di * 2 + w] + 1;
+          if (rnd(0, 2) == 0) begin
+            nb = w ? 4 * imin(MAXB, 6) : imin(24, 4 * DEPTH);
+            dly_read(w, m, rnd(0, 1), f, nb, hi_t + 0.05); if (nb > 4) `CHK(bad18 > 0, 1, "wrong data above the longest round trip");
+            if (lo_t > 0.1) begin dly_read(w, m, rnd(0, 1), f, nb, lo_t - 0.05); if (nb > 4) `CHK(bad18 > 0, 1, "wrong data below the shortest round trip"); end
+          end
+        end
+      end
+      // Data phases shorter than the delay: CS and done still wait for the last sample.
+      if (sec < 0 || sec == 1) for (dv = 1; dv < 16; dv = dv + 1) for (f = 1; f < 6; f = f + 1) begin
+        set_div(0); set_cs(rnd(0, NCS - 1), rnd(0, 3), (f == 3) ? rnd(0, 4) : 0, 24); set_rxd(dv); tm_on = 1;
+        dly_read(0, (part < 0) ? rnd(0, 3) : part, rnd(0, 1), f, (f == 4) ? 2 : 1, (rt_min(0) + rt_max(0)) / 2.0);
+        `CHK(bad18, 0, "short read"); if (dv > 2 * ((f == 4) ? 2 : 1) * 8 / dlanes(f)) hit(E_DSHORT);
+      end
+      `CHK(n_te, 0, "pin timing violations"); tm_on = 0;
+      // Words of 4 to 32 bits, and commands without read data: a write never extends CS.
+      if (sec < 0 || sec == 2) for (it = 0; it < ((part < 0) ? 48 : 12); it = it + 1) begin
+        set_div(rnd(0, 2)); set_cs(rnd(0, NCS - 1), rnd(0, 3), rnd(0, 18), 24); set_rxd(rnd(0, 15)); dev.t_v = (rt_min(0) + rt_max(0)) / 2.0; tm_on = 1;
+        k = rnd(0, 3) > 0; tm_rxd = k ? d18 : 0;
+        dev_op(rnd(0, 3), rnd(0, 1), 0, (it % 3 == 0) ? 4 : rnd(4, 32), k, rnd(1, imin(8, DEPTH)), 0, 0); tm_on = 0; #(dev.t_v + Tser);
+      end
+      `CHK(n_te, 0, "pin timing violations, word lengths and writes"); set_wl(8);
+      // The value is taken with the command: a write during the command changes only the next one.
+      if (sec < 0 || sec == 3) for (it = 0; it < 6; it = it + 1) begin
+        set_div(1); set_cs(0, 1, 0, 24); set_rxd(rnd(3, 15)); j = d18; wr(A_IOC, j);
+        fork dly_read((XSIZE != 0) && it[0], rnd(0, 3), 0, rnd(0, 5), 4 * imin(MAXB, DEPTH), (j + 0.0) * Tser);
+          begin wait (cs_any === 1'b0); #(rnd(1, 20) * Tser); wait (psel === 1'b0); end join
+        `CHK(bad18, 0, "read before the change");
+      end
+      if (sec < 0 || sec == 3) for (it = 0; it < 8; it = it + 1) begin
+        set_div(1); set_cs(0, 1, 0, 24); set_rxd(rnd(3, 15)); j = d18; peer = 1; dev.t_v = j * Tser; set_mode(0, 0); m_qpi = 0;
+        for (i = 0; i < 16; i = i + 1) dev.tx[i] = rnd32(0) & 255;
+        dev.cfg_cpol = 0; dev.cfg_cpha = 0; dev.cfg_lsb = 0; dev.cfg_rd = 1; dev.cfg_wl = 8; dev.cfg_lop = 1; dev.cfg_lad = 1; dev.cfg_lda = 1; dev.cfg_abits = 24; dev.cfg_mbits = 0; dev.cfg_dummy = 0;
+        op = rnd32(0); k = 4 * imin(4, DEPTH);
+        if (it % 2 == 0 || XSIZE == 0) begin
+          cmd(op, 0, 1, 3, 0, 0, k); wait (cs_any === 1'b0); set_rxd((j + 8) % 16); finish_op(R_DONE, "rx_delay written during a read");
+          for (i = 0; i < k / 4; i = i + 1) pop_chk({dev.tx[4 * i + 3][7:0], dev.tx[4 * i + 2][7:0], dev.tx[4 * i + 1][7:0], dev.tx[4 * i][7:0]}, "word of the running read");
+        end else begin
+          k = 4 * imin(4, MAXB); set_xip(1, op, 0, 0, 0, 0, 0);
+          fork axi_rd(XBASE, k / 4 - 1, 2, 1, 0, 100, 0); begin wait (cs_any === 1'b0); set_rxd((j + 8) % 16); end join
+          for (i = 0; i < k; i = i + 1) `CHK(rq[i / 4][8 * (i % BB) +: 8], dev.tx[i], "byte of the running XIP read"); wait_idle; wait (&cs_n);
+        end
+        #(dev.t_v + Tser);
+      end
+      // XIP bursts against a late or slow RREADY: SCLK waits and no word is lost, for every queue depth.
+      if (XSIZE != 0 && (sec < 0 || sec == 4)) for (it = 0; it < ((part < 0) ? 96 : 24); it = it + 1) begin
+        set_div((it % 4 == 3) ? rnd(1, 3) : 0); set_cs(rnd(0, NCS - 1), 0, 0, 24); set_rxd((it % 2) ? 15 : rnd(0, 15)); peer = 1; set_mode(rnd(0, 3), rnd(0, 1));
+        f = (it % 3 == 0) ? rnd(0, 5) : rnd(3, 5); m_qpi = (f == 5); dev.t_v = (rt_min(0) + rt_max(0)) / 2.0; op = rnd32(0);
+        for (i = 0; i < 80; i = i + 1) dev.tx[i] = rnd32(0) & 255;
+        dev.cfg_cpol = m_cpol; dev.cfg_cpha = m_cpha; dev.cfg_lsb = m_lsb; dev.cfg_rd = 1; dev.cfg_wl = 8; dev.cfg_lop = m_qpi ? 4 : 1; dev.cfg_lad = alanes(f); dev.cfg_lda = dlanes(f);
+        dev.cfg_abits = 24; dev.cfg_mbits = 0; dev.cfg_dummy = 3; set_xip(1, op, f, 0, 3, 0, 0);
+        axi_rd(XBASE, MAXB - 1, 2, 1, 0, (it % 5 == 0) ? 100 : rnd(3, 60), (it % 2) ? rnd(0, 60) * DEPTH : 0);
+        for (i = 0; i < rn; i = i + 1) `CHK(rs[i], 0, "RRESP of a stalled burst");
+        for (i = 0; i < 4 * MAXB; i = i + 1) `CHK(rq[i / 4][8 * (i % BB) +: 8], dev.tx[i], "byte of a stalled burst");
+        `CHK(dev.n_units, 4 * MAXB, "bytes clocked in a stalled burst"); wait_idle; wait (&cs_n); #(dev.t_v + Tser);
+      end
+      rd_chk(A_RAW, 0, "IRQ_RAW after the XIP bursts");
+      // RX FIFO overflow without sclk_wait, while software frees the FIFO at a random time.
+      if (sec < 0 || sec == 5) for (it = 0; it < ((part < 0) ? 96 : 24); it = it + 1) begin
+        set_div((it % 4 == 3) ? rnd(1, 3) : 0); set_cs(rnd(0, NCS - 1), 0, 0, 24); set_rxd((it % 3 == 0) ? rnd(0, 15) : rnd(10, 15));
+        if (it % 4 == 1) dly_overflow(0, rnd(4, 9)); else dly_overflow(rnd(3, 5), 8);
+      end
+      set_wl(8); set_rxd(0); tm_rxd = 0; dev.t_v = 1.0; m_qpi = 0; peer = 0; set_cs(0, 1, 1, 4);
+      // The flash model with a round trip that needs a delay.
+      if (XSIZE != 0 && (sec < 0 || sec == 6)) begin set_mode(0, 0); set_div(0); set_rxd(4); flash.t_v = 4.0 * Tser; set_cs(0, 1, 0, 24); set_xip(1, 8'h6B, 3, 0, 8, 0, 0);
+        for (it = 0; it < 8; it = it + 1) xip_flash_read(100, 0); set_xip(1, 8'hEB, 4, 0, 4, 8, 0); for (it = 0; it < 8; it = it + 1) xip_flash_read(50, 0);
+        wait_idle; set_rxd(0); flash.t_v = 1.0; end
+      // Two commands without a pause, the second with a longer delay: it takes nothing from the first one.
+      if (XSIZE != 0 && (sec < 0 || sec == 7)) for (it = 0; it < ((part < 0) ? 48 : 12); it = it + 1) begin
+        peer = 0; set_mode((it % 4 < 2) ? 0 : 3, 0); set_wl(8); set_cs(0, 0, 0, 0); set_div(rnd(0, 1)); set_rxd(0); flash.t_v = 0.5 * Tser; k = 4 * imin(DEPTH, 8); a = 4 * rnd(0, 1000); i = rnd(8, 15);
+        set_xip(1, 8'h03, 0, 0, 0, 0, 0);
+        if (it % 2) begin                            // indirect read, then XIP
+          cmd(8'h03, 0, 1, 3, a, 0, k); wait (cs_any === 1'b0); wr(A_CLKDIV, i - 1); wr(A_IOC, i); #(12.0 * (Tapb + Taxi)); xip_flash_read(100, 0);
+          finish_op(R_DONE, "read before one with a longer delay");
+        end else begin                               // XIP, then indirect read
+          fork axi_rd(XBASE + a, MAXB - 1, 2, 1, 0, 100, 0); begin wait (cs_any === 1'b0); #(20.0 * Tser); wr(A_CLKDIV, i - 1); wr(A_IOC, i); cmd(8'h03, 0, 1, 3, a, 0, k); end join
+          for (j = 0; j < 4 * rn; j = j + 1) `CHK(rq[j / 4][8 * ((a + j) % BB) +: 8], refm[a + j], "XIP byte before a longer delay");
+          finish_op(R_DONE, "read with a longer delay after XIP");
+        end
+        for (j = 0; j < k; j = j + 4) pop_chk({refm[a + j + 3], refm[a + j + 2], refm[a + j + 1], refm[a + j]}, "word next to a longer delay"); rd(A_STS, v); `CHK(v[4], 1, "RX FIFO after two commands without a pause"); hit(E_DNEXT);
+        wr(A_IOC, 0); set_div(1); #(12.0 * (Tapb + Taxi)); if (it % 2) xip_flash_read(100, 0);
+      end
+      flash.t_v = 1.0; wait_idle; set_rxd(0); set_div(1); set_cs(0, 1, 1, 4);
+      `CHK(flash.n_viol, 0, "flash protocol violations");
+    end
+  endtask
+
   // ---------------------------------------------------------------- control
   initial begin
     if (!$value$plusargs("TEST=%d", test_id)) test_id = 1; if (!$value$plusargs("SEED=%d", seed0)) seed0 = 1; if (!$value$plusargs("PART=%d", part)) part = -1; if (!$value$plusargs("LIGHT=%d", light)) light = 0;
@@ -615,7 +779,7 @@ module tb_qspi #(
     do_reset;
     case (test_id)
       1: test_001; 2: test_002; 3: test_003; 4: test_004; 5: test_005; 6: test_006; 7: test_007; 8: test_008; 9: test_009; 10: test_010;
-      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; 17: test_017; default: errors = errors + 1;
+      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; 17: test_017; 18: test_018; default: errors = errors + 1;
     endcase
     #(50.0 * (Tapb + Taxi + Tser)); report(0);
   end

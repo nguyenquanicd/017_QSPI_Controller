@@ -412,10 +412,44 @@ Limits: none."
             {
                 "Bit Name": "reserved",
                 "Bit Type": "ro",
-                "Bit Field": "[30:22]",
+                "Bit Field": "[30:24]",
                 "Reset Value": "0x0",
                 "Description": "This field is unused.
 Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "duplex",
+                "Bit Type": "rw",
+                "Bit Field": "[23]",
+                "Reset Value": "0x0",
+                "Description": "Full-duplex select. Sends TX FIFO data on IO0 and stores the data of IO1 in the RX FIFO in the same data phase.
+
+Usage: Set together with no_opcode; the rd field is then ignored.
+
+Values:
+0x0 one direction, selected by rd (reset value);
+0x1 both directions.
+
+Unit: none.
+
+Limits: a command with duplex = 1 and no_opcode = 0 is rejected with fl_err."
+            },
+            {
+                "Bit Name": "no_opcode",
+                "Bit Type": "rw",
+                "Bit Field": "[22]",
+                "Reset Value": "0x0",
+                "Description": "Data-only select. The command has a data phase only: no opcode, address, mode or dummy phase.
+
+Usage: Use for SPI peripherals that are not flash devices. The opcode field is ignored.
+
+Values:
+0x0 command starts with the opcode (reset value);
+0x1 data phase only.
+
+Unit: none.
+
+Limits: legal only with format 1-1-1, addr_bytes = 0, dummy_cyc = 0 and qspi_len.byte_count of at least 1; any other setting is rejected with fl_err."
             },
             {
                 "Bit Name": "rd",
@@ -708,15 +742,49 @@ Limits: sources of the serial, AXI and target domains reach this bit through syn
         "Offset Stride": "4",
         "Maximum Count": "1",
         "Reset Value": "0x00000000",
-        "Descriprtion": "QSPI raw interrupt register. Contains sticky hardware event flags.",
+        "Descriprtion": "QSPI raw interrupt register. Contains sticky hardware event flags and the two present FIFO level conditions.",
         "Bits": [
             {
                 "Bit Name": "reserved",
                 "Bit Type": "ro",
-                "Bit Field": "[31:4]",
+                "Bit Field": "[31:6]",
                 "Reset Value": "0x0",
                 "Description": "This field is unused.
 Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "rx_lvl",
+                "Bit Type": "ro",
+                "Bit Field": "[5]",
+                "Reset Value": "0x0",
+                "Description": "Receive FIFO level condition. The RX FIFO of the selected role holds at least qspi_fifo_thr.rx_thr words, and rx_thr is not 0.
+
+Usage: Shows the present condition or a test injection. It ends when software moves data or changes the threshold; writing one does not clear it.
+
+Values:
+0x0 condition false;
+0x1 condition true.
+
+Unit: none.
+
+Limits: tx_lvl reads one after reset, because the TX FIFO is empty; both bits are masked after reset."
+            },
+            {
+                "Bit Name": "tx_lvl",
+                "Bit Type": "ro",
+                "Bit Field": "[4]",
+                "Reset Value": "0x0",
+                "Description": "Transmit FIFO level condition. The TX FIFO of the selected role holds qspi_fifo_thr.tx_thr words or fewer.
+
+Usage: Shows the present condition or a test injection. It ends when software moves data or changes the threshold; writing one does not clear it.
+
+Values:
+0x0 condition false;
+0x1 condition true.
+
+Unit: none.
+
+Limits: tx_lvl reads one after reset, because the TX FIFO is empty; both bits are masked after reset."
             },
             {
                 "Bit Name": "fl_err",
@@ -801,10 +869,44 @@ Limits: event meaning is as defined by the IP specification."
             {
                 "Bit Name": "reserved",
                 "Bit Type": "ro",
-                "Bit Field": "[31:4]",
+                "Bit Field": "[31:6]",
                 "Reset Value": "0x0",
                 "Description": "This field is unused.
 Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "rx_lvl",
+                "Bit Type": "rw",
+                "Bit Field": "[5]",
+                "Reset Value": "0x0",
+                "Description": "Receive FIFO level condition. The RX FIFO of the selected role holds at least qspi_fifo_thr.rx_thr words, and rx_thr is not 0.
+
+Usage: Set one to allow this condition to contribute to the level-sensitive QSPI interrupt output.
+
+Values:
+0x0 condition masked (reset value);
+0x1 condition enabled.
+
+Unit: none.
+
+Limits: none."
+            },
+            {
+                "Bit Name": "tx_lvl",
+                "Bit Type": "rw",
+                "Bit Field": "[4]",
+                "Reset Value": "0x0",
+                "Description": "Transmit FIFO level condition. The TX FIFO of the selected role holds qspi_fifo_thr.tx_thr words or fewer.
+
+Usage: Set one to allow this condition to contribute to the level-sensitive QSPI interrupt output.
+
+Values:
+0x0 condition masked (reset value);
+0x1 condition enabled.
+
+Unit: none.
+
+Limits: none."
             },
             {
                 "Bit Name": "fl_err",
@@ -884,15 +986,49 @@ Limits: event meaning is as defined by the IP specification."
         "Offset Stride": "4",
         "Maximum Count": "1",
         "Reset Value": "0x00000000",
-        "Descriprtion": "QSPI interrupt injection register. Injects rising-edge test events into the raw event state.",
+        "Descriprtion": "QSPI interrupt injection register. Injects rising-edge test events into the sticky raw events, and test levels into the FIFO level conditions.",
         "Bits": [
             {
                 "Bit Name": "reserved",
                 "Bit Type": "ro",
-                "Bit Field": "[31:4]",
+                "Bit Field": "[31:6]",
                 "Reset Value": "0x0",
                 "Description": "This field is unused.
 Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "rx_lvl",
+                "Bit Type": "rw",
+                "Bit Field": "[5]",
+                "Reset Value": "0x0",
+                "Description": "Receive FIFO level condition. The RX FIFO of the selected role holds at least qspi_fifo_thr.rx_thr words, and rx_thr is not 0.
+
+Usage: The raw bit reads one for as long as this bit is one. The injection does not raise a DMA request.
+
+Values:
+0x0 no injection (reset value);
+0x1 condition injected.
+
+Unit: none.
+
+Limits: none."
+            },
+            {
+                "Bit Name": "tx_lvl",
+                "Bit Type": "rw",
+                "Bit Field": "[4]",
+                "Reset Value": "0x0",
+                "Description": "Transmit FIFO level condition. The TX FIFO of the selected role holds qspi_fifo_thr.tx_thr words or fewer.
+
+Usage: The raw bit reads one for as long as this bit is one. The injection does not raise a DMA request.
+
+Values:
+0x0 no injection (reset value);
+0x1 condition injected.
+
+Unit: none.
+
+Limits: none."
             },
             {
                 "Bit Name": "fl_err",
@@ -977,10 +1113,44 @@ Limits: event meaning is as defined by the IP specification."
             {
                 "Bit Name": "reserved",
                 "Bit Type": "ro",
-                "Bit Field": "[31:4]",
+                "Bit Field": "[31:6]",
                 "Reset Value": "0x0",
                 "Description": "This field is unused.
 Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "rx_lvl",
+                "Bit Type": "ro",
+                "Bit Field": "[5]",
+                "Reset Value": "0x0",
+                "Description": "Receive FIFO level condition. The RX FIFO of the selected role holds at least qspi_fifo_thr.rx_thr words, and rx_thr is not 0.
+
+Usage: Read this bit to see whether the condition is true and enabled at the QSPI interrupt output.
+
+Values:
+0x0 no enabled condition;
+0x1 enabled condition true.
+
+Unit: none.
+
+Limits: none."
+            },
+            {
+                "Bit Name": "tx_lvl",
+                "Bit Type": "ro",
+                "Bit Field": "[4]",
+                "Reset Value": "0x0",
+                "Description": "Transmit FIFO level condition. The TX FIFO of the selected role holds qspi_fifo_thr.tx_thr words or fewer.
+
+Usage: Read this bit to see whether the condition is true and enabled at the QSPI interrupt output.
+
+Values:
+0x0 no enabled condition;
+0x1 enabled condition true.
+
+Unit: none.
+
+Limits: none."
             },
             {
                 "Bit Name": "fl_err",
@@ -1143,7 +1313,7 @@ Limits: Legal index range depends on PARA_NUM_CS."
         "Count or Default": "1",
         "Offset Stride": "4",
         "Maximum Count": "1",
-        "Reset Value": "0x51530100",
+        "Reset Value": "0x51530101",
         "Descriprtion": "QSPI identification register. Reports the IP code and the RTL version.",
         "Bits": [
             {
@@ -1182,17 +1352,224 @@ Limits: constant; writes are ignored."
                 "Bit Name": "ver_minor",
                 "Bit Type": "ro",
                 "Bit Field": "[7:0]",
-                "Reset Value": "0x0",
+                "Reset Value": "0x1",
                 "Description": "Minor version. Changes for a software-compatible update.
 
 Usage: Informational.
 
 Values:
-0x00 this version.
+0x01 this version: qspi_io_cfg, qspi_fifo_thr, qspi_fifo_lvl, qspi_dma, the FIFO level interrupts and the qspi_cmd fields no_opcode and duplex exist;
+0x00 the version without them.
 
 Unit: none.
 
 Limits: constant; writes are ignored."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_io_cfg",
+        "Offset": "0x0060",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x00000000",
+        "Descriprtion": "QSPI serial input and flow configuration register. Applies to controller role only.",
+        "Bits": [
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[31:9]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "sclk_wait",
+                "Bit Type": "rw",
+                "Bit Field": "[8]",
+                "Reset Value": "0x0",
+                "Description": "SCLK wait enable for indirect commands. SCLK stops at its idle level while the TX FIFO has no word to send or the RX FIFO has no room, in place of ending the command with an error.
+
+Usage: Set before start when a DMA or a slow CPU serves the FIFOs.
+
+Values:
+0x0 the command ends with tx_err or rx_err (reset value);
+0x1 SCLK waits.
+
+Unit: none.
+
+Limits: the wait has no time limit and ends only when the FIFO is served or the IP is reset; XIP reads always wait and ignore this bit."
+            },
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[7:4]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "rx_delay",
+                "Bit Type": "rw",
+                "Bit Field": "[3:0]",
+                "Reset Value": "0x0",
+                "Description": "Receive sample delay. Moves every sample of the serial inputs later by this number of i_clk_serial cycles. SCLK, chip select and transmit data do not move.
+
+Usage: Set for the delay of pads, board and flash. Find the value by reading a known pattern with every setting and take the middle of the passing range.
+
+Values:
+0x0 sample on the SCLK sample edge (reset value);
+0x1 to 0xF cycles of delay.
+
+Unit: i_clk_serial cycles.
+
+Limits: applies to indirect commands and XIP reads that are accepted after the write; no effect in target role."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_fifo_thr",
+        "Offset": "0x0064",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x00000000",
+        "Descriprtion": "QSPI FIFO threshold register. Sets the levels of the FIFO interrupts and DMA requests.",
+        "Bits": [
+            {
+                "Bit Name": "rx_thr",
+                "Bit Type": "rw",
+                "Bit Field": "[31:16]",
+                "Reset Value": "0x0",
+                "Description": "Receive threshold. The RX level condition is true while the RX FIFO holds at least this many words.
+
+Usage: For DMA write the burst length in words.
+
+Values:
+0x0 condition off (reset value);
+0x1 to PARA_FIFO_DEPTH words.
+
+Unit: 32-bit FIFO words.
+
+Limits: a value above PARA_FIFO_DEPTH never becomes true."
+            },
+            {
+                "Bit Name": "tx_thr",
+                "Bit Type": "rw",
+                "Bit Field": "[15:0]",
+                "Reset Value": "0x0",
+                "Description": "Transmit threshold. The TX level condition is true while the TX FIFO holds this many words or fewer.
+
+Usage: For DMA write PARA_FIFO_DEPTH minus the burst length in words, or less; a request then always finds room for a whole burst.
+
+Values:
+0x0 true while the FIFO is empty (reset value);
+0x1 to PARA_FIFO_DEPTH - 1 words.
+
+Unit: 32-bit FIFO words.
+
+Limits: a value of PARA_FIFO_DEPTH or more makes the condition always true."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_fifo_lvl",
+        "Offset": "0x0068",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x00000000",
+        "Descriprtion": "QSPI FIFO level register. Shows the number of words in the FIFOs of the selected role.",
+        "Bits": [
+            {
+                "Bit Name": "rx_lvl",
+                "Bit Type": "ro",
+                "Bit Field": "[31:16]",
+                "Reset Value": "0x0",
+                "Description": "Receive level. Number of words that the RX FIFO window can deliver.
+
+Usage: Read this many words without checking rx_empty.
+
+Values:
+0x0 to PARA_FIFO_DEPTH words.
+
+Unit: 32-bit FIFO words.
+
+Limits: follows a new word a few APB clock cycles late, so it is never too high for the engine side; software waits 8 APB clock cycles after its own last FIFO access."
+            },
+            {
+                "Bit Name": "tx_lvl",
+                "Bit Type": "ro",
+                "Bit Field": "[15:0]",
+                "Reset Value": "0x0",
+                "Description": "Transmit level. Number of words in the TX FIFO, without the target TX head.
+
+Usage: Write up to PARA_FIFO_DEPTH minus this value without checking tx_full.
+
+Values:
+0x0 to PARA_FIFO_DEPTH words.
+
+Unit: 32-bit FIFO words.
+
+Limits: follows a word taken by the engine a few APB clock cycles late, so it is never too low for the engine side; software waits 8 APB clock cycles after its own last FIFO access."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_dma",
+        "Offset": "0x006c",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x00000000",
+        "Descriprtion": "QSPI DMA register. Enables the DMA requests.",
+        "Bits": [
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[31:2]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "rx_en",
+                "Bit Type": "rw",
+                "Bit Field": "[1]",
+                "Reset Value": "0x0",
+                "Description": "Receive DMA enable. Lets the RX level condition raise o_dma_rx_req.
+
+Usage: Set after the DMA channel and rx_thr are programmed.
+
+Values:
+0x0 no request (reset value);
+0x1 request enabled.
+
+Unit: none.
+
+Limits: none."
+            },
+            {
+                "Bit Name": "tx_en",
+                "Bit Type": "rw",
+                "Bit Field": "[0]",
+                "Reset Value": "0x0",
+                "Description": "Transmit DMA enable. Lets the TX level condition raise o_dma_tx_req.
+
+Usage: Set after the DMA channel and tx_thr are programmed; clear it when the DMA has moved all words.
+
+Values:
+0x0 no request (reset value);
+0x1 request enabled.
+
+Unit: none.
+
+Limits: none."
             }
           ]
         }

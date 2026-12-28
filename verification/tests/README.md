@@ -4,7 +4,7 @@ Two suites: the specification tests below and the bug testcases after them.
 
 ## Specification tests
 
-`tb_qspi.sv` holds TEST-001..TEST-017 of specification section 15.2. `run_req_tests.sh` runs them:
+`tb_qspi.sv` holds TEST-001..TEST-018 of specification section 15.2. `run_req_tests.sh` runs them:
 
 ```sh
 sh verification/tests/run_req_tests.sh                     # all tests, all configurations
@@ -24,6 +24,7 @@ the date, tool, commit and seeds, and lists every run and the merged coverage. T
 | min | burst limit 1, FIFO depth 2 | 1.668 / 20 / 1.664 | random quarter |
 | noxip | no XIP window | 10 / 8 / 6 | random quarter |
 | big | XIP window from 0 to 4 GiB - 4 KiB | about 1.667 each, drifting | TEST-017 only |
+| d2 | FIFO depth 2, burst limit 16 | about 1.667 each, drifting | TEST-018 only |
 
 The environment is in `../env`: `tb_qspi_env.svh` (clocks, drivers, pin timing monitor, coverage), `nor_flash_model.sv`,
 `qspi_dev_bfm.sv` (serial device for any format and word length) and `qspi_checkers.sv` (SVA-001..SVA-003, APB protocol).
@@ -31,6 +32,12 @@ The library synchroniser models add random latency in every run. They take the l
 and the external SCLK stops between frames, so the external controller waits 12 % of the idle gap before CS.
 With 4-bit target words the second word must be in the TX FIFO before the first SCLK edge: the FIFO needs the
 three edges before the word boundary. A design that makes no progress for 200 us fails (600 us in the slow-divider part of TEST-017).
+
+TEST-018 gives the serial device an output delay that the test sets for every read. The delay lies inside the window of
+section 6.6, at both of its ends (0.05 ns inside), or just outside it, where the data must be wrong. Overflow and stall
+runs serve the FIFO at random times.
+It also runs two commands without a pause, the second with a longer `rx_delay`, because a sample of the first one must not
+reach the second.
 
 Detection check, 2026-12-23: 17 RTL copies with one deliberate fault each (chip-select hold, output enables,
 address bytes, target word commit, partial word, head acknowledge, FIFO full, role lock, arbiter flush and priority, AXI
@@ -47,7 +54,7 @@ bash verification/tests/run_coverage.sh -o /path/to/out -j 6 -s "0 100"    # two
 bash verification/tests/run_coverage.sh -o /path/to/out -s "200" -b 0      # reuse the simulators
 ```
 
-Nine simulators are built: the six configurations above and one per bug bench. Building took about 45 minutes and the
+Ten simulators are built: the seven configurations above and one per bug bench. Building took about 45 minutes and the
 runs about 15 on a loaded 12-core machine. `cov_report.py` prints one table with nothing excluded and one without the points of
 `cov_exclusions.txt`. That list holds only points that cannot change, each with its reason; an entry that a test hits
 or that names nothing fails the report. The stored result is `../sim/cov_2026-12-26_r3/coverage.txt`.
@@ -68,7 +75,7 @@ the target pins. Together they are the regression of the fixed bugs.
 | TC_WORD_LEN | `tb_qspi_ctrl_engine_bugs.sv` | BUG-010 | 4/12/32-bit controller words, write and read, MSB and LSB first |
 | TC_RX_OVERFLOW | `tb_qspi_ctrl_engine_bugs.sv` | BUG-011 | overflow only for a lost word; stop at the next shift edge in both CPHA |
 | TC_UNDERFLOW_EDGE | `tb_qspi_ctrl_engine_bugs.sv` | BUG-012 | underflow at the word boundary, no extra bit; empty FIFO at DATA entry |
-| TC_RX_STALL | `tb_qspi_ctrl_engine_bugs.sv` | BUG-020 | `i_rx_stall` holds SCLK at a word boundary; data intact, no `rx_err` |
+| TC_RX_STALL | `tb_qspi_ctrl_engine_bugs.sv` | BUG-020 | a full receive queue holds SCLK at a word boundary; data intact, no `rx_err` |
 | TC_IDLE_CPOL | `tb_qspi_ctrl_engine_bugs.sv` | BUG-023 | SCLK idles at CTRL.cpol and reaches the command CPOL before CS falls |
 | TC_CS_GLITCH | `tb_qspi_ctrl_engine_bugs.sv` | BUG-032 | exactly one CS fall and one rise per command, all modes, 1-4-4 with mode and dummy, zero CS delays |
 | TC_ILLEGAL_ENC | `tb_qspi_ctrl_engine_bugs.sv` | BUG-030 | mode-count and word-length encodings rejected without pin activity |

@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-11-02
+ * Date         : 2026-12-28
  * Description  : Serializes XIP and indirect requests onto the controller timing engine.
  *                A granted XIP request remains the owner until its full burst completes.
  *                A request that can no longer be served (target role or disabled) is flushed
@@ -13,9 +13,9 @@
 
 module m_qspi_arbiter #(
   // Parameter Description: controller command payload width.
-  // Parameter values: 1 or greater; default is 136.
+  // Parameter values: 1 or greater; default is 140.
   // Parameter unit: bit
-  parameter logic [31:0] PARA_CMD_DATA_W = 32'd136
+  parameter logic [31:0] PARA_CMD_DATA_W = 32'd140
 ) (
   // Controller clock and reset
   input  wire                        i_clk_serial,

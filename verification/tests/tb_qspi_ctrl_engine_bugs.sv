@@ -33,7 +33,12 @@ module tb_qspi_ctrl_engine_bugs;
   m_qspi_controller_engine #(.PARA_NUM_CS(32'd1)) dut (
     .i_clk_serial(clk), .i_rst_n_serial(rst_n), .i_en(1'b1), .i_target_role(1'b0),
 `ifndef OLD_RTL
-    .i_idle_cpol(idle_cpol), .i_cmd_word_len_m1(wlen_m1), .i_rx_stall(rx_stall),
+    .i_idle_cpol(idle_cpol), .i_cmd_word_len_m1(wlen_m1),
+`ifdef NO_RX_DELAY
+    .i_rx_stall(rx_stall),
+`else
+    .i_rx_low({3{rx_stall}}), .i_rx_delay(4'd0),
+`endif
     .i_rx_full(rx_full),
 `else
     .i_rx_full(rx_full | rx_stall),

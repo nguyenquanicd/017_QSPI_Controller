@@ -2,7 +2,7 @@
   localparam [15:0] A_CTRL = 16'h00, A_CLKDIV = 16'h04, A_FRAME = 16'h08, A_XIP_CFG = 16'h0C,
                     A_XIP_MODE = 16'h10, A_CMD = 16'h14, A_ADDR = 16'h18, A_LEN = 16'h1C,
                     A_STS = 16'h20, A_RAW = 16'h24, A_IEN = 16'h28, A_INJ = 16'h2C, A_ISTS = 16'h30,
-                    A_CS = 16'h34, A_ID = 16'h38, A_TXF = 16'h1000, A_RXF = 16'h1004, A_HEAD = 16'h1008;
+                    A_CS = 16'h34, A_ID = 16'h38, A_IOC = 16'h60, A_TXF = 16'h1000, A_RXF = 16'h1004, A_HEAD = 16'h1008;
   localparam [31:0] R_DONE = 1, R_TX = 2, R_RX = 4, R_FL = 8;
   localparam integer FLASH_AW = 17, FLASH_SZ = 1 << FLASH_AW;
   localparam integer BB = DW / 8;
@@ -92,7 +92,8 @@
     .qpi(m_qpi), .peer_oe(p_oe));
 
   // ------------------------------------------------------------ controller pin timing (section 6.6)
-  integer n_cs = 0, n_te = 0; reg tm_on = 0; integer tm_h = 1, tm_su = 0, tm_ho = 0, tm_hi = 0, tm_hi_q = 0; reg tm_cpha = 0;
+  integer n_cs = 0, n_te = 0; reg tm_on = 0; integer tm_h = 1, tm_su = 0, tm_ho = 0, tm_hi = 0, tm_hi_q = 0, tm_rxd = 0;   // tm_rxd: RX sample delay of a read
+  reg tm_cpha = 0;
   realtime t_f = 0, t_r = 0, t_e = 0; integer n_e = 0; wire cs_any = &cs_n;
   task tm_chk(input real got, input real cyc, input integer exact, input [30*8-1:0] what);
     if ((exact != 0) ? (got > cyc * Tser + 0.05 || got < cyc * Tser - 0.05) : (got < cyc * Tser - 0.05)) begin
@@ -110,7 +111,7 @@
     n_e = n_e + 1; t_e = $realtime;
   end
   always @(posedge cs_any) begin
-    if (tm_on && n_e > 0) tm_chk($realtime - t_e, tm_ho + 1 + (tm_cpha ? tm_h : 0), 1, "CS hold");
+    if (tm_on && n_e > 0) tm_chk($realtime - t_e, ((tm_rxd > tm_ho) ? tm_rxd : tm_ho) + 1 + (tm_cpha ? tm_h : 0), 1, "CS hold");
     t_r = $realtime; tm_hi_q = tm_hi;                // the high time belongs to the command that ends here
   end
 
@@ -125,17 +126,17 @@
   endtask
 
   // ------------------------------------------------------------ coverage
-  integer cv_ctrl [0:463], cv_tgt [0:231], cv_fmt [0:79], cv_xip [0:47], cv_evt [0:63];
+  integer cv_ctrl [0:463], cv_tgt [0:231], cv_fmt [0:79], cv_xip [0:47], cv_evt [0:63], cv_rxd [0:95];
   integer ci;
   initial begin for (ci = 0; ci < 464; ci = ci + 1) cv_ctrl[ci] = 0; for (ci = 0; ci < 232; ci = ci + 1) cv_tgt[ci] = 0;
     for (ci = 0; ci < 80; ci = ci + 1) cv_fmt[ci] = 0; for (ci = 0; ci < 48; ci = ci + 1) cv_xip[ci] = 0;
-    for (ci = 0; ci < 64; ci = ci + 1) cv_evt[ci] = 0; end
+    for (ci = 0; ci < 64; ci = ci + 1) cv_evt[ci] = 0; for (ci = 0; ci < 96; ci = ci + 1) cv_rxd[ci] = 0; end
   localparam integer E_RSTALL = 0, E_RLONG = 1, E_RFAST = 2, E_BSTALL = 3, E_WFIRST = 4, E_FIXED = 5, E_WRAP = 6, E_SIZE = 7,
     E_LOCK = 8, E_4K = 9, E_MISH = 10, E_MISW = 11, E_BELOW = 12, E_ABOVE = 13, E_STRAD = 14, E_XDIS = 15, E_CDIS = 16,
     E_XROLE = 17, E_XTCS = 18, E_LEN = 19, E_XFMT = 20, E_XAB = 21, E_XMODE = 22, E_PSTRB = 23, E_PMIS = 24, E_PUNM = 25,
     E_POUT = 26, E_TXSTRB = 27, E_TXFULLERR = 28, E_TXFULL = 29, E_RXEMPTYERR = 30, E_RXFULL = 31, E_TXUND = 32, E_RXOVF = 33,
     E_SIMUL = 34, E_OVXIP = 35, E_OVIND = 36, E_BUSYST = 37, E_VETO = 38, E_HFULL = 39, E_HCS = 40, E_HROLE = 41, E_RXWR = 42,
-    E_TXRD = 43, E_TRXFULL = 44, E_TUND = 45, E_RSTMID = 46, E_WERR = 47, E_TPART = 48, E_FLXIP = 49, E_FLIND = 50, N_EVT = 51;
+    E_TXRD = 43, E_TRXFULL = 44, E_TUND = 45, E_RSTMID = 46, E_WERR = 47, E_TPART = 48, E_FLXIP = 49, E_FLIND = 50, E_DOVF = 51, E_DSTALL = 52, E_DDUE2 = 53, E_DSHORT = 54, E_DNEXT = 55, N_EVT = 56;
   string en [0:N_EVT-1];
   initial begin
     en[0]="axi_r_stall"; en[1]="axi_r_long_stall"; en[2]="axi_r_no_stall"; en[3]="axi_b_stall"; en[4]="axi_w_before_aw";
@@ -149,6 +150,7 @@
     en[38]="role_veto"; en[39]="head_push_full"; en[40]="head_push_cs"; en[41]="head_push_role"; en[42]="rxf_write";
     en[43]="txf_read"; en[44]="tgt_rx_full"; en[45]="tgt_tx_underflow"; en[46]="reset_mid_command"; en[47]="axi_write";
     en[48]="tgt_partial_word"; en[49]="flush_queued_xip"; en[50]="flush_queued_indirect";
+    en[51]="rx_delay_overflow"; en[52]="rx_delay_sclk_stall"; en[53]="rx_delay_two_words_on_the_way"; en[54]="rx_delay_longer_than_data_phase"; en[55]="longer_rx_delay_in_next_command";
   end
   task hit(input integer e); cv_evt[e] = cv_evt[e] + 1; endtask
   task cov_print;
@@ -157,6 +159,7 @@
       for (ci = 0; ci < 232; ci = ci + 1) $display("COV tgt:mode%0d_%s_wl%0d %0d", ci / 58, ((ci / 29) % 2) ? "lsb" : "msb", (ci % 29) + 4, cv_tgt[ci]);
       for (ci = 0; ci < 80; ci = ci + 1) $display("COV ctrl_multi:fmt%0d_mode%0d_%s_%s %0d", ci / 16 + 1, (ci / 4) % 4, ((ci / 2) % 2) ? "lsb" : "msb", (ci % 2) ? "rd" : "wr", cv_fmt[ci]);
       for (ci = 0; ci < 48; ci = ci + 1) $display("COV xip:fmt%0d_mode%0d_%s %0d", ci / 8, (ci / 2) % 4, (ci % 2) ? "lsb" : "msb", cv_xip[ci]);
+      for (ci = 0; ci < 96; ci = ci + 1) $display("COV rx_delay:d%0d_div%0d_%s %0d", ci / 6, (ci / 2) % 3 + ((ci / 2) % 3 == 2), (ci % 2) ? "xip" : "ind", cv_rxd[ci]);
       for (ci = 0; ci < N_EVT; ci = ci + 1) $display("COV event:%s %0d", en[ci], cv_evt[ci]);
     end
   endtask

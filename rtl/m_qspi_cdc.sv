@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-26
+ * Date         : 2026-12-28
  * Description  : Structural CDC wrapper for APB indirect commands, AXI XIP requests/responses,
  *                and their bundled status/data paths.
  */
@@ -14,9 +14,9 @@ module m_qspi_cdc #(
   // Parameter values: power of two, 2 or greater; default is 16.
   // Parameter unit: count
   parameter logic [31:0] PARA_FIFO_DEPTH = 32'd16,
-  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd136,
+  localparam logic [31:0] LPARA_CMD_DATA_W = 32'd140,
   localparam logic [31:0] LPARA_RSP_DATA_W = 32'd2,
-  localparam logic [31:0] LPARA_XIP_CMD_W = 32'd136,
+  localparam logic [31:0] LPARA_XIP_CMD_W = 32'd140,
   localparam logic [31:0] LPARA_XIP_META_W = 32'd8 + 32'd3,
   localparam logic [31:0] LPARA_XIP_REQ_DATA_W = LPARA_XIP_CMD_W + LPARA_XIP_META_W,
   localparam logic [31:0] LPARA_XIP_RSP_DATA_W = 32'd36
@@ -58,6 +58,7 @@ module m_qspi_cdc #(
   input  wire  [LPARA_XIP_RSP_DATA_W-1:0] i_xip_rsp_data_serial,
   output logic                            o_xip_rsp_full_serial,
   output logic                            o_xip_rsp_afull_serial,
+  output logic [1:0]                      o_xip_rsp_low_serial,
   input  wire                             i_xip_rsp_pop_axi,
   output logic [LPARA_XIP_RSP_DATA_W-1:0] o_xip_rsp_data_axi,
   output logic                            o_xip_rsp_empty_axi
@@ -126,6 +127,7 @@ module m_qspi_cdc #(
     .i_wr_data  (i_xip_rsp_data_serial),
     .o_full     (o_xip_rsp_full_serial),
     .o_wr_thr   (o_xip_rsp_afull_serial),
+    .o_wr_low   (o_xip_rsp_low_serial),
     .i_clk_rd   (i_clk_axi),
     .i_rst_n_rd (i_rst_n_axi),
     .i_rd_en    (i_xip_rsp_pop_axi),

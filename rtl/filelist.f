@@ -45,8 +45,11 @@ m_qspi_event_sync.sv
 m_qspi_fifo_level.sv
 m_qspi_fifo_route.sv
 m_qspi_indirect.sv
+m_qspi_indirect_rsp.sv
 m_qspi_pin_mux.sv
 m_qspi_reset_sync.sv
+m_qspi_rx_sampler.sv
+m_qspi_serial_core.sv
 m_qspi_sts_irq.sv
 m_qspi_sync_bus.sv
 m_qspi_target_engine.sv

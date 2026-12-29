@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-28
+ * Date         : 2026-12-29
  * Description  : Controller timing engine for Standard, Dual, Quad and QPI command phases.
  *                It serializes opcode/address/data, applies programmed SCLK and CS timing, and
  *                reports TX/RX FIFO faults without claiming flash-internal operation status.
@@ -18,6 +18,8 @@
  *                TX and RX paths run in the same data phase (DEC-023).
  *                With sclk_wait an indirect command holds SCLK idle while the next word cannot be
  *                sent or stored, in place of a TX or RX error (DEC-024).
+ *                i_abort is a level that lasts until reset. It raises CS, stops SCLK, ends every
+ *                wait and phase, and reports the running command with fl_err and without done.
  */
 `timescale 1ns/1ps
 
@@ -64,6 +66,7 @@ module m_qspi_controller_engine #(
   input  wire                    i_en,
   input  wire                    i_target_role,
   input  wire                    i_idle_cpol,
+  input  wire                    i_abort,
   input  wire                    i_cmd_valid,
   output logic                   o_cmd_ready,
   input  wire  [2:0]             i_cmd_format,
@@ -99,8 +102,14 @@ module m_qspi_controller_engine #(
   output logic [31:0]            o_rx_data,
   output logic                   o_rx_push,
 
+  // Receive sampler of the serial pads
+  output logic                   o_smp_clr,
+  output logic                   o_smp_en,
+  output logic [2:0]             o_smp_lanes,
+  output logic                   o_smp_lsb_first,
+  input  wire  [31:0]            i_rx_acc,
+
   // Controller serial pads and status
-  input  wire  [3:0]             i_spi_io_i,
   output logic                   o_clk_spi_ctrl,
   output logic [PARA_NUM_CS-1:0] o_spi_cs_ctrl_n,
   output logic [3:0]             o_spi_io_o,
@@ -225,7 +234,6 @@ module m_qspi_controller_engine #(
   logic [1:0]  reg_sck_byte_idx;
   logic [LPARA_RX_SEEN_DLY-1:0] reg_rx_seen_dly;
   logic [1:0]  reg_rx_due;
-  logic [31:0] reg_rx_acc;
   logic        reg_rx_fin;
   logic        reg_rx_fin_push;
   logic        reg_rx_push_due;
@@ -280,9 +288,9 @@ module m_qspi_controller_engine #(
   logic        w_shift_raw;
   logic        w_to_hold;
   logic        w_delay_done;
+  logic        w_halt;
   logic        w_tx_pop;
   logic        reg_tx_pop;
-  logic [3:0]  w_in_bits;
   logic        w_seq_addr;
   logic        w_seq_mode;
   logic        w_seq_dummy;
@@ -290,7 +298,6 @@ module m_qspi_controller_engine #(
   logic        w_setup_abort;
   logic        w_plain_load;
   logic        w_plain_underflow;
-  logic [31:0] w_rx_acc_nxt;
   logic [31:0] w_rx_unit;
   logic [31:0] w_rx_word_nxt;
   logic [3:0]  w_out_first;
@@ -319,7 +326,7 @@ module m_qspi_controller_engine #(
                                        (reg_addr_bytes != 2'd0) | (reg_mode_count != 5'd0) |
                                        (reg_dummy_left != 8'd0) | (reg_units_left == 16'd0)) :
                                       reg_duplex;
-    w_cmd_invalid = w_plain_invalid | (reg_format > LPARA_FMT_QPI[2:0]) |
+    w_cmd_invalid = i_abort | w_plain_invalid | (reg_format > LPARA_FMT_QPI[2:0]) |
                     ((reg_format != LPARA_FMT_STD[2:0]) & reg_target_role) |
                     ({1'b0, reg_cs_sel} >= PARA_NUM_CS[4:0]) | (reg_addr_bytes == 2'b11) |
                     ({27'd0, reg_mode_count} > LPARA_MODE_BITS_MAX) |
@@ -460,11 +467,18 @@ module m_qspi_controller_engine #(
     // A write that finds no TX word at DATA entry ends there without clocking a bit.
     w_phase_exit = w_shift_raw & ~reg_in_data & reg_phase_complete & ~w_wait_first;
     w_delay_done = (reg_delay_left == 8'd0);
-    w_setup_exit = (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) & w_delay_done & ~reg_abort;
-    w_setup_abort = (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) & w_delay_done & reg_abort;
+    // First cycle of an abort in a command that has not reported its end yet.
+    w_halt = i_abort & ~reg_abort & (reg_serial_phase |
+                                     (reg_fsm_ctrl_current_state == ENUM_ST_LOAD) |
+                                     (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) |
+                                     (reg_fsm_ctrl_current_state == ENUM_ST_HOLD));
+    w_setup_exit = (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) & w_delay_done & ~reg_abort &
+                   ~i_abort;
+    w_setup_abort = (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) &
+                    ((w_delay_done & reg_abort) | i_abort);
     w_to_hold = (w_phase_exit & reg_enter_hold) |
                 (w_shift_raw & reg_in_data & (reg_phase_complete | reg_abort)) |
-                w_tx_underflow_word | w_setup_abort;
+                w_tx_underflow_word | w_setup_abort | (i_abort & reg_serial_phase);
     // HOLD also waits until the last delayed sample of a read is taken.
     w_hold_done = w_delay_done & ~(w_rx_in_data & reg_rx_on) & ~reg_rx_not_started;
     // A data-only command takes its first TX word in LOAD, so the first bit is out when CS falls.
@@ -546,14 +560,14 @@ module m_qspi_controller_engine #(
   end
 
   // CS is a registered output that changes on the same edge as the state: it falls on SETUP entry
-  // and rises on HOLD exit (BUG-032).
+  // and rises on HOLD exit (BUG-032), or at once on an abort.
   always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_cs
     if (!i_rst_n_serial)
       reg_cs_n <= '1;
+    else if (i_abort || ((reg_fsm_ctrl_current_state == ENUM_ST_HOLD) && w_hold_done))
+      reg_cs_n <= '1;
     else if (reg_fsm_ctrl_current_state == ENUM_ST_LOAD)
       reg_cs_n <= reg_cs_onehot_n;
-    else if ((reg_fsm_ctrl_current_state == ENUM_ST_HOLD) && w_hold_done)
-      reg_cs_n <= '1;
   end
 
   // Divider: reg_tick is high in the last cycle of each half period, one cycle for divisor 0.
@@ -594,7 +608,8 @@ module m_qspi_controller_engine #(
   end
 
   // Serial clock. In CPHA=1 the shift edge is a leading edge: it is produced only when another bit
-  // follows, so SCLK is already idle on HOLD entry and before CS rises (BUG-021).
+  // follows, so SCLK is already idle on HOLD entry and before CS rises (BUG-021). On an abort SCLK
+  // keeps its level and returns to idle in DONE, when CS is already HIGH.
   always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_sclk
     if (!i_rst_n_serial) begin
       reg_sclk <= 1'b0;
@@ -606,7 +621,7 @@ module m_qspi_controller_engine #(
         ENUM_ST_CHECK: reg_sclk <= w_cmd_invalid ? i_idle_cpol : reg_cpol;
         ENUM_ST_DONE: reg_sclk <= reg_cpol;
         default: begin
-          if (w_half_tick && !(w_to_hold && reg_cpha))
+          if (w_half_tick && !(w_to_hold && reg_cpha) && !i_abort)
             reg_sclk <= ~reg_sclk;
         end
       endcase
@@ -797,7 +812,7 @@ module m_qspi_controller_engine #(
       if (w_cmd_accept)
         reg_abort <= 1'b0;
       else if ((w_rx_unit_push && reg_rx_full) || w_tx_underflow_word || w_plain_underflow ||
-               (w_phase_exit && reg_enter_underflow))
+               (w_phase_exit && reg_enter_underflow) || w_halt)
         reg_abort <= 1'b1;
 
       // Only an RX overflow drops the words after it: after a TX underflow in full duplex the words
@@ -861,9 +876,9 @@ module m_qspi_controller_engine #(
       // The FIFO pops one cycle after the word was taken; the next word is needed much later.
       reg_tx_pop <= w_tx_pop;
       // A word is due and missing: SCLK waits until it is there.
-      if (w_tx_miss)
+      if (w_tx_miss && !i_abort)
         reg_tx_wait <= 1'b1;
-      else if (w_cmd_accept || w_tx_late)
+      else if (w_cmd_accept || w_tx_late || i_abort)
         reg_tx_wait <= 1'b0;
       if (w_cmd_accept || w_tx_underflow_word)
         reg_tx_word_valid <= 1'b0;
@@ -971,34 +986,22 @@ module m_qspi_controller_engine #(
     end
   end
 
-  // RX bits shift in on sample edges, from the right for MSB first and from the left for LSB
-  // first. The finished unit is aligned and packed in the next cycle, before the next sample edge.
+  // The bits are collected in m_qspi_rx_sampler, outside this module. The finished unit is aligned
+  // and packed in the cycle after its last sample, before the next sample edge.
   always_comb begin : p_com_rx_map
-    w_in_bits = 4'b0000;
-    w_rx_acc_nxt = reg_rx_acc;
-    case (reg_data_lanes)
-      LPARA_LANES_2[2:0]: w_in_bits = {2'b00, i_spi_io_i[1:0]};
-      LPARA_LANES_4[2:0]: w_in_bits = i_spi_io_i;
-      default:            w_in_bits = {3'b000, i_spi_io_i[1]};
-    endcase
-    case (reg_data_lanes)
-      LPARA_LANES_2[2:0]: w_rx_acc_nxt = reg_lsb_first ? {w_in_bits[1:0], reg_rx_acc[31:2]} :
-                                                         {reg_rx_acc[29:0], w_in_bits[1:0]};
-      LPARA_LANES_4[2:0]: w_rx_acc_nxt = reg_lsb_first ? {w_in_bits, reg_rx_acc[31:4]} :
-                                                         {reg_rx_acc[27:0], w_in_bits};
-      default:            w_rx_acc_nxt = reg_lsb_first ? {w_in_bits[0], reg_rx_acc[31:1]} :
-                                                         {reg_rx_acc[30:0], w_in_bits[0]};
-    endcase
-    w_rx_unit = reg_lsb_first ? (reg_rx_acc >> (~reg_word_len_m1[4:0])) : reg_rx_acc;
+    o_smp_clr = ~w_rx_in_data | reg_rx_fin;
+    o_smp_en = w_rx_sample;
+    o_smp_lanes = reg_data_lanes;
+    o_smp_lsb_first = reg_lsb_first;
+    w_rx_unit = reg_lsb_first ? (i_rx_acc >> (~reg_word_len_m1[4:0])) : i_rx_acc;
     w_rx_word_nxt = reg_rx_word;
     w_rx_word_nxt[(reg_rx_byte_idx * LPARA_BITS_PER_BYTE) +: LPARA_BITS_PER_BYTE] =
       w_rx_unit[7:0];
   end
 
-  // RX accumulator, word assembly and the push to the FIFO, one step per cycle.
+  // Unit and word assembly and the push to the FIFO, one step per cycle.
   always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_rx
     if (!i_rst_n_serial) begin
-      reg_rx_acc <= 32'd0;
       reg_rx_fin <= 1'b0;
       reg_rx_fin_push <= 1'b0;
       reg_rx_word <= 32'd0;
@@ -1010,10 +1013,6 @@ module m_qspi_controller_engine #(
       reg_rx_fin <= w_rx_unit_done;
       reg_rx_fin_push <= w_rx_unit_push & ~reg_rx_full & ~reg_rx_lost;
       reg_rx_push_pulse <= reg_rx_fin_push;
-      if (!w_rx_in_data || reg_rx_fin)
-        reg_rx_acc <= 32'd0;
-      else if (w_rx_sample)
-        reg_rx_acc <= w_rx_acc_nxt;
       if (reg_rx_fin_push)
         reg_rx_data <= reg_word_mode ? w_rx_unit : w_rx_word_nxt;
       if (w_cmd_accept || reg_rx_fin_push) begin
@@ -1053,8 +1052,9 @@ module m_qspi_controller_engine #(
         reg_busy <= ~w_cmd_invalid;
       else if ((reg_fsm_ctrl_current_state == ENUM_ST_HIGH) && (reg_cs_high_left == 8'd0))
         reg_busy <= 1'b0;
-      reg_done_pulse <= (reg_fsm_ctrl_current_state == ENUM_ST_HOLD) & w_hold_done & ~reg_abort;
-      reg_fl_err_pulse <= (reg_fsm_ctrl_current_state == ENUM_ST_CHECK) & w_cmd_invalid;
+      reg_done_pulse <= (reg_fsm_ctrl_current_state == ENUM_ST_HOLD) & w_hold_done & ~reg_abort &
+                        ~i_abort;
+      reg_fl_err_pulse <= ((reg_fsm_ctrl_current_state == ENUM_ST_CHECK) & w_cmd_invalid) | w_halt;
       reg_tx_err_pulse <= w_tx_underflow_word | w_plain_underflow |
                           (w_phase_exit & reg_enter_underflow);
       reg_rx_err_pulse <= w_rx_unit_push & reg_rx_full & ~reg_rx_lost;
@@ -1084,7 +1084,7 @@ module m_qspi_controller_engine #(
 
   // Handshake, status and request pulses are driven from registered state.
   always_comb begin : p_com_ctrl_out
-    o_cmd_ready = i_en & ~i_target_role & (reg_fsm_ctrl_current_state == ENUM_ST_IDLE);
+    o_cmd_ready = i_en & ~i_target_role & ~i_abort & (reg_fsm_ctrl_current_state == ENUM_ST_IDLE);
     o_busy = reg_busy;
     o_done = reg_done_pulse;
     o_fl_err = reg_fl_err_pulse;

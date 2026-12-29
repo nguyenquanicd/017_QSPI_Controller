@@ -91,7 +91,7 @@
   apb_checker sva_apb (.clk(clk_apb), .rst_n(rst_n), .psel(psel), .penable(penable), .pready(pready),
     .pslverr(pslverr), .prdata(prdata), .pwrite(pwrite));
   pad_checker #(.NCS(NCS)) sva23 (.rst_n(rst_n), .sclk(sclk), .cs_n(cs_n), .io_o(io_o), .io_oe(io_oe),
-    .ctrl_oe(dut.u_controller_engine.o_spi_io_oe), .tgt_oe(dut.u_target_engine.o_spi_io_oe),
+    .ctrl_oe(dut.u_serial_core.u_controller_engine.o_spi_io_oe), .tgt_oe(dut.u_target_engine.o_spi_io_oe),
     .tgt_role_en(dut.u_pin_mux.i_role_target), .tgt_cs_n(h_cs_n), .cpol(m_cpol), .cpha(m_cpha), .lsb(m_lsb),
     .qpi(m_qpi), .peer_oe(p_oe), .data_only(m_do));
   dma_checker sva4t (.clk(clk_apb), .rst_n(rst_n), .en(dut.w_dma_tx_en), .req(dma_tx_req), .ack(dma_tx_ack));

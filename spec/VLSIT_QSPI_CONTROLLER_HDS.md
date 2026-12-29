@@ -22,7 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
-| 0.21 | 2026-12-29 | **Safety mechanisms specified as a build option; not in the RTL yet.** New parameter `PARA_ASIL_TARGET`: 0 none (default, behaves as 0.20), 1 ASIL B set, 2 ASIL D set (DEC-025). New: REQ-SAFE-001 to 013, CFG-ASIL-B and CFG-ASIL-D (4), five output and three input ports for values 1 and 2 (6.2), bus codes (6.7), registers at `0x44` to `0x5C` (11.3), ERR-007 to ERR-011 (12), mechanisms, lockstep regions and duties of the integrator (18.2, 18.3), synthesis constraints (17.3), TEST-021 to 032 (15.2). A watchdog ends a transfer that takes too long, also one that waits with `sclk_wait`. The RTL is still that of 0.20, which behaves as value 0 and has neither the parameter nor the ports. |
+| 0.21 | 2026-12-29 | **Safety mechanisms specified as a build option; not in the RTL yet.** New parameter `PARA_ASIL_TARGET`: 0 none (default, behaves as 0.20), 1 ASIL B set, 2 ASIL D set (DEC-025). New: REQ-SAFE-001 to 013, CFG-ASIL-B and CFG-ASIL-D (4), five output and three input ports for values 1 and 2 (6.2), bus codes (6.7), registers at `0x44` to `0x5C` (11.3), ERR-007 to ERR-011 (12), mechanisms, lockstep regions and duties of the integrator (18.2, 18.3), synthesis constraints (17.3), TEST-021 to 032 (15.2). A watchdog ends a transfer that takes too long, also one that waits with `sclk_wait`. The RTL has neither the parameter nor the ports and behaves as value 0. Its hierarchy is prepared since 2026-12-29: `m_qspi_serial_core`, `m_qspi_rx_sampler` and `m_qspi_indirect_rsp` are new modules, and the engine and the arbiter have an abort input that is tied to 0 (14.2). Ports, registers and behavior are those of 0.20. |
 | 0.20 | 2026-12-27 | Three functions added (DEC-022 to DEC-024): RX sample delay; indirect commands without opcode, also full duplex; FIFO levels with interrupts, DMA requests and SCLK wait. New: four registers at `0x60` to `0x6C`, two fields in `qspi_cmd`, two bits in each interrupt register, four ports, REQ-MODE-012 to 014, REQ-IF-006 to 008, TEST-018 to 020. `qspi_id.ver_minor` becomes 1. With the reset values the serial pins, FIFOs and interrupt output behave as in 0.19. The text was approved by the user on 2026-12-27. Since 2026-12-28 the RTL contains all three functions, and `qspi_id` reads `0x51530101`. Each FIFO pointer and the target CS now have one synchronizer for each destination domain (7.2), which removes CDC finding F-01. The block diagram and its signal table are redrawn from the RTL (5.2, 6.4). |
 | 0.19 | 2026-12-27 | BUG-055: `m_qspi_sts_irq` accepts the frame events of the target engine only when the target was enabled two `i_clk_apb` cycles before (6.5). A fault in the target engine can no longer report a running controller command as done. No change of function without a fault, and no change of ports or registers. |
 | 0.18 | 2026-12-26 | Lint cleanup (14.3): no lint warning is left in the `m_qspi*.sv` files. The XIP request mailbox no longer carries the AXI address and ID, which the serial domain does not use, and the FIFO wrapper has no overflow and underflow outputs. No change of function, top-level ports or registers. |
@@ -272,6 +272,7 @@ How to read the diagram:
 - In the target SCLK domain, received words use `i_clk_tgt_sample` and sent words use `i_clk_tgt_shift`. The flops of the frame events (TEVT) in `u_target_engine` use `i_clk_apb`.
 - An arrow points from the block that starts the transfer to the block that answers. Section 6.4 lists the signals behind each name.
 - An arc marks two lines that cross without a connection.
+- Since 2026-12-29 `u_xip_serial`, `u_arb`, `u_controller_engine` and `u_eng_route` are inside `u_serial_core`, and the serial half of `u_indirect` is `u_serial_core/u_indirect_rsp`. The drawing still shows them one level higher; their connections are the same. `u_rx_sampler`, which collects the received bits for the engine, is not drawn. The drawing is renewed together with the safety blocks.
 
 The diagram shows a build with `PARA_ASIL_TARGET = 0`; the safety section is not drawn. To keep the diagram readable, it also leaves out four one-bit status synchronizers, two tie cells and a few status signals. Section 6.4 lists them.
 
@@ -439,7 +440,7 @@ A burst never meets a full or empty FIFO when `tx_thr <= PARA_FIFO_DEPTH - burst
 
 ### 6.4 Internal block-level connections
 
-These are the wires of `m_qspi.sv` behind each connection of the diagram in section 5.2. "back" marks signals that run against the arrow. Register and field details stay in the CSR workbook.
+These are the wires of `m_qspi.sv` behind each connection of the diagram in section 5.2. "back" marks signals that run against the arrow. Register and field details stay in the CSR workbook. The rows ARBR, GRNT, OWN, ESTS, XRX, XLOW and INDD are inside `m_qspi_serial_core.sv`; the short instance names `u_xip_serial`, `u_arb`, `u_controller_engine`, `u_eng_route` and `u_indirect_rsp` mean the instances in `u_serial_core`.
 
 | Diagram interface | Source → destination | Signal names in `m_qspi.sv` | Clock domain / CDC |
 |---|---|---|---|
@@ -460,8 +461,8 @@ These are the wires of `m_qspi.sv` behind each connection of the diagram in sect
 | HOLD | `u_indirect` → `u_cfg_send` | `w_ind_cmd_valid_apb`; back: `w_ind_cmd_ready_apb` | `i_clk_apb` |
 | INDQ | `u_indirect` → `u_indirect_cmd_mailbox` | `w_ind_cmd_data_apb`; `w_ind_mbx_valid_apb` and `w_ind_mbx_ready_apb` pass through `u_cfg_send` | `i_clk_apb` |
 | INDA | `u_indirect_cmd_mailbox` → `u_arb` | `w_ind_cmd_valid_serial`, `w_ind_cmd_data_serial`; back: `w_ind_cmd_ready_serial` | `i_clk_serial` |
-| INDD | `u_arb` → `u_indirect` | `w_arb_done_ind`, `w_arb_err_ind`, `w_arb_flush_ind` | `i_clk_serial` |
-| RSPQ | `u_indirect` → `u_indirect_rsp_mailbox` | `w_ind_rsp_valid_serial`, `w_ind_rsp_data_serial`; back: `w_ind_rsp_ready_serial` | `i_clk_serial` |
+| INDD | `u_arb` → `u_indirect_rsp` | `w_arb_done_ind`, `w_arb_err_ind`, `w_arb_flush_ind` | `i_clk_serial` |
+| RSPQ | `u_indirect_rsp` → `u_indirect_rsp_mailbox` | `w_ind_rsp_valid_serial`, `w_ind_rsp_data_serial`; back: `w_ind_rsp_ready_serial` | `i_clk_serial` |
 | RSPA | `u_indirect_rsp_mailbox` → `u_indirect` | `w_ind_rsp_valid_apb`, `w_ind_rsp_data_apb`; back: `w_ind_rsp_ready_apb` | `i_clk_apb` |
 | INDS | `u_indirect` → `u_sts_irq` | `w_ind_busy_apb`, `w_ind_done_event_apb`, `w_ind_err_event_apb` | `i_clk_apb` |
 | XIPQ | `u_axi_xip` → `u_xip_req_mailbox` | `w_xip_req_valid_axi`, `w_xip_req_bundle_axi`; back: `w_xip_req_ready_axi` | `i_clk_axi` |
@@ -481,6 +482,7 @@ These are the wires of `m_qspi.sv` behind each connection of the diagram in sect
 | ROOM | `u_ctrl_rx_fifo` → `u_controller_engine` | `w_ctrl_rx_wr_low`, `w_ctrl_rx_wr_thr` | `i_clk_serial` |
 | EVT | `u_eng_route` → `u_ctrl_event_sync` | `w_ctrl_event_src` | `i_clk_serial`; `u_ctrl_event_sync` crosses to `i_clk_apb` |
 | EVTA | `u_ctrl_event_sync` → `u_sts_irq` | `w_ctrl_event_apb` | `i_clk_apb` |
+| SMPL | `u_controller_engine` → `u_rx_sampler` (not drawn) | `w_smp_clr`, `w_smp_en`, `w_smp_lanes`, `w_smp_lsb_first`; back: `w_rx_acc` | `i_clk_serial` |
 | CPIN | `u_controller_engine` → `u_pin_mux` | `w_ctrl_io_o`, `w_ctrl_io_oe` | `i_clk_serial` |
 | TPIN | `u_target_engine` → `u_pin_mux` | `w_tgt_io_o`, `w_tgt_io_oe` | Target clocks, target CS |
 | TEVT | `u_target_engine` → `u_sts_irq` | `w_tgt_frame_done`, `w_tgt_frame_cfg_err`, `w_tgt_rx_partial_err` | `i_clk_apb` |
@@ -940,12 +942,12 @@ Sources in other clock domains reach APB through synchronizers, so `busy` follow
 | Metric ID | Metric | Target / limit | Conditions | Measurement method | Hard / goal |
 |---|---|---|---|---|---|
 | PPA-001 | Maximum AXI/APB/core frequency and maximum generated SCLK | 600 MHz for `i_clk_apb`, `i_clk_axi` and `i_clk_serial`; SCLK `f_serial / 2` = 300 MHz at divisor 0 (IP side) | FreePDK45 `gscl45nm.lib` (1.1 V), pre-layout | `syn/run_syn.sh`, `TC_TIMING_600`; sign-off STA with `constraints/m_qspi.sdc` by the integrator | Estimate: met with at most 15 cells per path; flash profile limits SCLK (DEC-005) |
-| PPA-002 | Standard-cell area | No limit set (DEC-005) | FreePDK45, cells only, no utilization; FIFO storage in flops | `syn/run_syn.sh` | Estimate: default 82 289 µm², XIP window on 111 591 µm², largest configuration 277 958 µm² |
+| PPA-002 | Standard-cell area | No limit set (DEC-005) | FreePDK45, cells only, no utilization; FIFO storage in flops | `syn/run_syn.sh` | Estimate: default 82 240 µm², XIP window on 111 527 µm², largest configuration 277 477 µm² |
 | PPA-003 | Dynamic and leakage power | No limit set (DEC-005) | Leakage: FreePDK45 `gscl45nm.lib` (1.1 V). Dynamic: needs a workload and a target library | Sum of Liberty leakage values; dynamic power by the integrator with a documented activity file | Leakage estimate: default 0.44 mW, XIP window on 0.63 mW, largest configuration 1.41 mW. Dynamic power not estimated |
 | PERF-001 | XIP first-beat latency and sustained read bandwidth | No target set (DEC-005) | Table below | RTL simulation; no wire, pad or flash delay | Measured: 1-4-4 at 300 MHz SCLK, 16-beat bursts: 135 ns to the first beat, 119 MB/s |
 
 
-The timing and area numbers in this section are from the RTL of 2026-12-28, with all functions of version 0.20 (`syn/SYN_REPORT_2026-12-28_r4.md`). The leakage values are from 2026-12-23 and were not calculated again.
+The timing and area numbers in this section are from the RTL of 2026-12-29, with all functions of version 0.20 (`syn/SYN_REPORT_2026-12-29.md`). The leakage values are from 2026-12-23 and were not calculated again.
 
 **Cost of the safety mechanisms.** All limits of this section, 600 MHz and 15 cells included, also apply to `PARA_ASIL_TARGET` 1 and 2. All values measured here are for the RTL of version 0.20, which corresponds to value 0. Estimate of the safety analysis for the additional area: 64 % for value 1 and 82 % for value 2; the related IP 033_OSPI_Controller needed more than its estimate. Expected extra time, from the same IP: 2 to 3 `i_clk_serial` cycles before each command for its check; one read-clock cycle after each word of the controller TX FIFO and of the XIP response FIFO; and with value 2 one wait state per APB transfer and one `i_clk_apb` cycle before a word of the controller RX FIFO becomes visible. These numbers are replaced by measurements of this IP when the RTL exists.
 
@@ -1001,17 +1003,20 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 | `m_qspi_fifo_level` | FIFO word counts and level conditions of the selected role | `m_qspi/u_fifo_level` | `i_clk_apb` |
 | `m_qspi_dma_req` | DMA request/acknowledge handshake, one per direction | `m_qspi/u_dma_tx_req`, `u_dma_rx_req` | `i_clk_apb` |
 | `m_qspi_tgt_cfg` | Target enable and word-length decode; target settings held while a frame can run | `m_qspi/u_tgt_cfg` | `i_clk_apb`; APB reset and target reset |
-| `m_qspi_eng_route` | Returns engine results to the command owner, XIP or indirect; registered controller busy | `m_qspi/u_eng_route` | `i_clk_serial` |
+| `m_qspi_serial_core` | Serial domain of the controller role: the five blocks below it and the decode of the command fields. One clock, no synchronizer, no FIFO and no pad sampler | `m_qspi/u_serial_core` | `i_clk_serial` |
+| `m_qspi_rx_sampler` | Shift register that collects the received bits; the only flops of the controller role that sample the IO pads | `m_qspi/u_rx_sampler` | `i_clk_serial` |
+| `m_qspi_eng_route` | Returns engine results to the command owner, XIP or indirect; registered controller busy | `m_qspi_serial_core/u_eng_route` | `i_clk_serial` |
 | `m_qspi_reset_sync` | Reset-release synchronization per domain, scan reset multiplexers | `m_qspi/u_rst_sync` | APB, AXI, serial; the target copy releases through APB |
 | `m_qspi_apb_decode` | APB address decode, response mux, role-routed FIFO windows, role-change veto | `m_qspi/u_apb_decode` | `i_clk_apb` |
 | `m_vlsit_csr_qspi` | Generated CSR register set | `m_qspi/u_csr_qspi` | `i_clk_apb` |
-| `m_qspi_indirect` | Indirect command snapshot, start check and completion | `m_qspi/u_indirect` | `i_clk_apb`, `i_clk_serial` |
+| `m_qspi_indirect` | Indirect command snapshot, start check and completion | `m_qspi/u_indirect` | `i_clk_apb` |
+| `m_qspi_indirect_rsp` | Holds the result of an indirect command for the response mailbox | `m_qspi_serial_core/u_indirect_rsp` | `i_clk_serial` |
 | `m_qspi_axi_xip` | AXI4 XIP subordinate: burst check, request, error responses, write rejection | `m_qspi/u_axi_xip` | `i_clk_axi` |
 | `m_qspi_xip_rsp_pack` | Packs response bytes into AXI beats | `m_qspi/u_xip_rsp_pack` | `i_clk_axi` |
 | `m_qspi_cdc` | Indirect command and response mailboxes, XIP request mailbox, XIP response FIFO | `m_qspi/u_cdc` | APB, AXI, serial |
-| `m_qspi_xip_serial` | Serial side of one XIP burst: command, byte count, SCLK stall, error marker | `m_qspi/u_xip_serial` | `i_clk_serial` |
-| `m_qspi_arbiter` | Round-robin between XIP and indirect requests, flush of requests that cannot run | `m_qspi/u_arb` | `i_clk_serial` |
-| `m_qspi_controller_engine` | Standard/Dual/Quad/QPI controller timing, shifting and framing | `m_qspi/u_controller_engine` | `i_clk_serial` |
+| `m_qspi_xip_serial` | Serial side of one XIP burst: command, byte count, SCLK stall, error marker | `m_qspi_serial_core/u_xip_serial` | `i_clk_serial` |
+| `m_qspi_arbiter` | Round-robin between XIP and indirect requests, flush of requests that cannot run | `m_qspi_serial_core/u_arb` | `i_clk_serial` |
+| `m_qspi_controller_engine` | Standard/Dual/Quad/QPI controller timing, shifting and framing; ends every phase and wait on the abort level | `m_qspi_serial_core/u_controller_engine` | `i_clk_serial` |
 | `m_qspi_target_engine` | Standard SPI target RX sampling, TX shifting and frame events | `m_qspi/u_target_engine` | Target sample and shift clocks, `i_clk_apb` |
 | `m_qspi_tgt_fifo_clock` | Target sample and shift clock selection, TX-head state at CS fall, scan clock multiplexers | `m_qspi/u_tgt_fifo_clk` | External SCLK, target CS |
 | `m_qspi_target_tx_head` | One-word APB-written head for the first target word | `m_qspi/u_target_tx_head` | `i_clk_apb`, target sample clock |
@@ -1041,7 +1046,7 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 | `m_qspi_fault` | Alarm latches, fail-stop and dual-rail output (SM-12) | 1, 2 | APB, AXI, serial |
 | `m_qspi_err_inj` | Key, one-shot control and transfer of the error injection (SM-12) | 1, 2 | APB, AXI, serial |
 
-The lockstep needs two changes of the present hierarchy without a change of function: the serial part of `m_qspi_indirect` becomes a module of its own, and the sampler that collects the received bits moves out of `m_qspi_controller_engine`.
+The hierarchy is ready for the lockstep since 2026-12-29: `m_qspi_serial_core` holds exactly the logic of the serial lockstep region, and the serial half of the indirect command and the receive sampler are modules of their own. The abort level of `m_qspi_serial_core` has no source yet and is tied to 0.
 
 `m_qspi` is a pure structural wrapper: every flop and gate is in a submodule.
 
@@ -1052,15 +1057,15 @@ The lockstep needs two changes of the present hierarchy without a change of func
 | Top / source file list | Top module `m_qspi`; `rtl/filelist.f` is complete: it lists every shared cell and library module, so it elaborates alone (BUG-042, `TC_FILELIST`). |
 | Frontend version and options | SystemVerilog IEEE 1800-2017. Synthesis shall define `VLSIT_SYNTHESIS`: the shared synchronizers then use library cells instead of their simulation model with delays and random metastability. Simulation leaves it undefined. |
 | Parameters/configuration | AXI address/data/ID widths and maximum XIP burst are parameters with user-selected defaults; controller CS count is parameterized; legal values are checked at elaboration |
-| Libraries/corners | No library-specific RTL constructs; SoC integration supplies target library, corners and RC. The reproducible estimate uses `syn/run_syn.sh` with FreePDK45 (`syn/SYN_REPORT_2026-12-28_r4.md`). |
+| Libraries/corners | No library-specific RTL constructs; SoC integration supplies target library, corners and RC. The reproducible estimate uses `syn/run_syn.sh` with FreePDK45 (`syn/SYN_REPORT_2026-12-29.md`). |
 | Memory flow | All FIFO storage is flops in `m_qspi_fifo_mem`; no memory macro is used or inferred |
-| Lint and rule check | Verilator on `rtl/filelist.f`: 0 errors and 4 warnings with `VLSIT_SYNTHESIS`: two in the generated register file, and two in the shared cell `m_vlsit_afifo_cell_sync`, whose bypass uses no clock and reset. The simulation view adds 17 warnings in the models of `000_Common`. VLSIT rule check (`vlsit_rtl_check.py`) of `rtl/m_qspi*.sv`: 0 errors and 0 warnings; see `syn/SYN_REPORT_2026-12-28_r4.md`. |
+| Lint and rule check | Verilator on `rtl/filelist.f`: 0 errors and 4 warnings with `VLSIT_SYNTHESIS`: two in the generated register file, and two in the shared cell `m_vlsit_afifo_cell_sync`, whose bypass uses no clock and reset. The simulation view adds 17 warnings in the models of `000_Common`. VLSIT rule check (`vlsit_rtl_check.py`) of `rtl/m_qspi*.sv`: 0 errors and 0 warnings; see `syn/SYN_REPORT_2026-12-29.md`. |
 
 ## 15. Verification specification
 
 ### 15.1 Scope and strategy
 
-**Evidence today.** TEST-021 to TEST-032 are specified and not written: the safety mechanisms are not in the RTL yet. The test results are from the RTL of 2026-12-28, which has all functions of version 0.20. The `sclk_wait` runs of TEST-018 and TEST-019 are part of the TEST-020 program, which uses the same device models with random RX sample delays. The code coverage was measured on 2026-12-29 with the same RTL. Two suites run with Icarus Verilog; Verilator runs the simulation tests of both for code coverage.
+**Evidence today.** TEST-021 to TEST-032 are specified and not written: the safety mechanisms are not in the RTL yet. The test results are from the RTL of 2026-12-29, which has all functions of version 0.20 and the prepared hierarchy (14.2). The `sclk_wait` runs of TEST-018 and TEST-019 are part of the TEST-020 program, which uses the same device models with random RX sample delays. The code coverage was measured on 2026-12-29 before the hierarchy was prepared, and not again since; the two RTL versions are proven equivalent (`syn/SYN_REPORT_2026-12-29.md`). Two suites run with Icarus Verilog; Verilator runs the simulation tests of both for code coverage.
 
 - Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-020 of section 15.2 with the checkers and coverage of section 15.3 in five configurations, TEST-017 also with an XIP window of 4 GiB - 4 KiB and TEST-018 to TEST-020 also with a FIFO depth of 2. The run of 2026-12-28 passed all 200 runs. Earlier runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. Verification found three errors in the new RX sample delay before its first commit: CS rose too early when the data phase was shorter than the delay; SCLK stopped one word too late with CPHA = 1, divisor 0 and a full queue of depth 2; and a command with a longer delay than the one directly before it stored a word of that command again. TEST-018 covers all three and they are fixed. The checkers found no violation in 51,110 AXI read beats, 2,278,705 APB transfers, 24,501 serial commands and 20,741 DMA requests. 1770 of 1770 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-28_r4/summary.txt`.
 - Bug tests: `verification/tests/run_bug_tests.sh` runs 50 testcases for the fixed defects, with structural checks for CDC cells, latches, scan control, SDC and timing. All 50 pass.
@@ -1292,9 +1297,9 @@ The numbers are those of the safety analysis. There is no SM-01 in this IP; the 
 
 | Region | Clock | Main blocks | Outside the region |
 |---|---|---|---|
-| SM-06 | `i_clk_serial` | `u_arb`, `u_xip_serial`, `u_eng_route`, the serial part of `u_indirect`, `u_controller_engine` without its sampler. The RX delay line, the count of words that are still on their way and the SCLK wait are inside | Mailboxes, FIFOs, both samplers |
+| SM-06 | `i_clk_serial` | `m_qspi_serial_core`: `u_arb`, `u_xip_serial`, `u_eng_route`, `u_indirect_rsp`, `u_controller_engine`. The RX delay line, the count of words that are still on their way and the SCLK wait are inside | Mailboxes, FIFOs, both samplers |
 | SM-10A | `i_clk_axi` | `u_axi_xip`, `u_xip_rsp_pack` | Mailboxes, FIFO, target-CS synchronizer |
-| SM-10B | `i_clk_apb` | `u_apb_decode`, the APB part of `u_indirect`, `u_sts_irq`, `u_fifo_level`, `u_dma_tx_req`, `u_dma_rx_req` | Generated CSR (SM-09), mailboxes, FIFOs, pointer and status synchronizers |
+| SM-10B | `i_clk_apb` | `u_apb_decode`, `u_indirect`, `u_sts_irq`, `u_fifo_level`, `u_dma_tx_req`, `u_dma_rx_req` | Generated CSR (SM-09), mailboxes, FIFOs, pointer and status synchronizers |
 
 **Fail-stop.** A lockstep difference, a register or pad error and a watchdog timeout are fatal. The IP then stays in fail-stop until all domains are reset together:
 

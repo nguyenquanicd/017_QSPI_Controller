@@ -372,19 +372,19 @@ module tb_qspi #(
 
   // ---------------------------------------------------------------- TEST-011 arbitration
   reg ov_run = 0; integer g_x = 0, g_i = 0, g_streak = 0, g_max = 0; reg go;
-  wire a_x = dut.u_arb.i_xip_valid & dut.u_arb.o_xip_ready, a_i = dut.u_arb.i_indirect_valid & dut.u_arb.o_indirect_ready;
+  wire a_x = dut.u_serial_core.u_arb.i_xip_valid & dut.u_serial_core.u_arb.o_xip_ready, a_i = dut.u_serial_core.u_arb.i_indirect_valid & dut.u_serial_core.u_arb.o_indirect_ready;
   // Both requests in the same cycle: the source that was not served last wins (reset: XIP first).
   reg g_last = 0; real g_tx = 0, g_ti = 0, g_d = 0;
-  always @(posedge dut.u_arb.i_xip_valid) g_tx = $realtime;
-  always @(posedge dut.u_arb.i_indirect_valid) g_ti = $realtime;
+  always @(posedge dut.u_serial_core.u_arb.i_xip_valid) g_tx = $realtime;
+  always @(posedge dut.u_serial_core.u_arb.i_indirect_valid) g_ti = $realtime;
   always @(posedge clk_ser) if (!rst_n) g_last = 0; else begin
-    if (a_x && dut.u_arb.i_indirect_valid) `CHK(g_last, 0, "round robin: XIP wins only after an indirect command");
-    if (a_i && dut.u_arb.i_xip_valid) `CHK(g_last, 1, "round robin: an indirect command wins only after XIP");
+    if (a_x && dut.u_serial_core.u_arb.i_indirect_valid) `CHK(g_last, 0, "round robin: XIP wins only after an indirect command");
+    if (a_i && dut.u_serial_core.u_arb.i_xip_valid) `CHK(g_last, 1, "round robin: an indirect command wins only after XIP");
     if (a_x) g_last = 1; if (a_i) g_last = 0;
   end
   always @(posedge clk_ser) if (rst_n) begin
-    if (a_x) begin g_x = g_x + 1; if (dut.u_arb.i_indirect_valid) begin g_streak = g_streak + 1; hit(E_OVXIP); end if (g_streak > g_max) g_max = g_streak; end
-    if (a_i) begin g_i = g_i + 1; g_streak = 0; if (dut.u_arb.i_xip_valid) hit(E_OVIND); end
+    if (a_x) begin g_x = g_x + 1; if (dut.u_serial_core.u_arb.i_indirect_valid) begin g_streak = g_streak + 1; hit(E_OVXIP); end if (g_streak > g_max) g_max = g_streak; end
+    if (a_i) begin g_i = g_i + 1; g_streak = 0; if (dut.u_serial_core.u_arb.i_xip_valid) hit(E_OVIND); end
   end
   task test_011;
     integer x_n; begin
@@ -645,8 +645,8 @@ module tb_qspi #(
   function real rt_min(input integer dummy); rt_min = (d18 > cur_div + 1) ? (d18 - cur_div - 1) * Tser : 0.0; endfunction
   // Reads far longer than the queue, with the consumer late or slow at a random time.
   always @(posedge clk_ser) if (test_id == 18 && d18 != 0) begin
-    if (dut.u_controller_engine.w_stall && dut.u_controller_engine.reg_tick) hit(E_DSTALL);
-    if (dut.u_controller_engine.reg_rx_due >= 2) hit(E_DDUE2);
+    if (dut.u_serial_core.u_controller_engine.w_stall && dut.u_serial_core.u_controller_engine.reg_tick) hit(E_DSTALL);
+    if (dut.u_serial_core.u_controller_engine.reg_rx_due >= 2) hit(E_DDUE2);
   end
   // An indirect read into a full FIFO: what software reads is the start of the data without a hole.
   task dly_overflow(input integer fmt, input integer wl);
@@ -906,11 +906,11 @@ module tb_qspi #(
   always @(negedge cs_any) su20 = 1.0e9;
   always @(sclk) if (cs_any === 1'b0 && ((sclk != m_cpol) != m_cpha) && io_oe != 0 && $realtime - t_io20 < su20) su20 = $realtime - t_io20;
   // SCLK waits only at its idle level and with CS low. A wait is the first one while no unit has been clocked.
-  integer n_bad20 = 0; wire first20 = dut.u_controller_engine.reg_units_left == len_w[15:0];
-  always @(posedge clk_ser) if (test_id == 20 && rst_n && dut.u_controller_engine.reg_sclk_wait && !dut.u_controller_engine.w_half_tick && dut.u_controller_engine.reg_tick && dut.u_controller_engine.reg_serial_phase) begin
+  integer n_bad20 = 0; wire first20 = dut.u_serial_core.u_controller_engine.reg_units_left == len_w[15:0];
+  always @(posedge clk_ser) if (test_id == 20 && rst_n && dut.u_serial_core.u_controller_engine.reg_sclk_wait && !dut.u_serial_core.u_controller_engine.w_half_tick && dut.u_serial_core.u_controller_engine.reg_tick && dut.u_serial_core.u_controller_engine.reg_serial_phase) begin
     if (sclk !== m_cpol || cs_any !== 1'b0) begin n_bad20 = n_bad20 + 1; if (n_bad20 < 4) $display("  WAIT FAIL %0t: SCLK %b CS %b", $time, sclk, cs_any); end
-    if (dut.u_controller_engine.reg_tx_on && dut.u_controller_engine.reg_tx_empty) hit(first20 ? E_WTX1 : E_WTX);
-    if (dut.u_controller_engine.reg_rx_on && dut.u_controller_engine.reg_rx_stall) hit(first20 ? E_WRX1 : E_WRX);
+    if (dut.u_serial_core.u_controller_engine.reg_tx_on && dut.u_serial_core.u_controller_engine.reg_tx_empty) hit(first20 ? E_WTX1 : E_WTX);
+    if (dut.u_serial_core.u_controller_engine.reg_rx_on && dut.u_serial_core.u_controller_engine.reg_rx_stall) hit(first20 ? E_WRX1 : E_WRX);
   end
   function integer pick_b(input integer top); integer e; begin e = 1; while (e < top && rnd(0, 2) != 0) e = e * 2; pick_b = (rnd(0, 3) == 0) ? top : e; end endfunction
   // Every fifth run has a half period long enough for the FIFO flags to settle before the next SCLK edge.

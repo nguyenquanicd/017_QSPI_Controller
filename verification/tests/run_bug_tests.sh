@@ -62,6 +62,8 @@ grep -q i_rx_low "$RTL/m_qspi_controller_engine.sv" || DEF="$DEF -DNO_RX_DELAY"
 grep -q i_cmd_no_opcode "$RTL/m_qspi_controller_engine.sv" || DEF="$DEF -DNO_PLAIN_SPI"
 # One without FIFO levels, DMA requests and SCLK wait is built with NO_DMA.
 grep -q o_dma_tx_req "$RTL/m_qspi.sv" || DEF="$DEF -DNO_DMA"
+# One without the module m_qspi_serial_core (before 2026-12-29) is built with NO_SER_CORE.
+[ -f "$RTL/m_qspi_serial_core.sv" ] || DEF="$DEF -DNO_SER_CORE"
 CSR=$HERE/../../rtl/csr; [ -d "$RTL/csr" ] && CSR=$RTL/csr
 # Top-level file set: shared cells and libraries, the AFIFO, then every m_qspi*.sv and the CSR.
 TOP_FILES="$(ls "$WS"/000_Common/rtl_cells/*.sv "$WS"/000_Common/rtl_lib/*.sv) \
@@ -194,7 +196,7 @@ Y
            iverilog -g2012 $DEF -s tb_qspi_top_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_top_bugs.sv" \
              $F > "$LOG" 2>&1 ;;
       *)   iverilog -g2012 $DEF -s tb_qspi_ctrl_engine_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_ctrl_engine_bugs.sv" \
-             "$RTL/m_qspi_controller_engine.sv" > "$LOG" 2>&1 ;;
+             $(ls "$RTL"/m_qspi_controller_engine.sv "$RTL"/m_qspi_rx_sampler.sv 2>/dev/null) > "$LOG" 2>&1 ;;
     esac
     vvp -n "$OUT/$TC.vvp" +TC=$TC >> "$LOG" 2>&1
     R=$(grep "^TEST $TC " "$LOG")

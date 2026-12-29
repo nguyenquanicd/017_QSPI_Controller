@@ -36,6 +36,8 @@ module tb_qspi_ctrl_engine_bugs;
   logic [3:0] io_i; wire sclk; wire [0:0] cs_n; wire [3:0] io_o, io_oe;
   wire busy, done, fl_err, tx_err, rx_err;
 
+  wire smp_clr, smp_en, smp_lsb; wire [2:0] smp_lanes; wire [31:0] rx_acc;
+
   m_qspi_controller_engine #(.PARA_NUM_CS(32'd1)) dut (
     .i_clk_serial(clk), .i_rst_n_serial(rst_n), .i_en(1'b1), .i_target_role(1'b0),
 `ifndef OLD_RTL
@@ -61,9 +63,21 @@ module tb_qspi_ctrl_engine_bugs;
     .i_cmd_sclk_wait(1'b0), .i_rx_wait_low(3'd0),
 `endif
     .i_cmd_byte_count(bcnt), .i_tx_data(tx_data), .i_tx_empty(tx_empty), .o_tx_pop(tx_pop),
-    .o_rx_data(rx_data), .o_rx_push(rx_push), .i_spi_io_i(io_i),
+    .o_rx_data(rx_data), .o_rx_push(rx_push),
+`ifdef NO_SER_CORE
+    .i_spi_io_i(io_i),
+`else
+    .i_abort(1'b0), .o_smp_clr(smp_clr), .o_smp_en(smp_en), .o_smp_lanes(smp_lanes),
+    .o_smp_lsb_first(smp_lsb), .i_rx_acc(rx_acc),
+`endif
     .o_clk_spi_ctrl(sclk), .o_spi_cs_ctrl_n(cs_n), .o_spi_io_o(io_o), .o_spi_io_oe(io_oe),
     .o_busy(busy), .o_done(done), .o_fl_err(fl_err), .o_tx_err(tx_err), .o_rx_err(rx_err));
+
+`ifndef NO_SER_CORE
+  // The receive sampler is a module of its own since the lockstep preparation of 2026-12-29.
+  m_qspi_rx_sampler smp (.i_clk_serial(clk), .i_rst_n_serial(rst_n), .i_clr(smp_clr), .i_sample(smp_en),
+    .i_lanes(smp_lanes), .i_lsb_first(smp_lsb), .i_spi_io_i(io_i), .o_rx_acc(rx_acc));
+`endif
 
   always @(posedge clk) if (tx_pop) txrd <= txrd + 1;
 

@@ -3,11 +3,12 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-28
+ * Date         : 2026-12-29
  * Description  : Serializes XIP and indirect requests onto the controller timing engine.
  *                A granted XIP request remains the owner until its full burst completes.
  *                A request that can no longer be served (target role or disabled) is flushed
- *                with an error to its owner instead of waiting forever (BUG-007).
+ *                with an error to its owner instead of waiting forever (BUG-007). The same
+ *                holds for every request while i_abort is HIGH.
  */
 `timescale 1ns/1ps
 
@@ -21,9 +22,10 @@ module m_qspi_arbiter #(
   input  wire                        i_clk_serial,
   input  wire                        i_rst_n_serial,
 
-  // Controller availability (synchronized CSR enable and role)
+  // Controller availability (synchronized CSR enable and role, abort level)
   input  wire                        i_ctrl_en,
   input  wire                        i_target_role,
+  input  wire                        i_abort,
 
   // Request sources
   input  wire                        i_xip_valid,
@@ -67,7 +69,7 @@ module m_qspi_arbiter #(
     w_accept_indirect = 1'b0;
     o_xip_ready = 1'b0;
     o_indirect_ready = 1'b0;
-    w_unservable = ~i_ctrl_en | i_target_role;
+    w_unservable = ~i_ctrl_en | i_target_role | i_abort;
     w_flush = reg_cmd_valid & w_unservable;
     w_cmd_end = reg_active & (i_cmd_done | i_cmd_err);
     if (!reg_cmd_valid && !reg_active && !reg_flush_pulse) begin

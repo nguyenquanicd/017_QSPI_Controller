@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-28
+ * Date         : 2026-12-29
  * Description  : Structural top for the APB-configured QSPI controller/target, AXI XIP path,
  *                CDC queues, role-specific engines, and shared serial pads (DEC-014, DEC-018).
  *                It holds connections and instances only; all logic is in the submodules.
@@ -318,7 +318,6 @@ module m_qspi #(
   logic w_role_veto_event;
   logic w_ctrl_busy_serial;
   logic w_tgt_shift_rise_cfg;
-  logic w_eng_err;
   logic [3:0] w_irq_set;
   logic [3:0] w_irq_sts;
   logic w_ctrl_busy_apb;
@@ -405,54 +404,16 @@ module m_qspi #(
   logic w_xip_rsp_empty_axi;
   logic w_xip_rsp_fifo_pop_axi;
 
-  // Interconnect declarations: serial arbiter and controller engine.
-  logic w_arb_xip_valid;
-  logic w_arb_xip_ready;
-  logic [LPARA_XIP_CMD_W-1:0] w_arb_xip_data;
-  logic w_arb_cmd_valid;
-  logic w_arb_cmd_ready;
-  logic w_arb_owner_xip;
-  logic [LPARA_CMD_DATA_W-1:0] w_arb_cmd_data;
-  logic w_arb_busy;
-  logic w_arb_done_xip;
-  logic w_arb_done_ind;
-  logic w_arb_err_xip;
-  logic w_arb_err_ind;
-  logic w_eng_busy;
-  logic w_eng_done;
-  logic w_eng_fl_err;
-  logic w_eng_tx_err;
-  logic w_eng_rx_err;
-  logic w_eng_rx_push;
+  // Interconnect declarations: serial core and receive sampler.
   logic [31:0] w_eng_rx_data;
-  logic w_eng_rx_full;
-  logic [2:0] w_xip_engine_rx_low;
   logic w_xip_rsp_afull_serial;
   logic [1:0] w_xip_rsp_low_serial;
-  logic [2:0] w_eng_rx_low;
-  logic w_arb_flush_ind;
-  logic w_cmd_sclk_wait;
-  logic w_cmd_duplex;
-  logic w_cmd_no_opcode;
-  logic [3:0] w_cmd_rx_delay;
-  logic [5:0] w_cmd_word_len_m1;
-  logic [2:0] w_cmd_format;
-  logic w_cmd_cpol;
-  logic w_cmd_cpha;
-  logic w_cmd_lsb_first;
-  logic [15:0] w_cmd_divisor;
-  logic [7:0] w_cmd_cs_setup;
-  logic [7:0] w_cmd_cs_hold;
-  logic [7:0] w_cmd_cs_high;
-  logic [3:0] w_cmd_cs_sel;
-  logic [7:0] w_cmd_opcode;
-  logic [31:0] w_cmd_addr;
-  logic [1:0] w_cmd_addr_bytes;
-  logic [7:0] w_cmd_mode_value;
-  logic [4:0] w_cmd_mode_count;
-  logic [7:0] w_cmd_dummy_cycles;
-  logic w_cmd_rd;
-  logic [15:0] w_cmd_byte_count;
+  logic w_ctrl_abort;
+  logic w_smp_clr;
+  logic w_smp_en;
+  logic [2:0] w_smp_lanes;
+  logic w_smp_lsb_first;
+  logic [31:0] w_rx_acc;
   logic [3:0] w_ctrl_io_o;
   logic [3:0] w_ctrl_io_oe;
   logic [3:0] w_tgt_io_o;
@@ -1120,7 +1081,7 @@ module m_qspi #(
     .o_spi_io_oe   (o_spi_io_oe)
   );
 
-  // Capture indirect command fields in APB and exchange complete requests/responses with serial.
+  // Capture indirect command fields in APB and report the result that returns from serial.
   m_qspi_indirect u_indirect (
     .i_clk_apb          (i_clk_apb),
     .i_rst_n_apb        (w_rst_n_apb),
@@ -1156,14 +1117,6 @@ module m_qspi #(
     .o_cmd_src_valid    (w_ind_cmd_valid_apb),
     .i_cmd_src_ready    (w_ind_cmd_ready_apb),
     .o_cmd_src_data     (w_ind_cmd_data_apb),
-    .i_clk_serial       (i_clk_serial),
-    .i_rst_n_serial     (w_rst_n_serial),
-    .i_serial_cmd_done  (w_arb_done_ind),
-    .i_serial_cmd_err   (w_arb_err_ind),
-    .i_serial_cmd_flush (w_arb_flush_ind),
-    .o_rsp_src_valid    (w_ind_rsp_valid_serial),
-    .i_rsp_src_ready    (w_ind_rsp_ready_serial),
-    .o_rsp_src_data     (w_ind_rsp_data_serial),
     .i_rsp_dst_valid    (w_ind_rsp_valid_apb),
     .i_rsp_dst_data     (w_ind_rsp_data_apb),
     .o_rsp_dst_ready    (w_ind_rsp_ready_apb)
@@ -1312,153 +1265,64 @@ module m_qspi #(
     .o_xip_rsp_empty_axi   (w_xip_rsp_empty_axi)
   );
 
-  // Convert accepted AXI burst metadata into one controller-domain XIP command.
-  m_qspi_xip_serial u_xip_serial (
-    .i_clk_serial       (i_clk_serial),
-    .i_rst_n_serial     (w_rst_n_serial),
-    .i_req_valid        (w_xip_req_valid_serial),
-    .o_req_ready        (w_xip_req_ready_serial),
-    .i_req_data         (w_xip_req_bundle_serial),
-    .o_xip_cmd_valid    (w_arb_xip_valid),
-    .i_xip_cmd_ready    (w_arb_xip_ready),
-    .o_xip_cmd_data     (w_arb_xip_data),
-    .i_xip_cmd_done     (w_arb_done_xip),
-    .i_xip_cmd_err      (w_arb_err_xip),
-    .i_engine_rx_push   (w_eng_rx_push),
-    .i_engine_rx_data   (w_eng_rx_data),
-    .i_rsp_fifo_full    (w_xip_rsp_full_serial),
-    .i_rsp_fifo_afull   (w_xip_rsp_afull_serial),
-    .i_rsp_fifo_low     (w_xip_rsp_low_serial),
-    .o_engine_rx_low    (w_xip_engine_rx_low),
-    .o_rsp_fifo_push    (w_xip_rsp_push_serial),
-    .o_rsp_fifo_data    (w_xip_rsp_data_serial)
+  // No source of an abort exists in this version; the level is constant 0.
+  assign w_ctrl_abort = 1'b0;
+
+  // Arbitrate XIP and indirect commands and run them on the serial pads. Everything inside uses
+  // i_clk_serial only.
+  m_qspi_serial_core #(
+    .PARA_NUM_CS(PARA_NUM_CS)
+  ) u_serial_core (
+    .i_clk_serial    (i_clk_serial),
+    .i_rst_n_serial  (w_rst_n_serial),
+    .i_ctrl_en       (w_ctrl_en_serial),
+    .i_target_role   (w_ctrl_role_serial),
+    .i_idle_cpol     (w_ctrl_cpol_serial),
+    .i_abort         (w_ctrl_abort),
+    .i_xip_req_valid (w_xip_req_valid_serial),
+    .o_xip_req_ready (w_xip_req_ready_serial),
+    .i_xip_req_data  (w_xip_req_bundle_serial),
+    .i_xip_rsp_full  (w_xip_rsp_full_serial),
+    .i_xip_rsp_afull (w_xip_rsp_afull_serial),
+    .i_xip_rsp_low   (w_xip_rsp_low_serial),
+    .o_xip_rsp_push  (w_xip_rsp_push_serial),
+    .o_xip_rsp_data  (w_xip_rsp_data_serial),
+    .i_ind_cmd_valid (w_ind_cmd_valid_serial),
+    .o_ind_cmd_ready (w_ind_cmd_ready_serial),
+    .i_ind_cmd_data  (w_ind_cmd_data_serial),
+    .o_ind_rsp_valid (w_ind_rsp_valid_serial),
+    .i_ind_rsp_ready (w_ind_rsp_ready_serial),
+    .o_ind_rsp_data  (w_ind_rsp_data_serial),
+    .i_tx_data       (w_ctrl_tx_data),
+    .i_tx_empty      (w_ctrl_tx_empty),
+    .o_tx_pop        (w_ctrl_tx_pop),
+    .i_rx_full       (w_ctrl_rx_full),
+    .i_rx_wait_low   ({w_ctrl_rx_wr_low, w_ctrl_rx_wr_thr}),
+    .o_rx_push       (w_ctrl_rx_push),
+    .o_rx_data       (w_eng_rx_data),
+    .o_smp_clr       (w_smp_clr),
+    .o_smp_en        (w_smp_en),
+    .o_smp_lanes     (w_smp_lanes),
+    .o_smp_lsb_first (w_smp_lsb_first),
+    .i_rx_acc        (w_rx_acc),
+    .o_clk_spi_ctrl  (o_clk_spi_ctrl),
+    .o_spi_cs_ctrl_n (o_spi_cs_ctrl_n),
+    .o_spi_io_o      (w_ctrl_io_o),
+    .o_spi_io_oe     (w_ctrl_io_oe),
+    .o_ctrl_event    (w_ctrl_event_src),
+    .o_ctrl_busy     (w_ctrl_busy_serial)
   );
 
-  // Give the controller engine exclusive ownership to XIP or indirect work, never target mode.
-  m_qspi_arbiter #(
-    .PARA_CMD_DATA_W (LPARA_CMD_DATA_W)
-  ) u_arb (
-    .i_clk_serial      (i_clk_serial),
-    .i_rst_n_serial    (w_rst_n_serial),
-    .i_ctrl_en         (w_ctrl_en_serial),
-    .i_target_role     (w_ctrl_role_serial),
-    .i_xip_valid       (w_arb_xip_valid),
-    .o_xip_ready       (w_arb_xip_ready),
-    .i_xip_data        ({{LPARA_CMD_PLAIN_W{1'b0}}, w_arb_xip_data}),
-    .i_indirect_valid  (w_ind_cmd_valid_serial),
-    .o_indirect_ready  (w_ind_cmd_ready_serial),
-    .i_indirect_data   (w_ind_cmd_data_serial),
-    .o_cmd_valid       (w_arb_cmd_valid),
-    .i_cmd_ready       (w_arb_cmd_ready),
-    .i_cmd_done        (w_eng_done),
-    .i_cmd_err         (w_eng_err),
-    .o_cmd_owner_xip   (w_arb_owner_xip),
-    .o_cmd_data        (w_arb_cmd_data),
-    .o_busy            (w_arb_busy),
-    .o_done_xip        (w_arb_done_xip),
-    .o_done_indirect   (w_arb_done_ind),
-    .o_err_xip         (w_arb_err_xip),
-    .o_err_indirect    (w_arb_err_ind),
-    .o_flush_indirect  (w_arb_flush_ind)
-  );
-
-  // Return engine results to the owner of the command, XIP or indirect.
-  m_qspi_eng_route u_eng_route (
+  // Collect the received bits from the serial pads for the controller engine.
+  m_qspi_rx_sampler u_rx_sampler (
     .i_clk_serial   (i_clk_serial),
     .i_rst_n_serial (w_rst_n_serial),
-    .i_owner_xip    (w_arb_owner_xip),
-    .i_eng_rx_push  (w_eng_rx_push),
-    .i_ctrl_rx_full (w_ctrl_rx_full),
-    .i_xip_rx_low   (w_xip_engine_rx_low),
-    .o_eng_rx_full  (w_eng_rx_full),
-    .o_eng_rx_low   (w_eng_rx_low),
-    .o_ctrl_rx_push (w_ctrl_rx_push),
-    .i_eng_fl_err   (w_eng_fl_err),
-    .i_eng_rx_err   (w_eng_rx_err),
-    .i_eng_tx_err   (w_eng_tx_err),
-    .o_eng_err      (w_eng_err),
-    .o_ctrl_event   (w_ctrl_event_src),
-    .i_eng_busy     (w_eng_busy),
-    .i_arb_busy     (w_arb_busy),
-    .o_ctrl_busy    (w_ctrl_busy_serial)
-  );
-
-  // Decode the selected command bundle according to the fixed 143-bit command contract.
-  assign w_cmd_sclk_wait    = w_arb_cmd_data[142];
-  assign w_cmd_duplex       = w_arb_cmd_data[141];
-  assign w_cmd_no_opcode    = w_arb_cmd_data[140];
-  assign w_cmd_rx_delay     = w_arb_cmd_data[139:136];
-  assign w_cmd_word_len_m1  = w_arb_cmd_data[135:130];
-  assign w_cmd_format       = w_arb_cmd_data[129:127];
-  assign w_cmd_cpol         = w_arb_cmd_data[126];
-  assign w_cmd_cpha         = w_arb_cmd_data[125];
-  assign w_cmd_lsb_first    = w_arb_cmd_data[124];
-  assign w_cmd_divisor      = w_arb_cmd_data[123:108];
-  assign w_cmd_cs_setup     = w_arb_cmd_data[107:100];
-  assign w_cmd_cs_hold      = w_arb_cmd_data[99:92];
-  assign w_cmd_cs_high      = w_arb_cmd_data[91:84];
-  assign w_cmd_cs_sel       = w_arb_cmd_data[83:80];
-  assign w_cmd_opcode       = w_arb_cmd_data[79:72];
-  assign w_cmd_addr         = w_arb_cmd_data[71:40];
-  assign w_cmd_addr_bytes   = w_arb_cmd_data[39:38];
-  assign w_cmd_mode_value   = w_arb_cmd_data[37:30];
-  assign w_cmd_mode_count   = w_arb_cmd_data[29:25];
-  assign w_cmd_dummy_cycles = w_arb_cmd_data[24:17];
-  assign w_cmd_rd         = w_arb_cmd_data[16];
-  assign w_cmd_byte_count   = w_arb_cmd_data[15:0];
-
-  // Execute controller commands from the round-robin arbiter and return FIFO/error events.
-  m_qspi_controller_engine #(
-    .PARA_NUM_CS(PARA_NUM_CS)
-  ) u_controller_engine (
-    .i_clk_serial       (i_clk_serial),
-    .i_rst_n_serial     (w_rst_n_serial),
-    .i_en               (w_ctrl_en_serial),
-    .i_target_role      (w_ctrl_role_serial),
-    .i_idle_cpol        (w_ctrl_cpol_serial),
-    .i_cmd_valid        (w_arb_cmd_valid),
-    .o_cmd_ready        (w_arb_cmd_ready),
-    .i_cmd_format       (w_cmd_format),
-    .i_cpol             (w_cmd_cpol),
-    .i_cpha             (w_cmd_cpha),
-    .i_lsb_first        (w_cmd_lsb_first),
-    .i_clk_divisor      (w_cmd_divisor),
-    .i_cs_setup         (w_cmd_cs_setup),
-    .i_cs_hold          (w_cmd_cs_hold),
-    .i_cs_high          (w_cmd_cs_high),
-    .i_cs_sel           (w_cmd_cs_sel),
-    .i_rx_delay         (w_cmd_rx_delay),
-    .i_cmd_opcode       (w_cmd_opcode),
-    .i_cmd_addr         (w_cmd_addr),
-    .i_cmd_addr_bytes   (w_cmd_addr_bytes),
-    .i_cmd_mode_value   (w_cmd_mode_value),
-    .i_cmd_mode_count   (w_cmd_mode_count),
-    .i_cmd_dummy_cycles (w_cmd_dummy_cycles),
-    .i_cmd_rd           (w_cmd_rd),
-    .i_cmd_no_opcode    (w_cmd_no_opcode),
-    .i_cmd_duplex       (w_cmd_duplex),
-    .i_cmd_sclk_wait    (w_cmd_sclk_wait),
-    .i_cmd_word_len_m1  (w_cmd_word_len_m1),
-    .i_cmd_byte_count   (w_cmd_byte_count),
-    .i_tx_data          (w_ctrl_tx_data),
-    .i_tx_empty         (w_ctrl_tx_empty),
-    .o_tx_pop           (w_ctrl_tx_pop),
-    .i_rx_full          (w_eng_rx_full),
-    .i_rx_low           (w_eng_rx_low),
-    .i_rx_wait_low      ({w_ctrl_rx_wr_low, w_ctrl_rx_wr_thr}),
-    .o_rx_data          (w_eng_rx_data),
-    .o_rx_push          (w_eng_rx_push),
-    .i_spi_io_i         (i_spi_io_i),
-    .o_clk_spi_ctrl     (o_clk_spi_ctrl),
-    .o_spi_cs_ctrl_n    (o_spi_cs_ctrl_n),
-    .o_spi_io_o         (w_ctrl_io_o),
-    .o_spi_io_oe        (w_ctrl_io_oe),
-    .o_busy             (w_eng_busy),
-    .o_done             (w_eng_done),
-    .o_fl_err           (w_eng_fl_err),
-    .o_tx_err           (w_eng_tx_err),
-    .o_rx_err           (w_eng_rx_err)
+    .i_clr          (w_smp_clr),
+    .i_sample       (w_smp_en),
+    .i_lanes        (w_smp_lanes),
+    .i_lsb_first    (w_smp_lsb_first),
+    .i_spi_io_i     (i_spi_io_i),
+    .o_rx_acc       (w_rx_acc)
   );
 
 endmodule
-

@@ -43,6 +43,12 @@
 //   TC_TOP_TGT_EN_EDGE CTRL disables the target or changes the role around the end of a frame: every
 //                      frame event of the target engine still sets its cause (BUG-055)
 // The run script defines NO_SCAN when the RTL under test has no scan ports.
+// Hierarchy of the serial controller logic; NO_SER_CORE is set by the run script for older RTL.
+`ifdef NO_SER_CORE
+  `define SER dut
+`else
+  `define SER dut.u_serial_core
+`endif
 module tb_qspi_top_bugs;
   localparam logic [31:0] XIP_BASE = 32'h8000_0000;
   localparam logic [31:0] FIFO_DEPTH = 32'd4;
@@ -152,10 +158,10 @@ module tb_qspi_top_bugs;
   logic xip_cdc_mon = 1'b0;
   logic [17:0] xip_cdc_snap [$];
   always @(posedge clk_ser)
-    if (xip_cdc_mon && dut.u_controller_engine.i_cmd_valid && dut.u_controller_engine.o_cmd_ready)
-      xip_cdc_snap.push_back({dut.u_controller_engine.i_cmd_opcode,
-                              dut.u_controller_engine.i_cmd_dummy_cycles,
-                              dut.u_controller_engine.i_cmd_addr_bytes});
+    if (xip_cdc_mon && `SER.u_controller_engine.i_cmd_valid && `SER.u_controller_engine.o_cmd_ready)
+      xip_cdc_snap.push_back({`SER.u_controller_engine.i_cmd_opcode,
+                              `SER.u_controller_engine.i_cmd_dummy_cycles,
+                              `SER.u_controller_engine.i_cmd_addr_bytes});
 
   // ---------------------------------------------------------------- CTRL serial-domain copy
   // {cpol, en, role} as the serial domain sees it: 3'b010 (CTRL=0x1) or 3'b101 (CTRL=0x6).

@@ -3,7 +3,7 @@ document_type: asic_ip_design_specification
 document_id: "VLSIT-QSPI-SPEC"
 title: "QSPI Controller and Target IP Design Specification"
 ip_name: "QSPI Controller and Target IP"
-version: "0.20"
+version: "0.21"
 status: "Draft"
 language: "SystemVerilog IEEE 1800-2017"
 rtl_rules: "VLSIT_RTL_Design_Rule.md"
@@ -22,6 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
+| 0.21 | 2026-12-29 | **Safety mechanisms specified as a build option; not in the RTL yet.** New parameter `PARA_ASIL_TARGET`: 0 none (default, behaves as 0.20), 1 ASIL B set, 2 ASIL D set (DEC-025). New: REQ-SAFE-001 to 013, CFG-ASIL-B and CFG-ASIL-D (4), five output and three input ports for values 1 and 2 (6.2), bus codes (6.7), registers at `0x44` to `0x5C` (11.3), ERR-007 to ERR-011 (12), mechanisms, lockstep regions and duties of the integrator (18.2, 18.3), synthesis constraints (17.3), TEST-021 to 032 (15.2). A watchdog ends a transfer that takes too long, also one that waits with `sclk_wait`. The RTL is still that of 0.20, which behaves as value 0 and has neither the parameter nor the ports. |
 | 0.20 | 2026-12-27 | Three functions added (DEC-022 to DEC-024): RX sample delay; indirect commands without opcode, also full duplex; FIFO levels with interrupts, DMA requests and SCLK wait. New: four registers at `0x60` to `0x6C`, two fields in `qspi_cmd`, two bits in each interrupt register, four ports, REQ-MODE-012 to 014, REQ-IF-006 to 008, TEST-018 to 020. `qspi_id.ver_minor` becomes 1. With the reset values the serial pins, FIFOs and interrupt output behave as in 0.19. The text was approved by the user on 2026-12-27. Since 2026-12-28 the RTL contains all three functions, and `qspi_id` reads `0x51530101`. Each FIFO pointer and the target CS now have one synchronizer for each destination domain (7.2), which removes CDC finding F-01. The block diagram and its signal table are redrawn from the RTL (5.2, 6.4). |
 | 0.19 | 2026-12-27 | BUG-055: `m_qspi_sts_irq` accepts the frame events of the target engine only when the target was enabled two `i_clk_apb` cycles before (6.5). A fault in the target engine can no longer report a running controller command as done. No change of function without a fault, and no change of ports or registers. |
 | 0.18 | 2026-12-26 | Lint cleanup (14.3): no lint warning is left in the `m_qspi*.sv` files. The XIP request mailbox no longer carries the AXI address and ID, which the serial domain does not use, and the FIFO wrapper has no overflow and underflow outputs. No change of function, top-level ports or registers. |
@@ -104,6 +105,7 @@ The SoC-side interfaces are APB4 for control/status and indirect flash operation
 | FEAT-009 | RX sample delay | Required | Controller role; 0 to 15 `i_clk_serial` cycles; 0 after reset | REQ-MODE-012 |
 | FEAT-010 | Data-only and full-duplex SPI commands | Required | Controller role, indirect commands, format 1-1-1; selected per command | REQ-MODE-013, REQ-MODE-014 |
 | FEAT-011 | FIFO levels, level interrupts, DMA requests and SCLK wait | Required | Levels, interrupts and DMA in both roles; SCLK wait in controller role; all off after reset | REQ-IF-006, REQ-IF-007, REQ-IF-008 |
+| FEAT-012 | Safety mechanisms for an ASIL B or ASIL D target | Optional | `PARA_ASIL_TARGET` 1 or 2; `qspi_safe_cap` reports the build | REQ-SAFE-001 to REQ-SAFE-013 |
 
 ### 1.4 Real-world application and numeric need
 
@@ -129,6 +131,7 @@ The SoC starts from its internal Boot ROM. After boot, ROM or firmware configure
 | FEAT-009 | High SCLK rates with real pads, board and flash. | The flash output arrives later than half an SCLK period, 1.67 ns at 300 MHz. A later sample point accepts it. | 0–15 cycles of `i_clk_serial`, 1.67 ns each at 600 MHz. | SCLK must be lowered until the round trip fits in half a period. | REQ-MODE-012 | User-approved plan 2026-12-27. |
 | FEAT-010 | Sensors, converters and companion chips that are not flash devices. | These parts have no opcode phase, and many send and receive at the same time. | 1 lane; 4–32-bit words; 1–65535 words per command. | Every command starts with an 8-bit opcode and moves data in one direction, so such parts cannot be used. | REQ-MODE-013, REQ-MODE-014 | User-approved plan 2026-12-27. |
 | FEAT-011 | Long transfers without a CPU access per word. | The CPU or a DMA has to know how many words fit or wait, and a late reply must not end the command. | 1-4-4 at 300 MHz moves 150 MB/s: 16 FIFO words last 427 ns. | The CPU polls the FIFO flags for every word, and a late access ends the command with an error. | REQ-IF-006, REQ-IF-007, REQ-IF-008 | User-approved plan 2026-12-27. |
+| FEAT-012 | Automotive SoC that reads program code or data from an external NOR flash. | A random hardware fault in the controller has to be reported before it does harm. | ASIL B or ASIL D of ISO 26262; assumed fault tolerant time interval 10 ms. | The SoC needs its own checks around the IP, and a damaged program or erase command is not noticed. | REQ-SAFE-001 to REQ-SAFE-013 | User-approved plan 2026-12-29; REF-012. |
 
 ## 2. Normative references and precedence
 
@@ -146,6 +149,7 @@ Record exact title, revision, document ID, controlled location/URL, and applicab
 | REF-009 | AMBA APB Protocol Specification APB4 (Issue C, v2.0), included in Arm IHI 0024 Issue D, ID041221. Published by Arm at developer.arm.com | §§2.1, 3.1–3.5, Appendix B.1 | Protocol authority for the selected APB4 CSR interface; APB5-only signals are excluded; cite by document ID and clause, no copy belongs to this IP |
 | REF-010 | AMBA AXI and ACE Protocol Specification, Arm IHI 0022 Issue H.c (ID012621). Published by Arm at developer.arm.com | Part A, Chapters A1–A7 (A7 for exclusive access); Appendix G7 for revisions | Protocol authority for the selected full AXI4 subordinate interface. Cite by document ID and clause; no copy belongs to this IP. |
 | REF-011 | Macronix MX25U51245G/54 Serial NOR Flash datasheet, Rev. 1.2 (July 2020), public manufacturer document | §§7-2, 8, 10-15, 10-18 | Non-normative device example for distinction between 1-1-4 and QPI 4-4-4 and vendor-specific QPI entry/exit; not the selected target flash. [Manufacturer PDF](https://www.macronix.com/Lists/Datasheet/Attachments/8736/MX25U51245G%2054%2C%201.8V%2C%20512Mb%2C%20v1.2.pdf) |
+| REF-012 | Safety analysis of this IP, `safety/qspi_asil_b_safety_spec.md` and `safety/qspi_asil_d_safety_spec.md`, version 0.4; method ISO 26262:2018 | HSR-01 to HSR-16, SM-02 to SM-17, AOU-01 to AOU-15 | Source of section 18.2 and REQ-SAFE-001 to REQ-SAFE-013. The safety goals are assumptions for a Safety Element out of Context (SEooC) |
 | REF-003 | VLSIT RTL Design Rules v2, `VLSIT_RTL_Design_Rule.md`; VLSIT house rule, distributed with the VLSIT RTL skills, not part of this repository | All applicable rules | Mandatory RTL coding, hierarchy, reset, CDC, and naming baseline |
 | REF-004 | IEEE 1800-2017 SystemVerilog | Synthesizable subset | Subject to REF-003 and selected frontend support |
 | REF-005 | VLSIT CSR workbook of this IP, [`qspi_CSR_Specification_RTL.xlsx`](qspi_CSR_Specification_RTL.xlsx), in the format of `VLSIT_CSR_Specification_Template.xlsx` | Configuration and register definition sheets for this IP | Sole authority for the register interface, register map, fields, access types, and reset values (Section 11) |
@@ -206,6 +210,19 @@ Record exact title, revision, document ID, controlled location/URL, and applicab
 | REQ-IF-008 | With `qspi_io_cfg.sclk_wait = 1` an indirect command shall hold SCLK at its idle level, with CS active, while the next word cannot be sent or cannot be stored, and shall continue without loss when the FIFO is served. With 0 it shall end with `tx_err` or `rx_err` (ERR-004). | DEC-024 | Controller configurations | TEST-018, TEST-019, TEST-020 |
 | REQ-FUNC-001 | The IP shall translate accepted AXI4 XIP reads into serial-flash read operations and return the corresponding bytes through AXI R responses. | REF-002 §XIP behavior | Controller/XIP configurations | Flash-model comparison of returned bytes; AXI protocol assertions |
 | REQ-FUNC-002 | The IP shall execute software-started flash program and erase operations through the APB4/FIFO indirect path. | REF-002 §indirect operations | Controller configurations | Flash-model program/erase checks; operation completion and error checks |
+| REQ-SAFE-001 | `PARA_ASIL_TARGET` shall select the mechanisms of section 18.2: 0 none, 1 the ASIL B set, 2 the ASIL D set. With value 0 no output of version 0.20 shall differ from version 0.20 in any cycle. | REF-012, HSR-14, HSR-15 | All configurations | TEST-021; equivalence check against the RTL of version 0.20; parameter check at elaboration |
+| REQ-SAFE-002 | Each word of the controller TX, controller RX and XIP response FIFO shall carry a CRC-8 over the word, its flags and a count that both sides keep and that is not sent. A wrong word shall not be used as good data. | HSR-01 | CFG-ASIL-B, CFG-ASIL-D | TEST-023 |
+| REQ-SAFE-003 | Indirect commands, XIP requests, the AXI configuration, the serial control bundle and the completion status shall cross with a CRC over every field, `rx_delay` and `sclk_wait` included. A command or request with a wrong code shall be refused before chip select falls. | HSR-02 | CFG-ASIL-B, CFG-ASIL-D | TEST-024 |
+| REQ-SAFE-004 | The serial logic and the AXI logic (values 1 and 2) and the APB logic (value 2) shall run in lockstep. A lockstep region shall have one clock, no synchronizer inside, and only inputs and outputs of that clock. The copy shall get its inputs 2 cycles late and shall be compared with the main outputs delayed by 2 cycles; the functional outputs shall not be delayed. With value 2 the APB region shall include the interrupt logic, the FIFO levels and the DMA requests. | HSR-03, HSR-04; REC-14 of REF-012 | CFG-ASIL-B, CFG-ASIL-D | TEST-025; structure check of the netlist |
+| REQ-SAFE-005 | The serial inputs shall be sampled by two separate sets of flops of `i_clk_serial` outside the lockstep, for every `rx_delay`, and the two results shall be compared. The function shall not add a cycle to the read path. | HSR-05 | CFG-ASIL-B, CFG-ASIL-D | TEST-026 |
+| REQ-SAFE-006 | An XIP burst or an indirect command that runs longer than its programmed limit shall end with an error and put the IP into fail-stop. This includes a command that waits with `sclk_wait = 1`. | HSR-06 | CFG-ASIL-B, CFG-ASIL-D | TEST-027, TEST-032 |
+| REQ-SAFE-007 | Every writable configuration register shall be checked in every cycle by one parity bit per byte (value 1) or by an inverted copy (value 2). | HSR-07 | CFG-ASIL-B, CFG-ASIL-D | TEST-028 |
+| REQ-SAFE-008 | With value 2 the AXI read address, the AXI read beat, the APB address, the APB write data and the APB read data shall carry the codes of section 6.7. An access with a wrong code shall end with an error and change nothing. An APB address that is held inside the IP shall be compared with the bus address until the access ends; a difference shall raise the alarm and shall not keep PREADY LOW. | HSR-08 | CFG-ASIL-D | TEST-029 |
+| REQ-SAFE-009 | With value 2 the signals to the pads shall be compared with the engine flops while a command runs. | HSR-09 | CFG-ASIL-D | TEST-030 |
+| REQ-SAFE-010 | Each alarm shall be latched in its own clock domain, cross to APB through its own synchronizer, set its bit of `qspi_alm` and drive the dual-rail output `o_safety_alarm_p`/`o_safety_alarm_n`. | HSR-10 | CFG-ASIL-B, CFG-ASIL-D | TEST-023 to TEST-031 |
+| REQ-SAFE-011 | Software shall be able to inject one error into each checker of SM-04 to SM-14 that the build contains. An injection shall need a key, act once, be refused while the IP is busy, and never change data or enter fail-stop. | HSR-16 | CFG-ASIL-B, CFG-ASIL-D | TEST-031 |
+| REQ-SAFE-012 | The IP shall raise no alarm in fault-free operation. | REF-012 | CFG-ASIL-B, CFG-ASIL-D | TEST-022 |
+| REQ-SAFE-013 | In fail-stop the controller engine shall leave every wait and every running command without a further SCLK edge at the output, and the command or burst shall end with an error and without `done`. Both DMA requests shall be 0 until the reset. | HSR-06; user-approved plan 2026-12-29 | CFG-ASIL-B, CFG-ASIL-D | TEST-032 |
 
 ## 4. Features and configurations
 
@@ -216,6 +233,8 @@ Record exact title, revision, document ID, controlled location/URL, and applicab
 | CFG-DUAL-CTRL | Dual-SPI controller; 1-1-2 and 1-2-2 | Target role, Quad/QPI | APB4 CSR/FIFO and AXI4 XIP; widths per section 8 | Two-lane flash/peripheral transfers | Instruction/address/data phases, lane direction and timing |
 | CFG-QUAD-CTRL | Quad-SPI controller; 1-1-4 and 1-4-4 | Target role, Dual/QPI | APB4 CSR/FIFO and AXI4 XIP; widths per section 8 | Four-lane flash/peripheral transfers with serial command | Instruction/address/data phases, lane direction and timing |
 | CFG-QPI-CTRL | QPI controller; 4-4-4 | Target role, Standard/Dual/other Quad phase formats | APB4 CSR/FIFO and AXI4 XIP; firmware enters/exits flash QPI with indirect commands | Four-lane command, address and data transfers | Firmware command entry/exit, device-specific reset recovery, phase alignment and XIP reads |
+| CFG-ASIL-B | A controller configuration above, with `PARA_ASIL_TARGET = 1` | SM-09, SM-10B, SM-11 and SM-14 | Adds the alarm and reset monitor outputs; the bus codes are unused | ASIL B target | TEST-021 to TEST-028, TEST-031, TEST-032 |
+| CFG-ASIL-D | A controller configuration above, with `PARA_ASIL_TARGET = 2` | SM-08 (replaced by SM-09) | As CFG-ASIL-B, with bus codes on AXI and APB | ASIL D target | TEST-021 to TEST-032 |
 
 
 ## 5. Architecture
@@ -236,6 +255,7 @@ Record exact title, revision, document ID, controlled location/URL, and applicab
 | FIFO level and DMA request | Counts the words of the selected FIFO pair, compares them with the thresholds, and runs the DMA request/acknowledge handshake. | FIFO pointers on the APB side, thresholds, DMA acknowledge; levels, interrupt conditions and DMA requests | `i_clk_apb` | Level registers and request state |
 | Serial pin mux | Selects controller or target IO drive/enable; samples common IO inputs. Controller SCLK/CS outputs and target SCLK/CS inputs remain separate top-level signals for SoC pad mapping. | Role select, both engine IO drives/enables and external IO input | Role is APB-controlled; engine data is clock-domain local | Output-enable and lane-direction state |
 | Reset/CDC support | Synchronizes reset release and transfers commands, status and events across asynchronous domains; AFIFO carries payload data. | APB, AXI, controller, target clocks and reset | Each destination clock domain | Synchronizers, mailboxes and async FIFO pointers |
+| Safety section | Checks codes, compares the lockstep copies, guards the registers, limits the run time, collects the alarms and holds fail-stop (section 18.2). Built only with `PARA_ASIL_TARGET` 1 or 2. | Signals of the blocks above; alarm outputs; bus codes | One part in each of APB, AXI and `i_clk_serial` | Copies, codes, alarm latches, watchdog counters |
 
 ### 5.2 Block diagram
 
@@ -253,7 +273,7 @@ How to read the diagram:
 - An arrow points from the block that starts the transfer to the block that answers. Section 6.4 lists the signals behind each name.
 - An arc marks two lines that cross without a connection.
 
-To keep the diagram readable, it leaves out four one-bit status synchronizers, two tie cells and a few status signals. Section 6.4 lists them.
+The diagram shows a build with `PARA_ASIL_TARGET = 0`; the safety section is not drawn. To keep the diagram readable, it also leaves out four one-bit status synchronizers, two tie cells and a few status signals. Section 6.4 lists them.
 
 ### 5.3 Transaction and dataflow
 
@@ -272,6 +292,7 @@ To keep the diagram readable, it leaves out four one-bit status synchronizers, t
 3. XIP and indirect operations use only the controller engine. Requests while target role is selected or target CS is active are rejected without controller pin activity.
 4. XIP supports one outstanding burst; accepted bursts are atomic under round-robin arbitration with indirect work.
 5. Each role has separate TX/RX queues. The APB FIFO data window accesses only the queue pair selected by `qspi_ctrl.role`.
+6. In fail-stop (values 1 and 2 of `PARA_ASIL_TARGET`) all controller chip selects are HIGH and all output enables are 0 until the IP is reset.
 
 ### 5.5 Idle and role change
 
@@ -373,6 +394,15 @@ The IP is **idle** when `qspi_sts.busy` reads 0. Section 11.3 lists what sets `b
 | `i_dma_tx_ack` | Input | 1 | Acknowledges the TX burst | CLK-APB | pulse | 0 | One cycle, with or after the last FIFO access of the burst; ignored without a request | All |
 | `o_dma_rx_req` | Output | 1 | Requests a DMA burst out of the RX FIFO of the selected role | CLK-APB | level | 0 | HIGH until `i_dma_rx_ack` is sampled HIGH (section 6.3) | All |
 | `i_dma_rx_ack` | Input | 1 | Acknowledges the RX burst | CLK-APB | pulse | 0 | As `i_dma_tx_ack` | All |
+| `o_safety_alarm_p`, `o_safety_alarm_n` | Output | 1 each | Dual-rail safety alarm: 1/0 alarm, 0/1 no alarm, equal rails are a fault of the output | CLK-APB | level | 0/1; constant with `PARA_ASIL_TARGET` 0 | Active while any alarm bit of `qspi_alm` is 1 or the IP is in fail-stop; each rail is a flop | CFG-ASIL-B, CFG-ASIL-D |
+| `o_rst_n_apb_mon`, `o_rst_n_axi_mon`, `o_rst_n_serial_mon` | Output | 1 each | Synchronized internal resets, for the reset monitor of the SoC (section 18.3) | Domain of the reset | reset observation | 0 in reset; constant 0 with `PARA_ASIL_TARGET` 0 | Not for use as a functional reset | CFG-ASIL-B, CFG-ASIL-D |
+| `i_axi_ar_code` | Input | 8 | Code of the AXI read address channel (section 6.7) | CLK-AXI | data | Any value without ARVALID | Valid with ARVALID and stable until ARREADY. Unused, tie to 0, with `PARA_ASIL_TARGET` 0 or 1 | CFG-ASIL-D |
+| `o_axi_r_code` | Output | `PARA_AXI_DATA_W / 4` | One code for each 32-bit lane of the AXI read beat (section 6.7) | CLK-AXI | data | 0 with `PARA_ASIL_TARGET` 0 or 1 | Valid with RVALID; combinational from the R outputs | CFG-ASIL-D |
+| `i_apb_a_code` | Input | 8 | Code of the APB address and control (section 6.7) | CLK-APB | data | Any value without PSEL | From SETUP to the end of the transfer, like PADDR. Unused, tie to 0, with `PARA_ASIL_TARGET` 0 or 1 | CFG-ASIL-D |
+| `i_apb_w_code` | Input | 8 | Code of the APB write data and strobes (section 6.7) | CLK-APB | data | Any value without a write | As `i_apb_a_code`; ignored for a read | CFG-ASIL-D |
+| `o_apb_r_code` | Output | 8 | Code of PRDATA and PSLVERR (section 6.7) | CLK-APB | data | 0 with `PARA_ASIL_TARGET` 0 or 1 | Valid when PREADY ends a transfer, for writes too | CFG-ASIL-D |
+
+The last seven rows are new in version 0.21 and are not in the RTL yet.
 
 ### 6.3 Protocol behavior
 
@@ -389,7 +419,7 @@ Errors of these commands follow ERR-004. When the TX FIFO is empty at the start,
 **DMA handshake (REQ-IF-007).** All four signals belong to `i_clk_apb`.
 
 1. The request rises when its enable is 1 and its level condition is true.
-2. It stays HIGH, also when the level changes, until the acknowledge is sampled HIGH or the enable is cleared.
+2. It stays HIGH, also when the level changes, until the acknowledge is sampled HIGH, the enable is cleared or the IP enters fail-stop (section 18.2).
 3. The DMA makes the FIFO accesses of the burst and pulses the acknowledge for one cycle, with or after the last access.
 4. The request is LOW in the next cycle and stays LOW until the level includes all accesses up to the acknowledge. Then rule 1 applies again.
 
@@ -485,6 +515,7 @@ Connections that the diagram leaves out:
 | Role change | `u_sts_irq` → `u_apb_decode`; `u_fifo_route` → `u_sts_irq` | `w_role_lock`; `w_role_veto_event` | `i_clk_apb` |
 | Target enable | `u_tgt_cfg` → `u_sts_irq` | `w_target_apb` | `i_clk_apb` |
 | Constants | `u_tie_protect_en`, `u_tie_slverr_en` → `u_csr_qspi` | `w_tie_protect_en`, `w_tie_slverr_en` | Static |
+| Safety signals (`PARA_ASIL_TARGET` 1 or 2) | Checkers → alarm collector → `u_csr_qspi`, alarm pins, pin mux, engine, bus blocks; `u_csr_qspi` → checkers for the injection | Names are fixed with the RTL | Alarms, fail-stop levels and injection requests: CDC-007 |
 
 Target sample/shift clock structure: [draw.io source](figures/block_diagram/qspi_target_split_clock.drawio) and [diagram specification](figures/block_diagram/qspi_target_split_clock.json).
 
@@ -513,6 +544,8 @@ Target sample/shift clock structure: [draw.io source](figures/block_diagram/qspi
 
 An interrupt handler for `tx_lvl` clears its enable when it has no more data to send. The last words of a receive command may stay below `rx_thr`: software reads them after `done`, or it chooses a length that is a multiple of the burst.
 
+**Added sources with `PARA_ASIL_TARGET` 1 or 2.** `tx_err`: a TX FIFO word had a wrong code. `rx_err`: the two samples of the serial inputs differed in an indirect read. `fl_err`: a command or its completion had a wrong code, a watchdog ended the command, or the IP was or went into fail-stop. `done` is not set in any of these cases. The alarms themselves have no interrupt cause; they use the alarm pins and `qspi_alm`.
+
 APB accesses that return PSLVERR set no cause.
 
 **Injection.** A 0 to 1 change of a `qspi_irq_inj` bit sets the matching `qspi_irq_raw` bit one `i_clk_apb` cycle after the injection bit changes. From there an injected cause behaves like a hardware cause: the enable masks it, and W1C clears it even while the injection bit is still 1. To inject again, write 0 and then 1. Writing 1 over 1 or returning to 0 has no effect (BUG-046). The bits `tx_lvl` and `rx_lvl` are different: the raw bit reads 1 for as long as the injection bit is 1, and the injection does not raise a DMA request.
@@ -534,7 +567,7 @@ Example: at 600 MHz with `cs_high = 0`, CS stays high for at least 5 cycles, 8.3
 - Output enables and data change only on shift edges. In CPHA = 0 the first bit is driven when CS falls. At the end of the last driven phase, the shift edge that starts dummy cycles or read data releases all lanes, so the flash may drive from the next half period.
 - An aborted command (TX underflow, RX overflow) uses the same hold and high times.
 - With an RX sample delay a read uses the larger of `cs_hold` and `rx_delay` in place of `cs_hold` in this table, so that CS rises after the last delayed sample is stored. Commands without read data use `cs_hold`.
-- While SCLK waits (`sclk_wait`, or a full XIP response queue) SCLK is at its idle level and CS stays LOW without a time limit. When a late TX word ends the wait, its first bit is on the lines at least `H` cycles before the next SCLK sample edge.
+- While SCLK waits (`sclk_wait`, or a full XIP response queue) SCLK is at its idle level and CS stays LOW without a time limit, except for the watchdogs of `PARA_ASIL_TARGET` 1 and 2 (section 18.2). When a late TX word ends the wait, its first bit is on the lines at least `H` cycles before the next SCLK sample edge.
 
 **RX sample delay.** With `D = rx_delay` the serial inputs are sampled `D` cycles after the SCLK sample edge. `T` is the period of `i_clk_serial`; the round trip runs from the SCLK shift edge at the IP output through pad, board, flash output delay, board and pad to the IP input.
 
@@ -561,6 +594,25 @@ When the external controller is this IP in controller role with CPHA = 0, the la
 
 In simulation (all four modes; 4, 5, 8 and 16 bits) three shift edges between the FIFO write and the first bit of the word were enough. The fourth period covers a write that arrives close to an SCLK edge.
 
+### 6.7 Bus codes of the ASIL D build
+
+With `PARA_ASIL_TARGET = 2` the bus managers send and check an 8-bit code (SM-11). The code is a CRC with polynomial `0x07`, start value `0x00`, most significant bit first, and all bits inverted at the end; the code of an all-zero word is therefore not zero. The covered bits are listed from the most significant bit.
+
+| Code | Covered bits, first bit on the left | Checked by |
+|---|---|---|
+| `i_axi_ar_code` | ARADDR, ARID, ARLEN, ARSIZE, ARBURST, ARLOCK | IP |
+| `o_axi_r_code[8n+7:8n]` | RID, RLAST, RRESP, RDATA`[32n+31:32n]` | AXI manager, while RVALID is 1 |
+| `i_apb_a_code` | PPROT, PWRITE, PADDR | IP |
+| `i_apb_w_code` | PSTRB, PWDATA | IP, for a write |
+| `o_apb_r_code` | PSLVERR, PRDATA | APB manager, at the end of each transfer |
+
+- A read burst with a wrong address code gets SLVERR on every beat and starts no flash command.
+- An APB transfer with a wrong code ends with PSLVERR. It writes no register, starts nothing and moves no FIFO pointer.
+- The APB code is checked in the SETUP cycle and the result is registered. The decode then starts one cycle later, so **every APB transfer of this build has one more wait state** than in the other builds. A DMA controller that uses the FIFO windows sees it too, and it has to send and check the codes like every other manager.
+- The IP holds the APB address in flops from the SETUP cycle on and compares it with the bus in every ACCESS cycle in which the decode uses it. A difference sets `qspi_alm.bus_apb`, and the transfer still ends. The access itself is not corrected: a wrong register may already have been read or written.
+- The AXI write channels have no code, because the IP uses none of their data and answers every write with SLVERR. The attribute signals ARCACHE, ARPROT, ARQOS and ARREGION are ignored and not covered.
+- READY and VALID signals and the four DMA signals have no code. A fault on a handshake ends in a protocol error or a timeout: the watchdogs of the IP cover its own side, and the SoC needs its own bus timeout.
+
 ## 7. Clock, reset, and power
 
 ### 7.1 Clock domains
@@ -583,9 +635,12 @@ In simulation (all four modes; 4, 5, 8 and 16 bits) three shift edges between th
 | CDC-003 | AXI XIP to serial engine | XIP request/address, response/data and ownership | One request mailbox and one dual-clock response FIFO (`m_qspi_cdc`); one outstanding burst | Reuse `m_vlsit_rst_sync` in AXI and serial domains | CDC/RDC analysis and AXI ordering/backpressure assertions |
 | CDC-004 | APB control/FIFO to serial engine | Configuration snapshots, indirect commands, completion/status and TX/RX FIFO data | Request/acknowledge mailbox plus `m_qspi_async_fifo` dual-clock FIFOs; source dependencies listed in `rtl/filelist.f` | Reuse `m_vlsit_rst_sync` in APB and serial domains | CDC/RDC analysis, FIFO pointer checks and command ordering tests (TC_TOP_CMD_ORDER) |
 | CDC-006 | FIFO pointers to the APB level counters | Gray pointers of the four TX/RX FIFOs | The synchronizers that `m_qspi_async_fifo` already has; no new crossing | As CDC-002 and CDC-004 | CDC/RDC analysis; TEST-020 compares the levels with a scoreboard |
+| CDC-007 | Between APB, AXI and `i_clk_serial`: safety signals (`PARA_ASIL_TARGET` 1 or 2) | Alarms and their acknowledge, fail-stop levels, injection requests | Levels from flops, one two-flop library synchronizer (`m_qspi_sync_bus`) for each bit, outside every lockstep region. The bits are independent: each is held until its receiver has answered or, for fail-stop, until reset. No receiver combines two of them into one value | Reset of the receiving domain | CDC review; TEST-023 to TEST-032 with jitter in every synchronizer |
 | CDC-005 | APB and target CS to target sample/shift clocks | Target enable, CPHA, bit order, word length, edge selector; TX-head valid/token | Quasi-static APB flops: the edge selector and CPHA change only while the target is disabled, enable and framing only while the synchronised target CS is inactive. The TX-head valid/token are held by two flops clocked by the CS-active edge; any mixture of the two reads as no head (BUG-036) | Target reset | `constraints/m_qspi.sdc` bounds CS-to-SCLK paths to half an SCLK period; integration keeps CS-active to the first SCLK edge long enough for the CS flops to resolve and the APB framing to settle (three `i_clk_apb` periods plus the flop resolution time) |
 
 Every synchroniser in the IP is a library cell, `VLSIT_CELL_SYNC_2FF_RN`. Each FIFO Gray pointer and the target CS have one synchroniser for each destination domain, and all users in that domain take the same copy, so two copies can never disagree in one decision (CDC review finding F-01). This covers the mailbox request and acknowledge toggles, the TX-head acknowledge, and the target CS and partial-word flag into APB (BUG-033). `rx_delay`, `no_opcode`, `duplex` and `sclk_wait` cross inside the existing command and XIP profile bundles. A multi-bit value never crosses as independent bits: CTRL `{cpol, en, role}` goes to the serial engine as one mailbox bundle, re-sent whenever it changes, like the XIP profile (BUG-034, BUG-015). An indirect command stays in APB until the serial domain has acknowledged the newest CTRL value, so it never overtakes the CTRL write before it (BUG-052). The IP contains no latch (BUG-036).
+
+With `PARA_ASIL_TARGET` 1 or 2 the payloads of the mailboxes and FIFOs of CDC-001, CDC-003 and CDC-004 carry their code beside the data in the same bundle, so the structure of these crossings does not change. Both configuration mailboxes are also sent again every 32768 `i_clk_apb` cycles.
 
 ### 7.3 Reset domains and sequencing
 
@@ -609,6 +664,8 @@ Every synchroniser in the IP is a library cell, `VLSIT_CELL_SYNC_2FF_RN`. Each F
 - The target stays disabled until its reset is released and the synchronized CS is inactive. A frame that is already running is ignored: IO1 stays released and no word is stored (BUG-051).
 - XIP reads shall start only after all resets are released and the settings have settled (section 11.2). An AXI manager that boots from the XIP window shall be held until then.
 
+**Clock and reset supervision.** The IP contains no clock monitor and no reset monitor. A stopped clock also stops the checkers of that domain. For an ASIL target the SoC shall add both monitors as section 18.3 defines them.
+
 ### 7.4 Power intent (if applicable)
 
 No internal power-domain sequencing, retention, isolation, or power-state control is selected for this IP. SoC-level power intent is owned by the integrator. If the block or its pads can be powered down independently, the integrator adds isolation around the IP and resets it after power-up (DEC-007). The IP needs no change for this.
@@ -625,6 +682,7 @@ No internal power-domain sequencing, retention, isolation, or power-state contro
 | `PARA_XIP_SIZE_BYTES` | Size of the AXI XIP window in bytes | `0x00000000` (disabled until overridden) | 0–`0xFFFFFFFF`; zero disables the window | `base + size` must be within the 32-bit XIP aperture; upper AXI address bits must be zero when `PARA_AXI_ADDR_W > 32` | Range checking and flash address translation |
 | `PARA_NUM_CS` | Controller chip-select output count | 1 | 1–16 (4-bit field `qspi_cs_cfg.cs_sel`) | Target role has exactly one external target CS input; SoC pads constrain count | Width of `o_spi_cs_ctrl_n` |
 | `PARA_FIFO_DEPTH` | Entries in each TX/RX/XIP asynchronous queue | 16 | Power of two, minimum 2; timing and area are checked up to 64 (section 13); a larger value elaborates but needs its own timing check | CDC and latency/burst tolerance (DEC-004/005/010) | Storage, backpressure and area |
+| `PARA_ASIL_TARGET` | Set of safety mechanisms (section 18.2) | 0 | 0 = none, 1 = ASIL B set, 2 = ASIL D set | Every combination with the other parameters is legal. With 1 and 2 the duties of section 18.3 apply | Adds logic, alarm outputs and the registers `0x44` to `0x5C`; 2 also uses the bus codes and adds one APB wait state. Specified in version 0.21, not in the RTL yet |
 
 | Configuration | Parameter overrides | Features/interfaces | Expected hierarchy | Elaboration/lint/synthesis target |
 |---|---|---|---|---|
@@ -669,7 +727,8 @@ Every parameter range above is checked during elaboration: an out-of-range value
 | XIP_READ | AXI4 INCR read accepted while XIP is enabled and controller role is selected | CDC request to serial engine; serialize configured opcode/address/mode/dummy/data phases in the selected 1-1-1/dual/quad/QPI format; flash address is `ARADDR - PARA_XIP_BASE_ADDR`; one outstanding burst, default maximum 16 beats | Last R beat accepted; an unsupported or out-of-window burst returns SLVERR on every beat without a flash command | Read sizes are byte/halfword/word on the default 32-bit bus; flash internal status is firmware-managed |
 | INDIRECT_CMD | Software programs command/address/length/direction and starts through APB4/FIFO path | Execute exactly the configured serial phases, consume TX FIFO or produce RX FIFO bytes as selected; firmware sequences WREN/status/retry commands separately | `done` marks completion of this serial command/data phase | No device-specific busy polling; XIP and indirect arbitration is round-robin, burst is atomic after grant |
 | DATA_ONLY_CMD | As INDIRECT_CMD with `no_opcode = 1` | CS falls, `byte_count` units move, CS rises. `duplex = 1`: send and receive. `duplex = 0`, `rd = 0`: send only, IO1 is ignored. `duplex = 0`, `rd = 1`: receive only, IO0 is driven HIGH and the TX FIFO is not used | `done` after the last unit is stored and the CS hold time; abort as in ERR-004 | Uses the CPOL/CPHA, bit order and word length of STD_CTRL |
-| SCLK_WAIT | Indirect command with `sclk_wait = 1`, at a word boundary: the TX FIFO is empty and a word is due, or the RX FIFO has no guaranteed room for the next word | SCLK stays at its idle level, CS and the output enables keep their value | A TX word is available and RX room is guaranteed; no time limit | `busy` stays 1; no error cause is set |
+| SCLK_WAIT | Indirect command with `sclk_wait = 1`, at a word boundary: the TX FIFO is empty and a word is due, or the RX FIFO has no guaranteed room for the next word | SCLK stays at its idle level, CS and the output enables keep their value | A TX word is available and RX room is guaranteed; no time limit with `PARA_ASIL_TARGET` 0, otherwise at the latest the watchdog limit, which leads to FAIL_STOP | `busy` stays 1; no error cause is set |
+| FAIL_STOP | `PARA_ASIL_TARGET` 1 or 2: a lockstep, register, pad or watchdog alarm (ERR-011) | All controller chip selects HIGH, all output enables 0, both DMA requests 0; the engine leaves its wait or command. New commands and XIP bursts are refused; APB registers and FIFO windows stay accessible | Reset of all domains together (RST-ALL) | Open burst ends with SLVERR, running command with `fl_err`; alarm pins active |
 
 ### 10.2 Operations
 
@@ -734,6 +793,8 @@ Each XIP burst is a complete flash command; there is no prefetch and no merging 
 
 The FIFO wrapper `m_qspi_async_fifo` uses the pointer and flag modules `m_vlsit_afifo_wr` and `m_vlsit_afifo_rd` of the shared FIFO unchanged; full/empty, overflow/underflow and pointer reset follow that implementation. The wrapper synchronizes each Gray pointer once with `m_vlsit_afifo_sync` (two-flop cell) and gives that copy to the shared modules and to its own flags and level outputs. The synchronizers inside the shared modules are therefore set to bypass (`PARA_AFIFO_CELL_TYPE = 0`), and the inputs of the software reset handshake, which the bypass also covers, are tied to 0. The storage is `m_qspi_fifo_mem`, a flop array written through a registered one-hot write pointer and read through a registered one-hot read pointer that selects the current and the next entry (BUG-039); it behaves like the storage of `m_vlsit_afifo_top`. The outputs `o_full_thr`, `o_empty_thr`, `o_mem_wr_addr` and `o_mem_rd_addr` of the shared modules are left open because the wrapper derives the write level, the read-side full flag and both selects itself. A write threshold above one follows the FIFO after four write clocks; its only user, the XIP response FIFO, writes full words at least 16 `i_clk_serial` cycles apart. The FIFO is show-ahead (001_AsyncGrayFIFO DEC-022): while it is not empty the read data already shows the oldest entry, so every consumer takes the word on the same read-clock edge that asserts the pop; the read latency is 0 read-clock cycles. The IP is verified with 001_AsyncGrayFIFO commit `68f6a485c0f8`, pinned by the `// DEPENDENCY` line of `rtl/filelist.f` (BUG-037). The FIFO's `o_rd_blk` output is left open because the FIFO software reset is tied off. A different FIFO commit is not supported until `TC_AFIFO_CONTRACT` and the full bug regression pass on it; `TC_AFIFO_PIN` fails while the checked-out commit differs from the pin. FIFO payload is not reset; reset clears validity/pointers and discards in-flight transfers. AXI XIP response ordering follows the single outstanding burst and AXI R-channel backpressure rules in DEC-002.
 
+With `PARA_ASIL_TARGET` 1 or 2 the entries of MEM-001, MEM-002 and MEM-005 are 8 bits wider for their code (SM-04). The target FIFOs have no code.
+
 ## 11. Register and programming model
 
 
@@ -746,8 +807,8 @@ The workbook is the authority for addresses, access types, reset values and enco
 |---|---|
 | CSR workbook file | [`qspi_CSR_Specification_RTL.xlsx`](qspi_CSR_Specification_RTL.xlsx) beside this specification |
 | Sheet used for this IP | `CSR` |
-| Workbook revision / date | Updated 2026-12-27 for version 0.20 (`qspi_io_cfg`, `qspi_fifo_thr`, `qspi_fifo_lvl` and `qspi_dma` added; `no_opcode`, `duplex`, `tx_lvl` and `rx_lvl` added; `ver_minor` 1). Before that 2026-12-23 (`qspi_id` added, `qspi_sts.busy` defined, descriptions of `qspi_len.byte_count` and the interrupt causes updated); `qspi_ctrl` lane-format bits are reserved, indirect and XIP formats are transaction-specific, and `fl_err` follows the flash-agnostic behavior |
-| CSR generator | APB-CSR-Generator v3.3 local source tree based on commit `6a39186` (committed later as `2d651c0`, which reproduces the output); output is in `rtl/csr/`, manifest in `spec/csr/CSR_GENERATED.md`. Regenerated on 2026-12-28 from the version 0.20 workbook: 19 registers, 95 ports |
+| Workbook revision / date | Updated 2026-12-29 for version 0.21 (seven safety registers at `0x44` to `0x5C` added; the description of `sclk_wait` names the watchdog). Before that 2026-12-27 for version 0.20 (`qspi_io_cfg`, `qspi_fifo_thr`, `qspi_fifo_lvl` and `qspi_dma` added; `no_opcode`, `duplex`, `tx_lvl` and `rx_lvl` added; `ver_minor` 1). Before that 2026-12-23 (`qspi_id` added, `qspi_sts.busy` defined, descriptions of `qspi_len.byte_count` and the interrupt causes updated); `qspi_ctrl` lane-format bits are reserved, indirect and XIP formats are transaction-specific, and `fl_err` follows the flash-agnostic behavior |
+| CSR generator | APB-CSR-Generator v3.3 local source tree based on commit `6a39186` (committed later as `2d651c0`, which reproduces the output); output is in `rtl/csr/`, manifest in `spec/csr/CSR_GENERATED.md`. Regenerated on 2026-12-28 from the version 0.20 workbook: 19 registers, 95 ports. The version 0.21 workbook gives 26 registers and 162 ports and is generated into `rtl/csr/` together with the safety RTL |
 | CSR module name | `m_vlsit_csr_qspi` (generated CSR module) |
 | Register prefix | `qspi`, selected by user |
 | Asynchronous | `0`: generated CSR bank is synchronous to APB; bus-to-engine CDC is outside the generated CSR logic |
@@ -765,7 +826,7 @@ Workbook requirements:
 
 Software uses the names from the CSR workbook. Startup loads the chosen flash profile before enabling XIP; indirect program/erase uses the FIFO windows and command controls; role changes follow section 5.5. Firmware enters/exits QPI through indirect commands before selecting 4-4-4 framing. Detailed command sequences depend on the selected flash part.
 
-**New offsets in version 0.20.** The workbook defines the fields. Offsets `0x3C` and `0x40` stay free because 033_OSPI_Controller uses them, and `0x44` to `0x5C` are reserved for safety registers.
+**New offsets in version 0.20.** The workbook defines the fields. Offsets `0x3C` and `0x40` stay free because 033_OSPI_Controller uses them, and `0x44` to `0x5C` hold the safety registers (section 11.3).
 
 | Offset | Register | Fields |
 |---|---|---|
@@ -786,6 +847,17 @@ With the 8-bit word length four bytes share one FIFO word, and `byte_count = 4 x
 
 **XIP settling time.** CTRL and the XIP profile reach the AXI and serial domains through mailboxes, and an AXI read does not wait for them. After the last reset release and after each write to `qspi_ctrl`, `qspi_clkdiv`, `qspi_cs_cfg` `qspi_io_cfg` or the XIP registers, software shall wait 12 `i_clk_apb` cycles plus 12 cycles of the slower of `i_clk_axi` and `i_clk_serial` before the next XIP read. An earlier read uses the previous profile, or returns SLVERR without a flash access when XIP is not yet enabled in both domains; such a read may be repeated. In simulation 8 cycles of each clock were always enough with a serial period of 0.6 to 8 times the APB period; the rest is margin for the synchronizers. Indirect commands need no wait (BUG-052).
 
+**Start-up of a safety build** (`PARA_ASIL_TARGET` 1 or 2). The present sequences work unchanged. Software adds these steps after each reset and before the first safety-relevant transfer:
+
+1. Read `qspi_safe_cap` and compare it with the expected build.
+2. Set `qspi_wdt_axi` and `qspi_wdt_apb` for the real clock frequencies. The reset values do not fit every clock. Each limit shall be 5 ms at most and longer than the longest legal transfer. A command also counts the time in which it waits for an XIP burst or, with `sclk_wait = 1`, for its FIFO. An XIP read waits while an indirect command owns the serial engine, so the AXI limit shall also exceed the longest indirect command that can run at the same time as XIP reads. A transfer that reaches its limit puts the IP into fail-stop.
+3. Test each checker that the build contains: write `0xA55C` to `qspi_err_key`, set one bit of `qspi_err_inj`, check that `refused` is 0, run one transfer that uses the checker, check that the matching bit of `qspi_alm` and the alarm pins are active, and clear the bit. A request with a wrong key, with more than one bit, for a checker that is not built, or while `qspi_sts.busy` is 1 is refused; a request while another one is pending is refused and cancels the pending one.
+4. Check that `qspi_alm` reads 0 and that the alarm pins are 0/1.
+
+An injected error changes only the compare input of its checker. The checkers whose real errors are recoverable then react as usual: for example, an injected `edc_xip` error ends its burst with SLVERR and an injected `crc_cmd` error refuses the command. An injected error never enters fail-stop. The request crosses into the clock of its checker: software waits at least 4 cycles of `i_clk_axi` and of `i_clk_serial` after the write before it starts the access that the checker shall find.
+
+**Longest command.** Software splits long commands so that each one ends before the limit. The largest legal command, 65535 words of 32 bits on one lane, takes 7.0 ms even at 300 MHz SCLK and therefore never fits into 5 ms.
+
 ### 11.3 CSR connection to the design
 
 
@@ -798,9 +870,24 @@ With the 8-bit word length four bytes share one FIFO word, and `byte_count = 4 x
 | FIFO data window | APB to TX FIFO; RX FIFO to APB | TX push `0x1000`; RX pop `0x1004`; target TX head `0x1008` | APB/serial crossings use dual-clock FIFO; target head payload is held stable until acknowledged | Custom APB logic, not generated CSR; 32-bit little-endian words |
 | Input and flow configuration (`qspi_io_cfg`) | CSR to engine | RX sample delay, SCLK wait enable | APB to controller engine with the command and the XIP profile | Snapshot at acceptance, as every other command setting |
 | FIFO threshold, level and DMA enable | CSR to level and DMA logic; level to CSR | Thresholds, levels, level conditions, DMA requests | `i_clk_apb` | Not part of the command snapshot: a write acts at once |
+| Safety status and control (`PARA_ASIL_TARGET` 1 or 2) | Checkers to CSR; CSR to watchdogs and injection | Alarm bits, fail-stop, injection key and select, two time limits | `i_clk_apb`; the AXI limit crosses with the XIP profile | Section 18.2; a hardware set in the same cycle as a W1C write wins |
 
 
 **Identification register.** `qspi_id` at offset `0x0038` is read-only and reads `0x51530101`: `ip_id` `[31:16]` = `0x5153` (ASCII "QS"), `ver_major` `[15:8]` = 1, `ver_minor` `[7:0]` = 1. `ver_minor` 0 marks an IP without the functions of version 0.20. The major version changes when existing software may stop working, the minor version for a compatible update. The values are constants of `m_qspi.sv`; writes are ignored. The register is not at offset `0x0000`, because `qspi_ctrl` is there and moving it would break existing software (BUG-044).
+
+**Safety registers.** Specified in version 0.21, not in the RTL yet. They exist only with `PARA_ASIL_TARGET` 1 or 2. With value 0 the addresses `0x44` to `0x5C` are unmapped: they read 0 and ignore writes, so software reads `qspi_safe_cap` to detect the build. An access to them shall then have no effect on any other register, in particular not on `0x60` to `0x6C`. `qspi_id` is the same for all values.
+
+| Offset | Register | Fields | Use |
+|---|---|---|---|
+| `0x0044` | `qspi_safe_cap` | `mechanisms` `[27:16]`, `asil_target` `[1:0]` | One bit for each mechanism, and the target; reads `0x065F0001` for value 1 and `0x0FEF0002` for value 2 |
+| `0x0048` | `qspi_alm` | `fail_stop` `[31]`, `pad` `[17]`, `capture` `[16]`, `bus_apb` `[15]`, `bus_axi` `[14]`, `csr` `[13]`, `wdt_apb` `[12]`, `wdt_axi` `[11]`, `dcls_apb` `[10]`, `dcls_axi` `[9]`, `dcls_ser` `[8]`, `crc_rsp` `[7]`, `crc_ctrl` `[6]`, `crc_cfg` `[5]`, `crc_req` `[4]`, `crc_cmd` `[3]`, `edc_xip` `[2]`, `edc_rx` `[1]`, `edc_tx` `[0]` | One sticky bit for each checker, write one to clear. While the error is still present the bit is set again. `fail_stop` is read-only and ends only with a reset |
+| `0x004C` | `qspi_err_key` | `key` `[15:0]` | Key `0xA55C`; hardware clears it after each injection request |
+| `0x0050` | `qspi_err_inj` | `sel` `[17:0]` | One bit for each checker, in the bit order of `qspi_alm`; hardware clears it |
+| `0x0054` | `qspi_err_inj_sts` | `refused` `[1]`, `armed` `[0]` | `armed`: the checker has not reported yet; `refused`: the last request was not accepted |
+| `0x0058` | `qspi_wdt_axi` | `limit` `[23:0]` | Limit of one XIP burst in `i_clk_axi` cycles; reset value 1 000 000, which is 5 ms at 200 MHz and 1.67 ms at 600 MHz |
+| `0x005C` | `qspi_wdt_apb` | `limit` `[23:0]` | Limit of one indirect command in `i_clk_apb` cycles; reset value 500 000, which is 5 ms at 100 MHz and 0.83 ms at 600 MHz |
+
+`qspi_alm` raises no interrupt cause. The SoC uses the alarm pins, or software reads the register.
 
 **Status register.** No bit of `qspi_sts` is stored or needs clearing; each one shows a current state, and `err_code` follows the sticky causes in `qspi_irq_raw`:
 
@@ -825,6 +912,8 @@ Sources in other clock domains reach APB through synchronizers, so `busy` follow
 | Address outside CSR `0x0000–0x0FFF` and data/head windows `0x1000`/`0x1004`/`0x1008` | Return PSLVERR |
 | `PPROT` attributes | Ignored; `i_protect_en=0` |
 | FIFO TX push / RX pop | TX write enqueues one 32-bit word if not full; RX read dequeues one word if not empty; full/empty returns PSLVERR and does not move pointers |
+| Transfer with a wrong bus code, `PARA_ASIL_TARGET = 2` | Return PSLVERR; no register, FIFO or command changes |
+| Wait states of `PARA_ASIL_TARGET = 2` | One more than in the other builds for every transfer (section 6.7) |
 | Reset | CSR reset values follow the workbook; local state/FIFO pointers clear and in-flight work is discarded; SoC resets requesters with the IP |
 
 ## 12. Error handling and recovery
@@ -837,8 +926,13 @@ Sources in other clock domains reach APB through synchronizers, so `busy` follow
 | ERR-004 | TX FIFO underflow or RX FIFO overflow during a controller operation; target RX FIFO full at a completed word; target TX underflow or partial RX word; invalid FIFO-window access | Controller stops at the next shift edge after the word boundary (underflow) or after the word that cannot be stored (overflow), applies CS hold, deasserts CS and aborts without `done`; sticky `tx_err`/`rx_err` reports loss and `fl_err` is not set. XIP never overflows: the response queue stalls SCLK. An indirect command with `sclk_wait = 1` waits in the same way and sets neither `tx_err` nor `rx_err`. Target drops newest complete word when full, sets sticky `rx_err`, and continues until CS deassertion; target TX underflow transmits ones; partial final RX word is discarded with sticky `rx_err`. APB full/empty accesses return PSLVERR without pointer movement. | Sticky TX/RX error events; level interrupt follows `qspi_irq_en` | Software checks status, refills/drains FIFO, clears raw event with W1C, then restarts or handles target-frame loss | Reset clears FIFO pointers and sticky causes; contents are invalid |
 | ERR-005 | External flash reports busy, rejects an opcode, or fails a program/erase operation | Not detected or interpreted by this flash-agnostic IP; indirect `done` only reports completion of the serial command/data phase | No IP interrupt is generated for flash-internal status | Firmware reads the device status with an indirect command and applies device-specific timeout/retry/recovery policy | Flash state and recovery are firmware/device responsibilities |
 | ERR-006 | `start` written while busy, invalid/reserved mode/format or an illegal data-only or full-duplex setting (REQ-MODE-013, REQ-MODE-014) at command acceptance, a command flushed because the controller was disabled or switched to target role, or a `role` write while busy or target CS active | Busy operation continues using its configuration snapshot. CSR writes stage values for later commands. Busy `start` is ignored and hardware-cleared; invalid operation is rejected before CS/SCLK: the command is consumed, no CS, SCLK or IO activity occurs and no `done` is raised. A flushed command ends without CS activity and without `done`; a vetoed role write keeps the role. All set sticky `fl_err`; APB write completes without PSLVERR. | `fl_err` contributes to `o_int_qspi` when enabled | Software waits for idle, selects a legal configuration, then starts again; clear `fl_err` by W1C | Reset clears local busy/config snapshot state; external flash mode is unchanged. Example B1: accept mode 0/8-bit, write mode 3/16-bit and `start` while busy; active frame remains mode 0/8-bit, rejected start is cleared and `fl_err=1`; next command uses mode 3/16-bit. |
+| ERR-007 | Wrong word of a FIFO, `PARA_ASIL_TARGET` 1 or 2 | XIP: SLVERR for this beat and the rest of the burst; the next burst is not affected. RX window: the word is removed and the read ends with PSLVERR. TX: the word is not sent and the command ends with `tx_err` and without `done`, also with `sclk_wait = 1` | Alarm bit `edc_xip`, `edc_rx` or `edc_tx`; `tx_err` | XIP: read again. RX: discard the transfer. TX: the damaged word stays at the head of the FIFO, so every later write command fails too: reset the IP | As ERR-004 |
+| ERR-008 | Wrong code of a command, XIP request, configuration copy, control bundle or completion | Command or request refused before CS falls, with `fl_err` or SLVERR. While a configuration copy is wrong, XIP reads (AXI copy) or all commands (serial copy) are refused. A damaged completion ends the command with `fl_err` and without `done` | Alarm bit `crc_cmd`, `crc_req`, `crc_cfg`, `crc_ctrl` or `crc_rsp`; `fl_err` | Clear the alarm and start again. A damaged configuration copy repairs itself at the next refresh, within 32768 `i_clk_apb` cycles | As ERR-004 |
+| ERR-009 | The two samples of the serial inputs differ | XIP: SLVERR for the rest of the burst. Indirect read or full duplex: `rx_err` | Alarm bit `capture`; `rx_err` | Discard the data and read again | As ERR-004 |
+| ERR-010 | Wrong code on an AXI read address or an APB transfer, or a wrong held APB address, `PARA_ASIL_TARGET = 2` | Wrong code: SLVERR on every beat, or PSLVERR; nothing changes. Wrong held address: the transfer ends, but it may have used the wrong register | Alarm bit `bus_axi` or `bus_apb` | Clear the alarm. After a wrong code repeat the access. The alarm bit does not tell the two APB cases apart, so without PSLVERR check the configuration or reset the IP | — |
+| ERR-011 | Lockstep difference, register guard, pad monitor or watchdog | **Fail-stop** (section 18.2): chip selects HIGH, all output enables 0, DMA requests 0. An open XIP burst ends with SLVERR and every later one gets SLVERR; a running command ends with `fl_err` and new ones are refused with `fl_err`. APB registers stay accessible | Alarm bit `dcls_ser`, `dcls_axi`, `dcls_apb`, `csr`, `pad`, `wdt_axi` or `wdt_apb`; `fail_stop` | Read `qspi_alm`, then reset the IP with all resets together (RST-ALL). Clearing the alarm bit does not leave fail-stop. The flash may have received part of a command: check or reset it | Leaves fail-stop |
 
-**A wait without end.** With `sclk_wait = 1` a command whose FIFO is never served keeps `busy = 1` and CS LOW. Software ends it by writing the missing TX words or reading the RX FIFO; `en = 0` does not stop a started command (section 5.5). A driver that uses the function needs its own time limit.
+**A wait without end.** With `sclk_wait = 1` a command whose FIFO is never served keeps `busy = 1` and CS LOW. Software ends it by writing the missing TX words or reading the RX FIFO; `en = 0` does not stop a started command (section 5.5). A driver that uses the function needs its own time limit. With `PARA_ASIL_TARGET` 1 or 2 the APB watchdog ends the wait, but with fail-stop: the IP cannot tell a hardware fault from a FIFO that is served too late.
 
 ## 13. Performance, power, and area
 
@@ -852,6 +946,8 @@ Sources in other clock domains reach APB through synchronizers, so `busy` follow
 
 
 The timing and area numbers in this section are from the RTL of 2026-12-28, with all functions of version 0.20 (`syn/SYN_REPORT_2026-12-28_r4.md`). The leakage values are from 2026-12-23 and were not calculated again.
+
+**Cost of the safety mechanisms.** All limits of this section, 600 MHz and 15 cells included, also apply to `PARA_ASIL_TARGET` 1 and 2. All values measured here are for the RTL of version 0.20, which corresponds to value 0. Estimate of the safety analysis for the additional area: 64 % for value 1 and 82 % for value 2; the related IP 033_OSPI_Controller needed more than its estimate. Expected extra time, from the same IP: 2 to 3 `i_clk_serial` cycles before each command for its check; one read-clock cycle after each word of the controller TX FIFO and of the XIP response FIFO; and with value 2 one wait state per APB transfer and one `i_clk_apb` cycle before a word of the controller RX FIFO becomes visible. These numbers are replaced by measurements of this IP when the RTL exists.
 
 **Frequency and logic depth.** `i_clk_apb`, `i_clk_axi` and `i_clk_serial` shall run at up to 600 MHz (1667 ps), and no register-to-register, input or output path shall have more than 15 cells, buffers and inverters included. The external target SCLK has only the depth limit. `syn/run_syn.sh` maps the IP to the FreePDK45 library and checks both limits in the default, XIP and largest configuration; `TC_TIMING_600` runs it. The check is a pre-layout estimate without wire load, clock tree or process corners, so the final process still needs its own timing sign-off. At divisor 0 the controller SCLK is 300 MHz; the usable SCLK also depends on the flash and board delays and on `rx_delay` (section 6.6).
 
@@ -926,6 +1022,27 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 | `m_qspi_event_sync` | Pulse crossing for the three controller error events (`m_vlsit_event_sync`) | `m_qspi/u_ctrl_event_sync` | `i_clk_serial` to `i_clk_apb` |
 | `m_qspi_sync_bus` | Two-flop synchronizers for independent level bits | `m_qspi/u_tgt_cs_sync_axi`, `u_tgt_cs_sync_apb`, `u_ctrl_sts_sync_apb`, `u_xip_sts_sync_apb`, `u_tgt_err_sync_apb` | Destination clock |
 
+**Planned modules of the safety section** (`PARA_ASIL_TARGET` 1 or 2; not in the RTL yet). The names may still change; the function and the clock of each part are fixed.
+
+| Module | Responsibility | Built with | Clock/reset domains |
+|---|---|---|---|
+| `m_qspi_crc` | CRC generator of all codes | 1, 2 | Combinational |
+| `m_qspi_edc_seq` | Word code with sequence count, one side of a FIFO (SM-04) | 1, 2 | One per instance |
+| `m_qspi_code_apb`, `m_qspi_code_axi`, `m_qspi_code_serial` | Codes of the crossing bundles, their check, refresh timer (SM-05) | 1, 2 | The domain in the name |
+| `m_qspi_xip_guard` | Removes the rest of a burst after a wrong word, holds the next request, starts the AXI time limit (SM-04, SM-07) | 1, 2 | `i_clk_axi` |
+| `m_qspi_dcls_cmp` | Input delay, output delay, compare and reset release of one lockstep region | 1, 2 | One per instance |
+| `m_qspi_dcls_serial`, `m_qspi_dcls_axi` | Copies of the serial and AXI logic (SM-06, SM-10A) | 1, 2 | `i_clk_serial` only; `i_clk_axi` only |
+| `m_qspi_dcls_apb` | Copy of the APB logic (SM-10B) | 2 | `i_clk_apb` only |
+| `m_qspi_capture_dup` | Second sampler of the serial inputs with compare (SM-13) | 1, 2 | `i_clk_serial` |
+| `m_qspi_csr_guard` | Parity or inverted copy of the writable registers (SM-08, SM-09) | 1, 2 | `i_clk_apb` |
+| `m_qspi_watchdog` | Time limit of a burst or a command (SM-07) | 1, 2 | One per instance |
+| `m_qspi_bus_code_axi`, `m_qspi_bus_code_apb` | Bus codes, compare of the held APB address (SM-11) | 2 | `i_clk_axi`; `i_clk_apb` |
+| `m_qspi_pad_mon` | Compare of the pad signals with the engine flops (SM-14) | 2 | `i_clk_serial` |
+| `m_qspi_fault` | Alarm latches, fail-stop and dual-rail output (SM-12) | 1, 2 | APB, AXI, serial |
+| `m_qspi_err_inj` | Key, one-shot control and transfer of the error injection (SM-12) | 1, 2 | APB, AXI, serial |
+
+The lockstep needs two changes of the present hierarchy without a change of function: the serial part of `m_qspi_indirect` becomes a module of its own, and the sampler that collects the received bits moves out of `m_qspi_controller_engine`.
+
 `m_qspi` is a pure structural wrapper: every flop and gate is in a submodule.
 
 ### 14.3 Synthesis assumptions
@@ -943,7 +1060,7 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 
 ### 15.1 Scope and strategy
 
-**Evidence today.** The test results are from the RTL of 2026-12-28, which has all functions of version 0.20. The `sclk_wait` runs of TEST-018 and TEST-019 are part of the TEST-020 program, which uses the same device models with random RX sample delays. The code coverage was measured on 2026-12-29 with the same RTL. Two suites run with Icarus Verilog; Verilator runs the simulation tests of both for code coverage.
+**Evidence today.** TEST-021 to TEST-032 are specified and not written: the safety mechanisms are not in the RTL yet. The test results are from the RTL of 2026-12-28, which has all functions of version 0.20. The `sclk_wait` runs of TEST-018 and TEST-019 are part of the TEST-020 program, which uses the same device models with random RX sample delays. The code coverage was measured on 2026-12-29 with the same RTL. Two suites run with Icarus Verilog; Verilator runs the simulation tests of both for code coverage.
 
 - Specification tests: `verification/tests/run_req_tests.sh` runs TEST-001..TEST-020 of section 15.2 with the checkers and coverage of section 15.3 in five configurations, TEST-017 also with an XIP window of 4 GiB - 4 KiB and TEST-018 to TEST-020 also with a FIFO depth of 2. The run of 2026-12-28 passed all 200 runs. Earlier runs found BUG-048 (XIP mode bits, TEST-001) and BUG-049 (false `fl_err`, TEST-009), which are fixed. Verification found three errors in the new RX sample delay before its first commit: CS rose too early when the data phase was shorter than the delay; SCLK stopped one word too late with CPHA = 1, divisor 0 and a full queue of depth 2; and a command with a longer delay than the one directly before it stored a word of that command again. TEST-018 covers all three and they are fixed. The checkers found no violation in 51,110 AXI read beats, 2,278,705 APB transfers, 24,501 serial commands and 20,741 DMA requests. 1770 of 1770 coverage bins were hit. The log with date, seeds, tool version and commit is `verification/sim/req_2026-12-28_r4/summary.txt`.
 - Bug tests: `verification/tests/run_bug_tests.sh` runs 50 testcases for the fixed defects, with structural checks for CDC cells, latches, scan control, SDC and timing. All 50 pass.
@@ -978,6 +1095,18 @@ Not done: formal proofs of properties (the comparison with the version 0.19 RTL 
 | TEST-018 | REQ-MODE-012, REQ-IF-008 | Flash model with an output delay that is independent of the IP; `rx_delay` 0–15; divisors 0, 1 and 3; all formats and SPI modes; indirect and XIP reads; RREADY stalls; RX FIFO full with and without `sclk_wait`; FIFO depth 2 | Data is correct inside the window of section 6.6 and wrong outside it; SCLK edges and transmit data do not move with `rx_delay`; CS rises after the last sample; no word is lost in a stall | Directed + constrained random | Controller and XIP configurations |
 | TEST-019 | REQ-MODE-013, REQ-MODE-014, REQ-IF-008 | Independent full-duplex peripheral model; four modes; 4–32 bits; both bit orders; 1 word, many words and 65535 words; send only and receive only; empty TX and full RX FIFO with and without `sclk_wait`; every illegal setting | Both directions carry the right words from the first bit; CS stays LOW for the whole command; illegal commands set `fl_err` without CS or SCLK activity | Directed + constrained random | CFG-STD-CTRL |
 | TEST-020 | REQ-IF-006, REQ-IF-007, REQ-IF-008 | DMA model with random latency; thresholds at their limits; both roles; FIFO depths 2 to 64; enables cleared and reset during a request; level injection; slow DMA with `sclk_wait` | Levels agree with a scoreboard after the settling time and err only to the safe side; every request gets one burst; no PSLVERR, lost or repeated word; interrupt follows the level | Directed + constrained random | All configurations |
+| TEST-021 | REQ-SAFE-001 | Capability, reset values and access of `0x44` to `0x5C` and the alarm pins for each parameter value; with 0 write every pattern to these addresses; illegal parameter values | Values of section 11.3; with 0 the addresses are unmapped and no other register changes; an illegal value stops the elaboration | Directed | Each `PARA_ASIL_TARGET` |
+| TEST-022 | REQ-SAFE-012 | TEST-001 to TEST-020 with values 1 and 2 | Same results as with value 0, and no alarm | Directed + constrained random | CFG-ASIL-B, CFG-ASIL-D |
+| TEST-023 | REQ-SAFE-002, REQ-SAFE-010 | Bit flips, lost, repeated and swapped words forced in each of the three FIFOs | No wrong word is used as good data; reaction ERR-007 | Fault injection | CFG-ASIL-B, CFG-ASIL-D |
+| TEST-024 | REQ-SAFE-003, REQ-SAFE-010 | Flips in each field of each mailbox payload and in the stored configuration copies | CS stays high for a refused command; reaction ERR-008; repair by the refresh | Fault injection | CFG-ASIL-B, CFG-ASIL-D |
+| TEST-025 | REQ-SAFE-004, REQ-SAFE-010 | Each compared output bit forced once; state flops of main logic and copy flipped during a read, a write, a wait and, with value 2, a DMA transfer | Alarm of the region, fail-stop, pads released within the time of section 18.2 | Fault injection | CFG-ASIL-B, CFG-ASIL-D |
+| TEST-026 | REQ-SAFE-005, REQ-SAFE-010 | Faults in one of the two samplers; sweep of `rx_delay` and flash output delay without a fault | Reaction ERR-009; no false alarm inside the window of section 6.6 | Fault injection | CFG-ASIL-B, CFG-ASIL-D |
+| TEST-027 | REQ-SAFE-006, REQ-SAFE-010 | Stalled burst and stalled command; command that waits for an XIP burst; limits near the end of a transfer; limit 0; RREADY LOW for longer than the limit | End with an error at the limit, fail-stop; none before the limit and none for RREADY alone | Fault injection | CFG-ASIL-B, CFG-ASIL-D |
+| TEST-028 | REQ-SAFE-007, REQ-SAFE-010 | Each writable register bit flipped once | Alarm `csr` and fail-stop | Fault injection | CFG-ASIL-B, CFG-ASIL-D |
+| TEST-029 | REQ-SAFE-008, REQ-SAFE-010 | Wrong codes on AR, APB address and APB write data; held address changed in SETUP and ACCESS; read codes against an independent model | Reaction ERR-010; every read code is right; every APB transfer ends | Fault injection | CFG-ASIL-D (unused codes with CFG-ASIL-B) |
+| TEST-030 | REQ-SAFE-009, REQ-SAFE-010 | Faults on SCLK, CS, data and output enables behind the pin multiplexer | Alarm `pad` and fail-stop | Fault injection | CFG-ASIL-D |
+| TEST-031 | REQ-SAFE-010, REQ-SAFE-011 | Each checker by software injection; wrong key, two bits, checker that is not built, busy IP, second request | One alarm for each request, data unchanged, no fail-stop, dual-rail output | Directed | CFG-ASIL-B, CFG-ASIL-D |
+| TEST-032 | REQ-SAFE-006, REQ-SAFE-013 | Fail-stop while SCLK waits for a TX word, for RX FIFO room and for the XIP response queue, and in every phase of a command; CPHA 0 and 1; `rx_delay` 0 and 15; with a DMA request pending. Cause: watchdog, or a fault of another checker where no watchdog runs | No further SCLK edge with CS LOW; command ends with `fl_err`, burst with SLVERR, no `done`; engine idle; DMA requests 0; both lockstep copies equal | Directed + fault injection | CFG-ASIL-B, CFG-ASIL-D |
 
 
 ### 15.3 Assertions and coverage
@@ -988,7 +1117,7 @@ Not done: formal proofs of properties (the comparison with the version 0.19 RTL 
 | SVA-001 | AXI VALID and payload remain stable until READY; no response without an accepted request | REQ-IF-002 | `axi_checker` in `verification/env/qspi_checkers.sv` | No assertion failures across directed/random AXI tests |
 | SVA-002 | Controller and target timing engines never drive shared IO pads simultaneously | REQ-ARCH-001, REQ-ARCH-002 | `pad_checker` in `verification/env/qspi_checkers.sv` | Mutual-exclusion assertion holds in all configurations |
 | SVA-003 | SPI output lane enables match the selected phase width; unused lanes are not driven | REQ-MODE-003, REQ-MODE-004, REQ-MODE-005 | `pad_checker` in `verification/env/qspi_checkers.sv` | All legal phase/mode crosses covered; no illegal drive |
-| SVA-004 | A DMA request stays HIGH until its acknowledge or the clearing of its enable, and is LOW for at least one cycle after it | REQ-IF-007 | `dma_checker` in `verification/env/qspi_checkers.sv` | No assertion failures in both roles |
+| SVA-004 | A DMA request stays HIGH until its acknowledge, the clearing of its enable or fail-stop, and is LOW for at least one cycle after it | REQ-IF-007 | `dma_checker` in `verification/env/qspi_checkers.sv` | No assertion failures in both roles |
 | COV-001 | Cross role, lane format, CPOL/CPHA, word length and bit order | REQ-MODE-001 through REQ-MODE-007 | Counters in `verification/env/tb_qspi_env.svh` | Every legal configured cross covered or excluded with rationale |
 | COV-002 | AXI backpressure, APB errors, FIFO full/empty and overlapping requests | REQ-IF-001 through REQ-IF-003, REQ-ARCH-003 | Counters in `verification/env/tb_qspi_env.svh` | Success/error and stall bins hit for each enabled interface |
 | COV-003 | Line (with branches), expression, FSM and toggle coverage of the RTL files of this IP | All | Verilator, `verification/tests/run_coverage.sh` | Every type above 95 % in every module without the points of `verification/tests/cov_exclusions.txt` |
@@ -1019,7 +1148,7 @@ Status 2026-12-24: the RDC review `review/rdc_2026-12-23/` lists 23 reset-domain
 
 Status 2026-12-28: the delta review `review/cdc_rdc_2026-12-28/` covers the functions of version 0.20. CDC finding F-01 is closed by an RTL change: no signal enters two synchronizers of the same domain any more. F-02 stays waived on its condition. There is no new reset domain.
 
-The functional safety analysis in `safety/` (version 0.4, 2026-12-29) describes the RTL of version 0.20. The safety mechanisms it proposes are not in the RTL, and its scores are estimates.
+The functional safety analysis in `safety/` (version 0.4, 2026-12-29) describes the RTL of version 0.20. The safety mechanisms it proposes are specified in section 18.2 since version 0.21 but are not in the RTL yet, and its scores are estimates. CDC, RDC and the analysis have to be repeated for `PARA_ASIL_TARGET` 1 and 2 when the RTL exists.
 
 ## 16. DFT and testability
 
@@ -1110,9 +1239,21 @@ The block SDC is `constraints/m_qspi.sdc` (BUG-035). The integrator sets `QSPI_A
 | Delivery form: RTL/netlist/hardened layout | Synthesizable RTL IP; netlist/layout delivery is outside this IP specification scope |
 
 
+### 17.3 Synthesis constraints of a safety build
+
+Redundant logic only helps if it is still there after synthesis and layout. With `PARA_ASIL_TARGET` 1 or 2 the implementer shall:
+
+- keep the second sampler of the serial inputs (`m_qspi_capture_dup`) separate from the first: its flops have the same inputs, clock and reset, and a tool that merges equal registers removes them without a message;
+- disable the merge of equal registers, sequential optimization across hierarchy and retiming for the lockstep copies, the register guard and the alarm collector;
+- keep every instance whose name starts with `u_dont_touch_`;
+- check in the final netlist that these instances and their flops exist;
+- place each copy apart from its original as far as the floorplan allows, so that one local defect does not reach both.
+
 ## 18. Security, safety, and reliability
 
-The IP makes no security or safety decision. The policy belongs to the SoC security and safety owners and is deferred under DEC-007 with the impact below.
+### 18.1 Security and general reliability
+
+The IP makes no security decision. The policy belongs to the SoC security owner and is deferred under DEC-007 with the impact below. The safety mechanisms are in section 18.2.
 
 | Topic | What the IP does | What the SoC shall do / impact |
 |---|---|---|
@@ -1122,8 +1263,66 @@ The IP makes no security or safety decision. The policy belongs to the SoC secur
 | Clearing of data | Reset invalidates FIFO contents but does not clear the storage flops. Old data cannot be read through the FIFO windows, because empty FIFOs return PSLVERR | If flash data is secret, include the IP in the SoC clearing or scan-access policy |
 | Scan access | Scan gives access to every flop, including FIFO data | Protect the scan mode at SoC level |
 | Leakage through timing | XIP timing and the serial pins show addresses, commands and data | Accept, or use encrypted images |
-| ECC, parity, fault detection | None | A safety target needs new storage width, CSR status and interrupts (DEC-007) |
-| Safe state | Reset forces CS inactive and all output enables to 0; errors are reported as in sections 6.5 and 12. There is no watchdog: with RREADY held low, an open XIP burst waits without limit, and so does an indirect command with `sclk_wait = 1` whose FIFO is not served | Add a bus timeout if a hung master is a concern |
+| ECC, parity, fault detection | None with `PARA_ASIL_TARGET = 0`; section 18.2 for 1 and 2 | Select the value for the safety target of the SoC and fulfil section 18.3 |
+| Safe state | Reset forces CS inactive and all output enables to 0; errors are reported as in sections 6.5 and 12. With `PARA_ASIL_TARGET = 0` there is no watchdog: an indirect command with `sclk_wait = 1` whose FIFO is not served waits without limit. With every value an open XIP burst waits without limit while RREADY is held low | Add a bus timeout if a hung master is a concern |
+
+### 18.2 Safety mechanisms in the IP
+
+**Status: specified in version 0.21, not in the RTL yet.** `PARA_ASIL_TARGET` selects the mechanisms. The safety goals, the failure rates and the scores are in `safety/`; they are assumptions for a Safety Element out of Context and need the confirmation of the SoC safety owner. The target role is not covered by any mechanism and shall not be used for a safety function.
+
+| Mechanism | 0 | 1 | 2 | What it does | Reaction |
+|---|---|---|---|---|---|
+| SM-02, SM-03 | ✓ | ✓ | ✓ | Short-read check of an XIP burst and legality check of each command: functions of version 0.20 | SLVERR; ERR-006 |
+| SM-04 | | ✓ | ✓ | CRC-8 with sequence count on each FIFO word | ERR-007 |
+| SM-05 | | ✓ | ✓ | CRC on commands, requests, configuration and completion; refresh of the configuration | ERR-008 |
+| SM-06 | | ✓ | ✓ | Lockstep of the serial logic | Fail-stop |
+| SM-07 | | ✓ | ✓ | Watchdogs of XIP bursts and indirect commands | Fail-stop |
+| SM-08 | | ✓ | | Parity of the registers | Fail-stop |
+| SM-09 | | | ✓ | Inverted copy of the registers | Fail-stop |
+| SM-10A | | ✓ | ✓ | Lockstep of the AXI logic | Fail-stop |
+| SM-10B | | | ✓ | Lockstep of the APB logic | Fail-stop |
+| SM-11 | | | ✓ | Bus codes and compare of the held APB address (section 6.7) | ERR-010 |
+| SM-12 | | ✓ | ✓ | Alarm collector, dual-rail output, error injection | — |
+| SM-13 | | ✓ | ✓ | Second sampler of the serial inputs | ERR-009 |
+| SM-14 | | | ✓ | Pad monitor | Fail-stop |
+
+The numbers are those of the safety analysis. There is no SM-01 in this IP; the name belongs to 033_OSPI_Controller.
+
+**Lockstep regions.** Each region has one clock and contains no synchronizer. A signal from another domain enters a region only from the synchronizer or capture flop of the region's own clock, and both the main logic and the copy use that one value. The copy gets every input 2 cycles after the main logic and leaves reset 2 cycles later. The compare delays the main outputs by the same 2 cycles; the functional outputs are not delayed. A fault that hits both at one time therefore meets them in different states.
+
+| Region | Clock | Main blocks | Outside the region |
+|---|---|---|---|
+| SM-06 | `i_clk_serial` | `u_arb`, `u_xip_serial`, `u_eng_route`, the serial part of `u_indirect`, `u_controller_engine` without its sampler. The RX delay line, the count of words that are still on their way and the SCLK wait are inside | Mailboxes, FIFOs, both samplers |
+| SM-10A | `i_clk_axi` | `u_axi_xip`, `u_xip_rsp_pack` | Mailboxes, FIFO, target-CS synchronizer |
+| SM-10B | `i_clk_apb` | `u_apb_decode`, the APB part of `u_indirect`, `u_sts_irq`, `u_fifo_level`, `u_dma_tx_req`, `u_dma_rx_req` | Generated CSR (SM-09), mailboxes, FIFOs, pointer and status synchronizers |
+
+**Fail-stop.** A lockstep difference, a register or pad error and a watchdog timeout are fatal. The IP then stays in fail-stop until all domains are reset together:
+
+- All controller chip selects go HIGH and all output enables go to 0, those of the target role included. Both DMA requests go to 0.
+- The fail-stop level reaches each clock domain through one library synchronizer outside the lockstep. In the serial domain it ends every wait and every phase of the engine, stops SCLK at its idle level and leads the engine to its normal end with an error.
+- An open XIP burst ends with SLVERR on its remaining beats, and a beat that is already offered stays unchanged until RREADY. A running command ends with `fl_err`. If the serial clock or the engine is stuck, the AXI and APB sides end the transfer alone.
+- Later commands are refused with `fl_err` and later XIP bursts with SLVERR. APB registers and FIFO windows stay accessible, so software can read the cause.
+
+**Watchdogs.** The APB watchdog counts from the accepted `start` until the result is back in APB. The AXI watchdog counts from the accepted read address until the last beat, and stops while RVALID is HIGH and RREADY is LOW, because a slow master is not a fault of this IP. An indirect command that waits behind such a burst is still limited by the APB watchdog.
+
+**Reaction time.** A lockstep difference reaches the alarm flop of its region 3 cycles after it appears at an output of the main logic. Limit for the RTL: chip select HIGH and output enables 0 within 12 `i_clk_serial` cycles plus 6 cycles each of `i_clk_apb` and `i_clk_axi` after that output differs. The alarm pins follow after the synchronizer into APB. A fault that never reaches a compared output is found by the start-up test.
+
+**Not covered by the IP.** Stopped or wrong clocks, missing or unexpected resets, supply faults, faults in the pads, on the board or in the flash, and wrong data that the flash itself sends. Bytes that have left the pads before the reaction cannot be recalled. An end-to-end check of the image, for example a signature or a CRC in software, is still needed for flash contents. The existing checks SM-02 and SM-03 have no error injection.
+
+### 18.3 Safety duties of the integrator
+
+> **The clock monitor, the reset monitor and the start-up LBIST are not part of this IP.** The safety scores count them, so an SoC that claims `PARA_ASIL_TARGET` 1 or 2 shall implement them. Without them the scores of `safety/` for the build with external monitors shall not be used.
+
+| Duty | Mechanism | What the SoC shall implement | IP signals |
+|---|---|---|---|
+| Clock monitor | SM-15, AOU-04 | Detect a stopped clock and a frequency outside the allowed range on `i_clk_apb`, `i_clk_axi` and `i_clk_serial`, at the clock pins of the IP, with a reference clock that is independent of all three. Alarm within 1 ms, directly to the SoC fault manager and not through this IP. At least 90 % coverage of clock faults; tested at each power-up | The three clock inputs |
+| Reset monitor | SM-16, AOU-05 | Detect a reset that is active without a request and one that stays inactive after a request, on the three reset pins and the three observation outputs. Alarm within 1 ms, not through this IP. At least 90 % coverage of reset faults; tested at each power-up | `i_rst_n_apb`, `i_rst_n_axi`, `i_rst_n_serial`, `o_rst_n_apb_mon`, `o_rst_n_axi_mon`, `o_rst_n_serial_mon` |
+| Start-up test | SM-17, AOU-06 | LBIST of the IP at each power-up before the first access, within 100 ms, with at least 90 % stuck-at coverage; then the self-test of section 11.2 | Scan controls (section 16) |
+| Alarm handling | SM-12, AOU-11 | Read both rails; treat equal rails as an alarm; reset the IP after fail-stop | `o_safety_alarm_p`, `o_safety_alarm_n` |
+| Bus codes | SM-11, AOU-10 | With value 2, generate and check the codes of section 6.7 in the managers, a DMA controller included, and not in a bridge next to the IP | Code ports |
+| Watchdog limits | SM-07, AOU-09 | Rules of section 11.2: limits for the real clocks, split long commands, serve the FIFO in time | `qspi_wdt_axi`, `qspi_wdt_apb` |
+| Bus and DMA timeout | AOU-14 | Limit the time in which RREADY may stay LOW and the time of each DMA transfer; treat PSLVERR as a failed transfer | AXI, APB and DMA signals |
+| Implementation | all | Constraints of section 17.3 | — |
 
 ## 19. Requirement-to-verification traceability
 
@@ -1156,6 +1355,19 @@ The IP makes no security or safety decision. The policy belongs to the SoC secur
 | REQ-IF-006 | `m_qspi_fifo_level`, `m_qspi_sts_irq` | TEST-020 | Scoreboard of FIFO words against levels and conditions | All configurations |
 | REQ-IF-007 | `m_qspi_dma_req`, `m_qspi_fifo_level` | TEST-020, SVA-004 | DMA model with random latency; handshake checker | All configurations |
 | REQ-IF-008 | `m_qspi_controller_engine`, `m_qspi_xip_serial` | TEST-018, TEST-019, TEST-020 | FIFO service delayed at every word position | Controller configurations |
+| REQ-SAFE-001 | m_qspi (planned) | TEST-021 | Equivalence with the RTL of version 0.20 for value 0 | All configurations |
+| REQ-SAFE-002 | m_qspi_edc_seq, m_qspi_crc (planned) | TEST-023 | Fault injection | CFG-ASIL-B, CFG-ASIL-D |
+| REQ-SAFE-003 | m_qspi_code_apb, m_qspi_code_axi, m_qspi_code_serial, m_qspi_crc (planned) | TEST-024 | Fault injection | CFG-ASIL-B, CFG-ASIL-D |
+| REQ-SAFE-004 | m_qspi_dcls_serial, m_qspi_dcls_axi, m_qspi_dcls_apb, m_qspi_dcls_cmp (planned) | TEST-025 | Fault injection; clock and source of every flop and input in the netlist | CFG-ASIL-B, CFG-ASIL-D |
+| REQ-SAFE-005 | m_qspi_capture_dup (planned) | TEST-026 | Fault injection; delay sweep | CFG-ASIL-B, CFG-ASIL-D |
+| REQ-SAFE-006 | m_qspi_watchdog, m_qspi_xip_guard (planned) | TEST-027, TEST-032 | Fault injection | CFG-ASIL-B, CFG-ASIL-D |
+| REQ-SAFE-007 | m_qspi_csr_guard (planned) | TEST-028 | Fault injection | CFG-ASIL-B, CFG-ASIL-D |
+| REQ-SAFE-008 | m_qspi_bus_code_axi, m_qspi_bus_code_apb, m_qspi_crc (planned) | TEST-029 | Independent code model on every access | CFG-ASIL-D |
+| REQ-SAFE-009 | m_qspi_pad_mon (planned) | TEST-030 | Fault injection | CFG-ASIL-D |
+| REQ-SAFE-010 | m_qspi_fault (planned) | TEST-023 to TEST-031 | Status register and both rails in every fault test | CFG-ASIL-B, CFG-ASIL-D |
+| REQ-SAFE-011 | m_qspi_err_inj (planned) | TEST-031 | Injection into each checker | CFG-ASIL-B, CFG-ASIL-D |
+| REQ-SAFE-012 | All checkers (planned) | TEST-022 | Regression with an alarm check in every run | CFG-ASIL-B, CFG-ASIL-D |
+| REQ-SAFE-013 | m_qspi_fault, m_qspi_controller_engine, m_qspi_dma_req (planned) | TEST-032 | Fail-stop in every wait and phase | CFG-ASIL-B, CFG-ASIL-D |
 
 ## 20. Assumptions, dependencies, and decisions
 
@@ -1171,7 +1383,7 @@ No IP value is left open. A deferred row names the owner of the decision and wha
 | DEC-004 | Resolved | Define clock frequency constraints and target-mode CDC. | APB, AXI, controller serial, external target SCLK, selected sample clock and selected shift clock are asynchronous domains. | User selected separate XIP and controller serial clocks, separate target sample/shift clocks (DEC-018), `m_vlsit_rst_sync`, and APB-synchronized target reset release (DEC-019). Target RX state/FIFO writes use the sample clock; target TX state/FIFO reads use the shift clock. Clock limits are in section 13 and the constraints in section 17.1. |
 | DEC-005 | Resolved for frequency; the rest deferred to the product owner | Set maximum SCLK, clock frequency, throughput/latency, area and power targets. | Without targets, sections 13 values are measurements, not pass limits. A later bandwidth target above section 13 needs prefetch or continuous read; an SCLK target is also limited by the flash and board delays (section 6.6). | Decided by the designer (2026-12-23): 600 MHz for APB, AXI and serial clocks and at most 15 cells per path. Throughput, area and power targets: deferred, no value set. |
 | DEC-006 | Resolved | Select DMA request/acknowledge, interrupts, error reporting and recovery behavior. | DMA changes ports, CSR and interrupts. | Interrupt causes and their sources are defined in section 6.5 and error recovery in section 12, as implemented and as decided for BUG-007, BUG-008, BUG-013, BUG-014, BUG-026 and BUG-027. DMA requests are part of the IP since version 0.20 (DEC-024). |
-| DEC-007 | Deferred to the SoC integrator | Identify target SoC, process/library/corners, security/privilege policy, safety target and DFT/physical-design ownership. | Security and safety impact: section 18. Timing and power need sign-off in the target library (sections 13 and 17). | The IP side is fixed: it ignores protection attributes, provides scan controls (section 16) and an SDC template (section 17.1). The rest is an integration decision and does not block the RTL. |
+| DEC-007 | Deferred to the SoC integrator | Identify target SoC, process/library/corners, security/privilege policy, safety target and DFT/physical-design ownership. | Security and safety impact: section 18. The IP offers the ASIL B and ASIL D sets of DEC-025; the choice and the safety goals stay with the SoC. Timing and power need sign-off in the target library (sections 13 and 17). | The IP side is fixed: it ignores protection attributes, provides scan controls (section 16) and an SDC template (section 17.1). The rest is an integration decision and does not block the RTL. |
 | DEC-008 | Resolved | Firmware controls flash QPI entry, exit, and reset using indirect commands. The QSPI mode register selects the controller's 4-4-4 framing only; it does not automatically change flash state. The IP is flash-agnostic: `done` marks the end of the serial command/data phase; firmware handles WREN, busy/status polling, retry, and device-specific recovery. | Flash command codes, status bits and reset state are device-specific; a controller/flash state mismatch can prevent XIP and command decoding. | User confirmed 2026-11-02: do not embed vendor-specific flash policy. Firmware owns write-enable setup, status polling, retries and QPI entry/exit. |
 | DEC-009 | Resolved | APB4 CSR geometry and protection/error policy. | Generated CSR APB data width 32 bits, byte-address width 16 bits, four write strobes, word-aligned offsets; synchronous CSR (`async=0`). CSR aperture is `0x0000–0x0FFF`; TX/RX FIFO and target TX head windows are at `0x1000`/`0x1004`/`0x1008`. | User selected VLSIT CSR generator; `i_protect_en=0` ignores PPROT and `i_slverr_en=1`; partial and misaligned accesses return PSLVERR; aligned unmapped offsets inside the CSR aperture read as zero and ignore writes; addresses outside implemented windows return PSLVERR. |
 | DEC-010 | Resolved | Separate generated CSR registers from FIFO data push/pop behavior and define queue sizing. | Generator produces CSR state only; custom APB windows handle TX enqueue, RX dequeue and target TX head at `0x1000`/`0x1004`/`0x1008`. | User approved the shared AsyncGrayFIFO for dual-clock TX/RX/XIP queues; since BUG-039 its pointer modules are used with local storage (section 10.5). TX/RX entries are 32-bit; `PARA_FIFO_DEPTH` is overridable, default 16, power of two and at least 2. TX-full writes, RX-empty reads, and head-full/active-CS head writes return PSLVERR without changing queue/head state; FIFO/head writes require all four PSTRB bits. Bytes are little-endian; first TX byte is `[7:0]`, first RX byte is stored in `[7:0]`. |
@@ -1189,6 +1401,7 @@ No IP value is left open. A deferred row names the owner of the decision and wha
 | DEC-022 | Approved by the user (2026-12-27); in the RTL since 2026-12-28 | Add an RX sample delay of 0 to 15 `i_clk_serial` cycles. | Round trips longer than half an SCLK period become usable. CSR and SDC change; no port changes. | Delay the sample enable, not the data; rising-edge flops only, so the step is one cycle. A finer step would need a falling-edge flop or a delay line and is not planned. |
 | DEC-023 | Approved by the user (2026-12-27); in the RTL since 2026-12-28 | Add indirect commands without opcode, in one direction or full duplex. | Peripherals that are not flash devices become usable. CSR and engine change. | Format 1-1-1 only; CS stays active for the whole count; illegal settings give `fl_err`. No CS toggle between words, no SSP and no Microwire. |
 | DEC-024 | Approved by the user (2026-12-27); in the RTL since 2026-12-28 | Add FIFO levels, level interrupts, DMA requests and SCLK wait. | Four ports and four registers. The interrupt registers get two level bits, and `qspi_irq_raw.tx_lvl` reads 1 after reset. | One request/acknowledge pair per direction serves both roles, with the handshake of 026_I2C_Controller. Two points were added while the text was written: `rx_thr = 0` switches the RX condition off, because `rx_lvl >= 0` is always true; and the room rule of section 10.4 counts words instead of using a fixed margin, because a margin of two words would block a FIFO of depth 2. With `sclk_wait = 1` an indirect command therefore fills the RX FIFO to its last entry, so `rx_thr = PARA_FIFO_DEPTH` is allowed. |
+| DEC-025 | Plan approved by the user (2026-12-29); not in the RTL yet | Safety mechanisms as a build option `PARA_ASIL_TARGET`, in the sets of `safety/`. Value 2 also has the interrupt logic, FIFO levels and DMA requests in the APB lockstep (REC-14). Clock and reset monitors and LBIST are duties of the integrator. | New parameter, ports, registers and modules; about 64 % and 82 % more area by estimate. | Lockstep regions have one clock and no synchronizer inside. A watchdog timeout is always fail-stop, also for a command with `sclk_wait = 1`, because an exception could hide a fault of the engine. The limit of 15 cells per path stays. Not included: injection for SM-02 and SM-03 and protection of the target role. |
 | DEP-001 | Dependency | External SPI peripheral/flash and its datasheet; system clock/reset controller; SoC pad cells. | Exact command set, SCLK/CS timing, pin muxing and voltage/timing limits depend on the selected platform/device. | Chosen by the integrator. The IP takes the device profile from firmware, so no choice is needed for the RTL. |
 
 ## 21. Glossary
@@ -1206,6 +1419,12 @@ No IP value is left open. A deferred row names the owner of the decision and wha
 | APB4 Completer | APB endpoint that accepts transfers from a Requester and provides response/data; traditional term: APB slave. |
 | DMA | Direct memory access; an SoC block that moves data between memory and the FIFO windows without the CPU. |
 | Full duplex | Sending and receiving in the same SCLK cycles, on separate lines. |
+| ASIL | Automotive Safety Integrity Level of ISO 26262, from A to D. |
+| Lockstep (DCLS) | Dual-core lockstep: a second copy of the logic runs on the same inputs and its outputs are compared in every cycle. |
+| Fail-stop | State after a fatal alarm: the serial pins are released and every access to the flash is refused until a reset. |
+| SM, HSR, AOU, REC | Safety mechanism, hardware safety requirement, assumption of use and recommendation of the safety analysis in `safety/`. |
+| SEooC | Safety Element out of Context: a part developed with assumed safety goals. |
+| LBIST | Logic built-in self-test. |
 
 ## 22. References used to shape this template
 

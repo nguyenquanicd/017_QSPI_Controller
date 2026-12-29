@@ -1019,7 +1019,7 @@ Status 2026-12-24: the RDC review `review/rdc_2026-12-23/` lists 23 reset-domain
 
 Status 2026-12-28: the delta review `review/cdc_rdc_2026-12-28/` covers the functions of version 0.20. CDC finding F-01 is closed by an RTL change: no signal enters two synchronizers of the same domain any more. F-02 stays waived on its condition. There is no new reset domain.
 
-The functional safety analysis in `safety/` describes the RTL of version 0.19. Its scores do not cover the functions of version 0.20 (open issue OI-11 there).
+The functional safety analysis in `safety/` (version 0.4, 2026-12-29) describes the RTL of version 0.20. The safety mechanisms it proposes are not in the RTL, and its scores are estimates.
 
 ## 16. DFT and testability
 

@@ -1,10 +1,12 @@
 {
  "meta": {
   "ip": "QSPI_ASIL_B",
-  "version": "0.3",
-  "date": "2026-12-27",
+  "schema": "vlsit-fusa/2",
+  "development": "SEooC",
+  "version": "0.4",
+  "date": "2026-12-29",
   "asil": "B",
-  "source_spec": "017_QSPI_Controller specification 0.19 and RTL with the fix of BUG-055",
+  "source_spec": "017_QSPI_Controller specification 0.20 and RTL of commit 80dfb46",
   "selected_config": "CFG-3",
   "abbreviations": [
    [
@@ -51,7 +53,7 @@
   "source_rtl": {
    "top": "m_qspi",
    "inventory": "m_qspi_rtl_inventory.json",
-   "files": 50,
+   "files": 52,
    "parameters": {
     "PARA_AXI_ADDR_W": 32,
     "PARA_AXI_DATA_W": 32,
@@ -72,7 +74,9 @@
   "area_overhead_limit": 0.35,
   "area_overhead_limit_source": "assumed project limit; it is not a gate",
   "gates_per_mem_bit": 0.25,
-  "gates_per_mem_bit_source": "assumed; the IP has no memory macro"
+  "gates_per_mem_bit_source": "assumed; the IP has no memory macro",
+  "mpfdi_h": 12,
+  "mpfdi_h_source": "assumed: one start-up test in each drive cycle of 12 hours at most (AOU-15)"
  },
  "fit_basis": {
   "logic_permanent_per_mgate": {
@@ -101,79 +105,106 @@
    "id": "AOU-01",
    "topic": "Goals",
    "status": "open",
-   "text": "The integrator confirms SG-01, SG-02 and SG-03, their ASIL and the FTTI of 10 ms against the hazard analysis of the item."
+   "text": "The integrator confirms SG-01, SG-02 and SG-03, their ASIL and the FTTI of 10 ms against the hazard analysis of the item.",
+   "check": "compare the goals, their ASIL and the FTTI with the hazard analysis of the item; record it in the integration review"
   },
   {
    "id": "AOU-02",
    "topic": "Target role",
    "status": "open",
-   "text": "The SPI target role is not used for a safety function. The role is set before the first transfer and is not changed while the IP is used."
+   "text": "The SPI target role is not used for a safety function. The role is set before the first transfer and is not changed while the IP is used.",
+   "check": "review the start-up code: role bit written once before the first transfer; no use of the target role in the safety concept"
   },
   {
    "id": "AOU-03",
    "topic": "Flash content",
    "status": "open",
-   "text": "Faults of the flash and the board are outside the IP. The SoC or the software checks the image with a CRC or ECC before it uses the data."
+   "text": "Faults of the flash and the board are outside the IP. The SoC or the software checks the image with a CRC or ECC before it uses the data.",
+   "check": "show the image CRC or ECC in the software or SoC concept; test with a wrong bit in the flash"
   },
   {
    "id": "AOU-04",
    "topic": "SoC MUST BUILD: clock monitor (SM-15)",
    "status": "open",
-   "text": "The IP has no clock monitor. The SoC monitors i_clk_apb, i_clk_axi and i_clk_serial at the clock pins of the IP for stop and for a frequency outside the allowed range. The reference clock is independent of the three clocks. The alarm is raised within 1 ms and goes straight to the SoC fault manager, never through the IP. It covers at least 90 % of the clock faults, and the SoC tests it at each power-up. Without this monitor the integrator must use the score of CFG-3N or CFG-4N."
+   "text": "The IP has no clock monitor. The SoC monitors i_clk_apb, i_clk_axi and i_clk_serial at the clock pins of the IP for stop and for a frequency outside the allowed range. The reference clock is independent of the three clocks. The alarm is raised within 1 ms and goes straight to the SoC fault manager, never through the IP. It covers at least 90 % of the clock faults, and the SoC tests it at each power-up. Without this monitor the integrator must use the score of CFG-3N or CFG-4N.",
+   "check": "read the coverage and the detection time in the SoC safety manual; stop and slow each clock in the SoC test"
   },
   {
    "id": "AOU-05",
    "topic": "SoC MUST BUILD: reset monitor (SM-16)",
    "status": "open",
-   "text": "The IP has no reset monitor. The SoC monitors i_rst_n_apb, i_rst_n_axi and i_rst_n_serial and the three synchronised resets, which the IP brings out as observation outputs when PARA_ASIL_TARGET is 1 or 2. A reset that is active without a request, or stays inactive after a request, raises an alarm within 1 ms that does not pass through the IP. It covers at least 90 % of the reset faults, and the SoC tests it at each power-up. Without this monitor the integrator must use the score of CFG-3N or CFG-4N."
+   "text": "The IP has no reset monitor. The SoC monitors i_rst_n_apb, i_rst_n_axi and i_rst_n_serial and the three synchronised resets, which the IP brings out as observation outputs when PARA_ASIL_TARGET is 1 or 2. A reset that is active without a request, or stays inactive after a request, raises an alarm within 1 ms that does not pass through the IP. It covers at least 90 % of the reset faults, and the SoC tests it at each power-up. Without this monitor the integrator must use the score of CFG-3N or CFG-4N.",
+   "check": "read the coverage and the detection time in the SoC safety manual; force each reset in the SoC test"
   },
   {
    "id": "AOU-06",
    "topic": "SoC MUST BUILD: start-up test (SM-17)",
    "status": "open",
-   "text": "The SoC runs LBIST on the IP at each power-up before the first access, with a stuck-at coverage of at least 90 % and within 100 ms. The software then injects one error into each checker and reads the alarm back (HSR-16)."
+   "text": "The SoC runs LBIST on the IP at each power-up before the first access, with a stuck-at coverage of at least 90 % and within 100 ms. The software then injects one error into each checker and reads the alarm back (HSR-16).",
+   "check": "LBIST report with the measured coverage; log of the start-up injection sequence"
   },
   {
    "id": "AOU-07",
    "topic": "SoC MUST BUILD: supply and temperature",
    "status": "open",
-   "text": "The SoC monitors the supply and the temperature of the IP. This is not counted in the score, but the lockstep depends on it (DFI-03)."
+   "text": "The SoC monitors the supply and the temperature of the IP. This is not counted in the score, but the lockstep depends on it (DFI-03).",
+   "check": "read the voltage and temperature monitor data in the SoC safety manual"
   },
   {
    "id": "AOU-08",
    "topic": "Software",
    "status": "open",
-   "text": "The software reads back the configuration and command registers before it sets the start bit, reads busy as well as done before it uses the result, and verifies the flash after each program or erase command."
+   "text": "The software reads back the configuration and command registers before it sets the start bit, reads busy as well as done before it uses the result, and verifies the flash after each program or erase command.",
+   "check": "review of the driver: readback, busy and done, verify after program and erase"
   },
   {
    "id": "AOU-09",
    "topic": "Command time",
    "status": "open",
-   "text": "The software splits long indirect commands and holds RREADY and the clock divider in a range where each command and burst ends before the watchdog limit of 5 ms at most. The largest length with a slow divider takes longer than that."
+   "text": "The software splits long indirect commands and holds RREADY and the clock divider in a range where each command and burst ends before the watchdog limit of 5 ms at most. The largest length with a slow divider takes longer than that. A command with sclk_wait = 1 holds SCLK while its FIFO is not served, so the software or the DMA serves the FIFO early enough that this command also ends in time.",
+   "check": "calculate the longest command and burst for the used divider and lengths; measure one in the SoC test"
   },
   {
    "id": "AOU-10",
    "topic": "Bus codes",
    "status": "open",
-   "text": "For PARA_ASIL_TARGET 2 the bus managers generate the codes of address and write data and check the code of the read data (SM-11)."
+   "text": "For PARA_ASIL_TARGET 2 the bus managers generate the codes of address and write data and check the code of the read data (SM-11).",
+   "check": "error injection on the bus code at the manager in both directions"
   },
   {
    "id": "AOU-11",
    "topic": "Alarm",
    "status": "open",
-   "text": "The SoC connects both rails of the alarm, treats equal rails as an alarm, and reaches the safe state within the FTTI."
+   "text": "The SoC connects both rails of the alarm, treats equal rails as an alarm, and reaches the safe state within the FTTI.",
+   "check": "inject one error, measure the time to the safe state; hold both rails equal"
   },
   {
    "id": "AOU-12",
    "topic": "Scan",
    "status": "open",
-   "text": "i_scan_mode is tied to 0 in the mission mode by logic that a single fault cannot switch without an alarm."
+   "text": "i_scan_mode is tied to 0 in the mission mode by logic that a single fault cannot switch without an alarm.",
+   "check": "review of the tie-off logic; request the scan mode in operation"
   },
   {
    "id": "AOU-13",
    "topic": "Budget",
    "status": "open",
-   "text": "The IP may use 10 % of the item target, and the lifetime is 10 000 operating hours."
+   "text": "The IP may use 10 % of the item target, and the lifetime is 10 000 operating hours.",
+   "check": "compare the share and the lifetime with the budget of the item"
+  },
+  {
+   "id": "AOU-14",
+   "topic": "DMA",
+   "status": "open",
+   "text": "The software or the DMA controller limits the time of each DMA transfer, treats PSLVERR as a failed transfer, and gives the acknowledge only after the last access of the burst.",
+   "check": "review of the DMA driver: time limit and bus error handling; stop the acknowledge in the SoC test"
+  },
+  {
+   "id": "AOU-15",
+   "topic": "Drive cycle",
+   "status": "open",
+   "text": "The start-up tests (AOU-06) run at least once in 12 operating hours.",
+   "check": "compare with the longest operating time without a restart"
   }
  ],
  "malfunctions": [
@@ -411,7 +442,7 @@
   {
    "id": "HSR-05",
    "level": "HSR",
-   "text": "Each input pad shall be sampled by two flops of i_clk_serial outside the lockstep, and the samples shall be compared.",
+   "text": "Each input pad shall be sampled by two flops of i_clk_serial outside the lockstep, and the samples shall be compared. The RX sample delay of the engine shall count from this sample.",
    "parents": [
     "TSR-01"
    ],
@@ -423,7 +454,7 @@
   {
    "id": "HSR-06",
    "level": "HSR",
-   "text": "A burst or command longer than the programmed limit, 5 ms at most, shall end with an error.",
+   "text": "A burst or command longer than the programmed limit, 5 ms at most, shall end with an error and free the engine. This includes a command that holds SCLK idle because of sclk_wait.",
    "parents": [
     "TSR-04"
    ],
@@ -624,7 +655,11 @@
    "flops": 12,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "timing": "a change some cycles early or late is inside the uncertainty of a synchroniser",
+    "value": "only single-bit signals; a wrong level is counted as omission or commission"
+   }
   },
   {
    "id": "CFGSEND",
@@ -634,11 +669,15 @@
    "rtl": [
     "m_qspi.u_cfg_send/**"
    ],
-   "gates": 742,
-   "flops": 89,
+   "gates": 774,
+   "flops": 93,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "an extra send repeats the true bundle",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "APBDEC",
@@ -652,7 +691,12 @@
    "flops": 1,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "an unrequested action is counted in the value row of the same signals",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake",
+    "value": "transient: the only flop belongs to the handshake; the data path has no state"
+   }
   },
   {
    "id": "FRT",
@@ -666,7 +710,11 @@
    "flops": 37,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "an unrequested action is counted in the value row of the same signals",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "STS",
@@ -676,11 +724,15 @@
    "rtl": [
     "m_qspi.u_sts_irq/**"
    ],
-   "gates": 126,
+   "gates": 135,
    "flops": 8,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "timing": "a status some cycles late has no effect on software",
+    "value": "only single-bit signals; a wrong level is counted as omission or commission"
+   }
   },
   {
    "id": "CSR",
@@ -690,11 +742,15 @@
    "rtl": [
     "m_qspi.u_csr_qspi/**"
    ],
-   "gates": 5188,
-   "flops": 261,
+   "gates": 6384,
+   "flops": 306,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "an unintended write is counted in the row of the access registers",
+    "timing": "a register access has a fixed length"
+   }
   },
   {
    "id": "IND",
@@ -704,11 +760,15 @@
    "rtl": [
     "m_qspi.u_indirect/**"
    ],
-   "gates": 1155,
-   "flops": 142,
+   "gates": 1211,
+   "flops": 149,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a repeated command is counted in the control row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "AXI",
@@ -718,11 +778,15 @@
    "rtl": [
     "m_qspi.u_axi_xip/**"
    ],
-   "gates": 3729,
-   "flops": 249,
+   "gates": 3769,
+   "flops": 253,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "an unrequested read is counted in the row of address and command",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "PACK",
@@ -736,7 +800,11 @@
    "flops": 127,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "an extra beat is counted in the control row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "XIPSER",
@@ -746,11 +814,15 @@
    "rtl": [
     "m_qspi.u_xip_serial/**"
    ],
-   "gates": 777,
+   "gates": 779,
    "flops": 58,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a wrong byte count is counted in the control row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "ARB",
@@ -760,11 +832,15 @@
    "rtl": [
     "m_qspi.u_arb/**"
    ],
-   "gates": 1427,
-   "flops": 141,
+   "gates": 1497,
+   "flops": 148,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a wrong owner is counted in the state row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "ENGRT",
@@ -774,11 +850,16 @@
    "rtl": [
     "m_qspi.u_eng_route/**"
    ],
-   "gates": 27,
+   "gates": 29,
    "flops": 1,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "omission": "a word that is not delivered to its owner is the same row",
+    "timing": "no state that can delay a word",
+    "value": "the block routes strobes and flags, not data"
+   }
   },
   {
    "id": "ENG",
@@ -788,11 +869,15 @@
    "rtl": [
     "m_qspi.u_controller_engine/**"
    ],
-   "gates": 7515,
-   "flops": 516,
+   "gates": 8685,
+   "flops": 601,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "omission": "a stuck state is counted in the sequence row",
+    "commission": "an unrequested command is counted in the row of opcode and address"
+   }
   },
   {
    "id": "RSTSYNC",
@@ -806,7 +891,10 @@
    "flops": 8,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "value": "only single-bit signals; a wrong level is counted as omission or commission"
+   }
   },
   {
    "id": "TGTCFG",
@@ -820,7 +908,11 @@
    "flops": 10,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "omission": "a target that stays disabled has no effect in the controller role",
+    "timing": "static during the use of the controller role"
+   }
   },
   {
    "id": "PINMUX",
@@ -834,7 +926,48 @@
    "flops": 0,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "omission": "an output that is not driven is a wrong output enable, same row",
+    "commission": "a driven output without request is the same row",
+    "timing": "one multiplexer without a state"
+   }
+  },
+  {
+   "id": "FLVL",
+   "name": "u_fifo_level",
+   "function": "word counts of the TX and RX FIFO and the level conditions",
+   "parent": "IP",
+   "rtl": [
+    "m_qspi.u_fifo_level/**"
+   ],
+   "gates": 564,
+   "flops": 32,
+   "mem_bits": 0,
+   "size_basis": "RTL scan, text estimate of the gates",
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "timing": "the levels follow the FIFO by three clocks by design; an early or late condition is counted as commission or omission"
+   }
+  },
+  {
+   "id": "DMAREQ",
+   "name": "u_dma_tx_req, u_dma_rx_req",
+   "function": "DMA request and acknowledge of both directions",
+   "parent": "IP",
+   "rtl": [
+    "m_qspi.u_dma_tx_req/**",
+    "m_qspi.u_dma_rx_req/**"
+   ],
+   "gates": 152,
+   "flops": 8,
+   "mem_bits": 0,
+   "size_basis": "RTL scan, text estimate of the gates",
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "timing": "an early or late request is counted as commission or omission",
+    "value": "only single-bit signals; a wrong level is counted as omission or commission"
+   }
   },
   {
    "id": "EVT",
@@ -848,7 +981,11 @@
    "flops": 27,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "timing": "an event some cycles late has no effect on software",
+    "value": "only single-bit signals; a wrong level is counted as omission or commission"
+   }
   },
   {
    "id": "TXF",
@@ -877,44 +1014,75 @@
   {
    "id": "TXF_WR",
    "name": "u_afifo_wr",
-   "function": "write pointer, full flag, synchroniser of the read pointer",
+   "function": "write pointer and full flag",
    "parent": "TXF",
    "rtl": [
     "m_qspi.u_ctrl_tx_fifo.u_afifo_wr/**"
    ],
-   "gates": 527,
-   "flops": 28,
+   "gates": 365,
+   "flops": 16,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a false accept is counted in the pointer row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "TXF_MEM",
    "name": "u_mem",
-   "function": "flop storage, one-hot read select, read data register",
+   "function": "flop storage, one-hot write and read select, read data register",
    "parent": "TXF",
    "rtl": [
     "m_qspi.u_ctrl_tx_fifo.u_mem/**"
    ],
-   "gates": 4595,
-   "flops": 560,
+   "gates": 4789,
+   "flops": 576,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "omission": "a missing write or read is counted in the select rows",
+    "timing": "the read data register has a fixed delay of one clock"
+   }
   },
   {
    "id": "TXF_RD",
    "name": "u_afifo_rd",
-   "function": "read pointer, empty flag, synchroniser of the write pointer",
+   "function": "read pointer and empty flag",
    "parent": "TXF",
    "rtl": [
     "m_qspi.u_ctrl_tx_fifo.u_afifo_rd/**"
    ],
-   "gates": 451,
-   "flops": 26,
+   "gates": 289,
+   "flops": 14,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a false accept is counted in the pointer row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
+  },
+  {
+   "id": "TXF_SYN",
+   "name": "u_rd_gray_sync, u_wr_gray_sync",
+   "function": "one synchroniser for each Gray pointer; flags and levels share its output",
+   "parent": "TXF",
+   "rtl": [
+    "m_qspi.u_ctrl_tx_fifo.u_rd_gray_sync/**",
+    "m_qspi.u_ctrl_tx_fifo.u_wr_gray_sync/**"
+   ],
+   "gates": 270,
+   "flops": 20,
+   "mem_bits": 0,
+   "size_basis": "RTL scan, text estimate of the gates",
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "timing": "one clock of uncertainty is normal for a synchroniser",
+    "value": "a wrong pointer copy acts only through the flags, counted as omission or commission"
+   }
   },
   {
    "id": "TXF_LVL",
@@ -922,57 +1090,91 @@
    "function": "occupancy and status flags",
    "parent": "TXF",
    "rtl": [
-    "m_qspi.u_ctrl_tx_fifo",
-    "m_qspi.u_ctrl_tx_fifo.u_level_sync/**",
-    "m_qspi.u_ctrl_tx_fifo.u_rd_full_sync/**"
+    "m_qspi.u_ctrl_tx_fifo"
    ],
-   "gates": 303,
-   "flops": 20,
+   "gates": 33,
+   "flops": 0,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a false status only makes software write earlier; a write into a full FIFO is refused with PSLVERR",
+    "timing": "a late flag is allowed for by the reserve entries",
+    "value": "only single-bit signals; a wrong level is counted as omission or commission"
+   }
   },
   {
    "id": "RXF_WR",
    "name": "u_afifo_wr",
-   "function": "write pointer, full flag, synchroniser of the read pointer",
+   "function": "write pointer and full flag",
    "parent": "RXF",
    "rtl": [
     "m_qspi.u_ctrl_rx_fifo.u_afifo_wr/**"
    ],
-   "gates": 527,
-   "flops": 28,
+   "gates": 365,
+   "flops": 16,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a false accept is counted in the pointer row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "RXF_MEM",
    "name": "u_mem",
-   "function": "flop storage, one-hot read select, read data register",
+   "function": "flop storage, one-hot write and read select, read data register",
    "parent": "RXF",
    "rtl": [
     "m_qspi.u_ctrl_rx_fifo.u_mem/**"
    ],
-   "gates": 4595,
-   "flops": 560,
+   "gates": 4789,
+   "flops": 576,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "omission": "a missing write or read is counted in the select rows",
+    "timing": "the read data register has a fixed delay of one clock"
+   }
   },
   {
    "id": "RXF_RD",
    "name": "u_afifo_rd",
-   "function": "read pointer, empty flag, synchroniser of the write pointer",
+   "function": "read pointer and empty flag",
    "parent": "RXF",
    "rtl": [
     "m_qspi.u_ctrl_rx_fifo.u_afifo_rd/**"
    ],
-   "gates": 451,
-   "flops": 26,
+   "gates": 289,
+   "flops": 14,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a false accept is counted in the pointer row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
+  },
+  {
+   "id": "RXF_SYN",
+   "name": "u_rd_gray_sync, u_wr_gray_sync",
+   "function": "one synchroniser for each Gray pointer; flags and levels share its output",
+   "parent": "RXF",
+   "rtl": [
+    "m_qspi.u_ctrl_rx_fifo.u_rd_gray_sync/**",
+    "m_qspi.u_ctrl_rx_fifo.u_wr_gray_sync/**"
+   ],
+   "gates": 270,
+   "flops": 20,
+   "mem_bits": 0,
+   "size_basis": "RTL scan, text estimate of the gates",
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "timing": "one clock of uncertainty is normal for a synchroniser",
+    "value": "a wrong pointer copy acts only through the flags, counted as omission or commission"
+   }
   },
   {
    "id": "RXF_LVL",
@@ -980,57 +1182,90 @@
    "function": "occupancy and status flags",
    "parent": "RXF",
    "rtl": [
-    "m_qspi.u_ctrl_rx_fifo",
-    "m_qspi.u_ctrl_rx_fifo.u_level_sync/**",
-    "m_qspi.u_ctrl_rx_fifo.u_rd_full_sync/**"
+    "m_qspi.u_ctrl_rx_fifo"
    ],
-   "gates": 303,
-   "flops": 20,
+   "gates": 263,
+   "flops": 18,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "timing": "a late flag is allowed for by the reserve entries",
+    "value": "only single-bit signals; a wrong level is counted as omission or commission"
+   }
   },
   {
    "id": "XF_WR",
    "name": "u_afifo_wr",
-   "function": "write pointer, full flag, synchroniser of the read pointer",
+   "function": "write pointer and full flag",
    "parent": "XF",
    "rtl": [
     "m_qspi.u_cdc.u_xip_rsp_fifo.u_afifo_wr/**"
    ],
-   "gates": 527,
-   "flops": 28,
+   "gates": 365,
+   "flops": 16,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a false accept is counted in the pointer row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "XF_MEM",
    "name": "u_mem",
-   "function": "flop storage, one-hot read select, read data register",
+   "function": "flop storage, one-hot write and read select, read data register",
    "parent": "XF",
    "rtl": [
     "m_qspi.u_cdc.u_xip_rsp_fifo.u_mem/**"
    ],
-   "gates": 5142,
-   "flops": 628,
+   "gates": 5336,
+   "flops": 644,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "omission": "a missing write or read is counted in the select rows",
+    "timing": "the read data register has a fixed delay of one clock"
+   }
   },
   {
    "id": "XF_RD",
    "name": "u_afifo_rd",
-   "function": "read pointer, empty flag, synchroniser of the write pointer",
+   "function": "read pointer and empty flag",
    "parent": "XF",
    "rtl": [
     "m_qspi.u_cdc.u_xip_rsp_fifo.u_afifo_rd/**"
    ],
-   "gates": 451,
-   "flops": 26,
+   "gates": 289,
+   "flops": 14,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a false accept is counted in the pointer row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
+  },
+  {
+   "id": "XF_SYN",
+   "name": "u_rd_gray_sync, u_wr_gray_sync",
+   "function": "one synchroniser for each Gray pointer; flags and levels share its output",
+   "parent": "XF",
+   "rtl": [
+    "m_qspi.u_cdc.u_xip_rsp_fifo.u_rd_gray_sync/**",
+    "m_qspi.u_cdc.u_xip_rsp_fifo.u_wr_gray_sync/**"
+   ],
+   "gates": 270,
+   "flops": 20,
+   "mem_bits": 0,
+   "size_basis": "RTL scan, text estimate of the gates",
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "timing": "one clock of uncertainty is normal for a synchroniser",
+    "value": "a wrong pointer copy acts only through the flags, counted as omission or commission"
+   }
   },
   {
    "id": "XF_LVL",
@@ -1038,29 +1273,35 @@
    "function": "occupancy and status flags",
    "parent": "XF",
    "rtl": [
-    "m_qspi.u_cdc.u_xip_rsp_fifo",
-    "m_qspi.u_cdc.u_xip_rsp_fifo.u_level_sync/**",
-    "m_qspi.u_cdc.u_xip_rsp_fifo.u_rd_full_sync/**"
+    "m_qspi.u_cdc.u_xip_rsp_fifo"
    ],
-   "gates": 473,
-   "flops": 36,
+   "gates": 263,
+   "flops": 18,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "timing": "a late flag is allowed for by the reserve entries",
+    "value": "only single-bit signals; a wrong level is counted as omission or commission"
+   }
   },
   {
    "id": "CFGMBX",
    "name": "u_cfg_mailbox_axi",
-   "function": "84-bit configuration bundle, APB to AXI",
+   "function": "88-bit configuration bundle, APB to AXI",
    "parent": "IP",
    "rtl": [
     "m_qspi.u_cfg_mailbox_axi/**"
    ],
-   "gates": 1450,
-   "flops": 175,
+   "gates": 1514,
+   "flops": 183,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a bundle sent twice is counted in the handshake row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "CTLMBX",
@@ -1074,35 +1315,47 @@
    "flops": 13,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a bundle sent twice is counted in the handshake row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "INDMBX",
    "name": "u_indirect_cmd_mailbox",
-   "function": "136-bit indirect command, APB to serial",
+   "function": "143-bit indirect command, APB to serial",
    "parent": "CDC",
    "rtl": [
     "m_qspi.u_cdc.u_indirect_cmd_mailbox/**"
    ],
-   "gates": 2282,
-   "flops": 279,
+   "gates": 2394,
+   "flops": 293,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a bundle sent twice is counted in the handshake row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "XIPMBX",
    "name": "u_xip_req_mailbox",
-   "function": "147-bit XIP request, AXI to serial",
+   "function": "151-bit XIP request, AXI to serial",
    "parent": "CDC",
    "rtl": [
     "m_qspi.u_cdc.u_xip_req_mailbox/**"
    ],
-   "gates": 2458,
-   "flops": 301,
+   "gates": 2522,
+   "flops": 309,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a bundle sent twice is counted in the handshake row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "RSPMBX",
@@ -1117,7 +1370,11 @@
    "flops": 11,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
-   "size_confidence": "assumed"
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "a completion without a command is counted in the status row",
+    "timing": "a late reaction is counted as omission, because every transfer waits for the handshake"
+   }
   },
   {
    "id": "TGT",
@@ -1131,8 +1388,8 @@
     "m_qspi.u_tgt_tx_fifo/**",
     "m_qspi.u_tgt_rx_fifo/**"
    ],
-   "gates": 14265,
-   "flops": 1474,
+   "gates": 13978,
+   "flops": 1456,
    "mem_bits": 0,
    "size_basis": "RTL scan, text estimate of the gates",
    "size_confidence": "assumed",
@@ -1144,12 +1401,15 @@
    "name": "clock and reset distribution",
    "parent": "IP",
    "planned": true,
-   "gates": 1670,
+   "gates": 1750,
    "flops": 0,
    "mem_bits": 0,
    "function": "buffers that the layout tool adds; not visible in the RTL",
-   "size_basis": "estimate: one 4-gate buffer for 16 flops on the clocks and for 32 flops on the resets, 4450 flops without the target blocks",
-   "size_confidence": "assumed"
+   "size_basis": "estimate: one 4-gate buffer for 16 flops on the clocks and for 32 flops on the resets, 4670 flops without the target blocks",
+   "size_confidence": "assumed",
+   "modes_excluded": {
+    "commission": "an extra clock edge is counted as a wrong rate"
+   }
   },
   {
    "id": "TXF_EDC",
@@ -1236,10 +1496,10 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-05",
-   "gates": 1650,
+   "gates": 1730,
    "flops": 66,
    "mem_bits": 0,
-   "size_basis": "CRC-16 over 16-bit slices about 700 gates and 22 flops for each generator or checker",
+   "size_basis": "CRC-16 over 16-bit slices about 700 gates and 22 flops for each generator or checker, scaled with the bundle widths of 88, 143 and 151 bits",
    "size_confidence": "assumed"
   },
   {
@@ -1249,10 +1509,10 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-05",
-   "gates": 1450,
+   "gates": 1500,
    "flops": 46,
    "mem_bits": 0,
-   "size_basis": "CRC-16 over 16-bit slices about 700 gates and 22 flops for each generator or checker",
+   "size_basis": "CRC-16 over 16-bit slices about 700 gates and 22 flops for each generator or checker, scaled with the bundle widths of 88, 143 and 151 bits",
    "size_confidence": "assumed"
   },
   {
@@ -1262,10 +1522,10 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-05",
-   "gates": 1450,
+   "gates": 1510,
    "flops": 46,
    "mem_bits": 0,
-   "size_basis": "CRC-16 over 16-bit slices about 700 gates and 22 flops for each generator or checker",
+   "size_basis": "CRC-16 over 16-bit slices about 700 gates and 22 flops for each generator or checker, scaled with the bundle widths of 88, 143 and 151 bits",
    "size_confidence": "assumed"
   },
   {
@@ -1288,8 +1548,8 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-06",
-   "gates": 9790,
-   "flops": 719,
+   "gates": 11030,
+   "flops": 811,
    "mem_bits": 0,
    "size_basis": "size of the copied blocks from the RTL scan",
    "size_confidence": "assumed"
@@ -1301,10 +1561,10 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-06",
-   "gates": 3950,
-   "flops": 658,
+   "gates": 4140,
+   "flops": 690,
    "mem_bits": 0,
-   "size_basis": "329 inputs, 2 flops each",
+   "size_basis": "345 inputs, 2 flops each",
    "size_confidence": "assumed"
   },
   {
@@ -1353,10 +1613,10 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-08",
-   "gates": 1380,
-   "flops": 33,
+   "gates": 1620,
+   "flops": 39,
    "mem_bits": 0,
-   "size_basis": "261 flops, parity write and check trees",
+   "size_basis": "306 flops, parity write and check trees",
    "size_confidence": "assumed"
   },
   {
@@ -1366,10 +1626,10 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-09",
-   "gates": 3000,
-   "flops": 261,
+   "gates": 3520,
+   "flops": 306,
    "mem_bits": 0,
-   "size_basis": "261 flops with write select and compare",
+   "size_basis": "306 flops with write select and compare",
    "size_confidence": "assumed"
   },
   {
@@ -1379,8 +1639,8 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-10A",
-   "gates": 5084,
-   "flops": 376,
+   "gates": 5124,
+   "flops": 380,
    "mem_bits": 0,
    "size_basis": "size of the copied blocks from the RTL scan",
    "size_confidence": "assumed"
@@ -1392,10 +1652,10 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-10A",
-   "gates": 3470,
-   "flops": 578,
+   "gates": 3520,
+   "flops": 586,
    "mem_bits": 0,
-   "size_basis": "289 inputs, 2 flops each",
+   "size_basis": "293 inputs, 2 flops each",
    "size_confidence": "assumed"
   },
   {
@@ -1405,10 +1665,10 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-10A",
-   "gates": 2970,
-   "flops": 393,
+   "gates": 3030,
+   "flops": 401,
    "mem_bits": 0,
-   "size_basis": "194 outputs; 15.3 gates for each output: 2 flops, XOR and OR tree",
+   "size_basis": "198 outputs; 15.3 gates for each output: 2 flops, XOR and OR tree",
    "size_confidence": "assumed"
   },
   {
@@ -1418,8 +1678,8 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-10B",
-   "gates": 1345,
-   "flops": 140,
+   "gates": 1400,
+   "flops": 147,
    "mem_bits": 0,
    "size_basis": "size of the copied blocks from the RTL scan",
    "size_confidence": "assumed"
@@ -1431,10 +1691,10 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-10B",
-   "gates": 3110,
-   "flops": 518,
+   "gates": 3190,
+   "flops": 532,
    "mem_bits": 0,
-   "size_basis": "259 inputs, 2 flops each",
+   "size_basis": "266 inputs, 2 flops each",
    "size_confidence": "assumed"
   },
   {
@@ -1444,10 +1704,10 @@
    "parent": "IP",
    "planned": true,
    "sm": "SM-10B",
-   "gates": 4150,
-   "flops": 545,
+   "gates": 4250,
+   "flops": 559,
    "mem_bits": 0,
-   "size_basis": "271 outputs; 15.3 gates for each output: 2 flops, XOR and OR tree",
+   "size_basis": "278 outputs; 15.3 gates for each output: 2 flops, XOR and OR tree",
    "size_confidence": "assumed"
   },
   {
@@ -1848,6 +2108,118 @@
    "draw": false
   },
   {
+   "from": "TXF_SYN",
+   "to": "FLVL",
+   "label": "TX pointers",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "RXF_SYN",
+   "to": "FLVL",
+   "label": "RX pointers",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "CSR",
+   "to": "FLVL",
+   "label": "thresholds",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "FLVL",
+   "to": "CSR",
+   "label": "levels",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "FLVL",
+   "to": "STS",
+   "label": "level conditions",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "FLVL",
+   "to": "DMAREQ",
+   "label": "level conditions",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "CSR",
+   "to": "DMAREQ",
+   "label": "DMA enable",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "DMAREQ",
+   "to": "HOST",
+   "label": "DMA requests",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "HOST",
+   "to": "DMAREQ",
+   "label": "DMA acknowledges",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "RXF_LVL",
+   "to": "ENG",
+   "label": "room for RX words",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "TXF_SYN",
+   "to": "TXF_WR",
+   "label": "read pointer",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "TXF_SYN",
+   "to": "TXF_RD",
+   "label": "write pointer",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "RXF_SYN",
+   "to": "RXF_WR",
+   "label": "read pointer",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "RXF_SYN",
+   "to": "RXF_RD",
+   "label": "write pointer",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "XF_SYN",
+   "to": "XF_WR",
+   "label": "read pointer",
+   "kind": "control",
+   "draw": false
+  },
+  {
+   "from": "XF_SYN",
+   "to": "XF_RD",
+   "label": "write pointer",
+   "kind": "control",
+   "draw": false
+  },
+  {
    "from": "XF_LVL",
    "to": "XIPSER",
    "label": "almost full",
@@ -2084,14 +2456,22 @@
    "effects": "part of u_xip_serial and u_xip_rsp_pack",
    "rtl_status": "partial",
    "rtl_evidence": [
-    "m_qspi_xip_serial.sv:77",
-    "m_qspi_xip_serial.sv:116",
+    "m_qspi_xip_serial.sv:78",
+    "m_qspi_xip_serial.sv:120",
     "m_qspi_xip_rsp_pack.sv:130",
     "m_qspi_xip_rsp_pack.sv:164"
    ],
    "rtl_note": "no check of data, address or of words lost after the FIFO; no error injection",
    "injection": {
     "status": "absent"
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "exists in the function and is counted there, so 0 here",
+    "latency_cycles": 0,
+    "verification": "low",
+    "gates": 0
    }
   },
   {
@@ -2104,17 +2484,25 @@
    "dc_latent": 0.1,
    "fdti_ms": 0.001,
    "frti_ms": 0.01,
-   "dc_basis": "about 15 of the 136 command bits can become illegal, so 10 %; a detected fault latches an alarm or error, so it is not latent",
+   "dc_basis": "about 17 of the 143 command bits can become illegal, so 10 % is claimed; a detected fault latches an alarm or error, so it is not latent",
    "confidence": "assumed",
    "effects": "part of u_controller_engine",
    "rtl_status": "partial",
    "rtl_evidence": [
-    "m_qspi_controller_engine.sv:256",
-    "m_qspi_controller_engine.sv:828"
+    "m_qspi_controller_engine.sv:322",
+    "m_qspi_controller_engine.sv:1057"
    ],
    "rtl_note": "a wrong but legal opcode or address is accepted; no error injection",
    "injection": {
     "status": "absent"
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "exists in the function and is counted there, so 0 here",
+    "latency_cycles": 0,
+    "verification": "low",
+    "gates": 0
    }
   },
   {
@@ -2140,7 +2528,16 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "XOR in the EDC blocks; controls in u_err_inj"
-   }
+   },
+   "runs": "continuous",
+   "dc_method": "formula",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 0,
+    "verification": "medium"
+   },
+   "dc_formula": "CRC-8 (x^8 + x^2 + x + 1) over at most 49 bits of word, flags, count and code: every error of 1 to 3 bits is found (enumerated), other errors with 1 - 1/256 = 99.6 %; 99 % is claimed, and 99.9 % for upsets, of which at most one in ten changes more than 3 bits (assumed)",
+   "preserved": "kept hierarchy without boundary optimisation and without register merging; separate regions in the floorplan; generator, checker and code flops counted in the netlist after synthesis, test insertion and layout; not checked yet, neither RTL nor netlist exists"
   },
   {
    "id": "SM-05",
@@ -2165,7 +2562,16 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "XOR in the CRC blocks; controls in u_err_inj"
-   }
+   },
+   "runs": "continuous",
+   "dc_method": "formula",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 12,
+    "verification": "medium"
+   },
+   "dc_formula": "CRC-16 (x^16 + x^12 + x^5 + 1) over at most 167 bits: every error of 1 to 3 bits is found (enumerated), other errors with 1 - 2^-16; 99 % is claimed, and 99.9 % for upsets",
+   "preserved": "kept hierarchy without boundary optimisation and without register merging; separate regions in the floorplan; generator, checker and code flops counted in the netlist after synthesis, test insertion and layout; not checked yet, neither RTL nor netlist exists"
   },
   {
    "id": "SM-06",
@@ -2190,7 +2596,15 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "XOR in u_dcls_ser comparator; controls in u_err_inj"
-   }
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 0,
+    "verification": "high"
+   },
+   "preserved": "kept hierarchy without boundary optimisation and without register merging; separate regions in the floorplan; flops of both copies, the input delay and the comparator counted in the netlist after synthesis, test insertion and layout; not checked yet, neither RTL nor netlist exists"
   },
   {
    "id": "SM-07",
@@ -2215,6 +2629,13 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "mux in the watchdogs; controls in u_err_inj"
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 0,
+    "verification": "medium"
    }
   },
   {
@@ -2240,7 +2661,17 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "XOR in the CSR parity; controls in u_err_inj"
-   }
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 0,
+    "verification": "low"
+   },
+   "excludes": [
+    "SM-09"
+   ]
   },
   {
    "id": "SM-09",
@@ -2265,7 +2696,18 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "XOR in the CSR shadow copy; controls in u_err_inj"
-   }
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 0,
+    "verification": "low"
+   },
+   "preserved": "kept hierarchy without boundary optimisation and without register merging; separate regions in the floorplan; flops of the inverted copy counted in the netlist after synthesis, test insertion and layout; not checked yet, neither RTL nor netlist exists",
+   "excludes": [
+    "SM-08"
+   ]
   },
   {
    "id": "SM-10A",
@@ -2290,7 +2732,15 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "XOR in u_dcls_axi comparator; controls in u_err_inj"
-   }
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 0,
+    "verification": "high"
+   },
+   "preserved": "kept hierarchy without boundary optimisation and without register merging; separate regions in the floorplan; flops of both copies, the input delay and the comparator counted in the netlist after synthesis, test insertion and layout; not checked yet, neither RTL nor netlist exists"
   },
   {
    "id": "SM-10B",
@@ -2315,7 +2765,15 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "XOR in u_dcls_apb comparator; controls in u_err_inj"
-   }
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 0,
+    "verification": "high"
+   },
+   "preserved": "kept hierarchy without boundary optimisation and without register merging; separate regions in the floorplan; flops of both copies, the input delay and the comparator counted in the netlist after synthesis, test insertion and layout; not checked yet, neither RTL nor netlist exists"
   },
   {
    "id": "SM-11",
@@ -2340,6 +2798,13 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "XOR in u_bus_edc; controls in u_err_inj"
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 0,
+    "verification": "medium"
    }
   },
   {
@@ -2365,7 +2830,16 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "u_err_inj; controls in u_err_inj"
-   }
+   },
+   "runs": "startup",
+   "test_interval_h": 12,
+   "dc_method": "expert",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 0,
+    "verification": "medium"
+   },
+   "preserved": "kept hierarchy without boundary optimisation and without register merging; separate regions in the floorplan; both alarm rails counted in the netlist after synthesis, test insertion and layout; not checked yet, neither RTL nor netlist exists"
   },
   {
    "id": "SM-13",
@@ -2390,7 +2864,15 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "XOR in u_capture_dup; controls in u_err_inj"
-   }
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 1,
+    "verification": "low"
+   },
+   "preserved": "kept hierarchy without boundary optimisation and without register merging; separate regions in the floorplan; both samplers of each pad counted in the netlist after synthesis, test insertion and layout; not checked yet, neither RTL nor netlist exists"
   },
   {
    "id": "SM-14",
@@ -2415,7 +2897,15 @@
     "restore": "the bit clears itself; software clears the status and runs a good transfer",
     "guard": "reset value off, one shot; accepted only after the key is written and while no transfer runs; ERR_INJ_STAT.armed is visible; an unintended injection changes the check side only (a code bit, a compare input or a watchdog limit) and gives a false alarm (rows of u_err_inj)",
     "hardware": "XOR in u_pad_mon; controls in u_err_inj"
-   }
+   },
+   "runs": "continuous",
+   "dc_method": "expert",
+   "cost": {
+    "source": "size of its blocks: estimate of this analysis",
+    "latency_cycles": 0,
+    "verification": "low"
+   },
+   "preserved": "kept hierarchy without boundary optimisation and without register merging; separate regions in the floorplan; delay flops and comparator behind the pad multiplexer counted in the netlist after synthesis, test insertion and layout; not checked yet, neither RTL nor netlist exists"
   },
   {
    "id": "SM-15",
@@ -2432,7 +2922,9 @@
    "effects": "EXTERNAL: built by the SoC integrator, not part of this IP",
    "rtl_status": "external",
    "location": "integration",
-   "aou": "AOU-04"
+   "aou": "AOU-04",
+   "runs": "continuous",
+   "dc_method": "expert"
   },
   {
    "id": "SM-16",
@@ -2449,7 +2941,9 @@
    "effects": "EXTERNAL: built by the SoC integrator, not part of this IP; the IP adds three observation outputs, a few gates, neglected",
    "rtl_status": "external",
    "location": "integration",
-   "aou": "AOU-05"
+   "aou": "AOU-05",
+   "runs": "continuous",
+   "dc_method": "expert"
   },
   {
    "id": "SM-17",
@@ -2466,7 +2960,10 @@
    "effects": "EXTERNAL: built by the SoC integrator, not part of this IP",
    "rtl_status": "external",
    "location": "integration",
-   "aou": "AOU-06"
+   "aou": "AOU-06",
+   "runs": "startup",
+   "test_interval_h": 12,
+   "dc_method": "expert"
   }
  ],
  "routes": [
@@ -2723,7 +3220,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-002",
@@ -2752,7 +3252,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-003",
@@ -2774,7 +3277,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-004",
@@ -2796,7 +3302,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-005",
@@ -2828,7 +3337,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-006",
@@ -2860,7 +3372,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-007",
@@ -2891,7 +3406,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-008",
@@ -2922,7 +3439,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-009",
@@ -2958,7 +3477,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-010",
@@ -2988,7 +3509,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-011",
@@ -3018,7 +3541,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-012",
@@ -3047,7 +3572,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-013",
@@ -3078,7 +3605,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-014",
@@ -3107,7 +3636,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-015",
@@ -3136,7 +3667,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-016",
@@ -3165,7 +3698,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-017",
@@ -3173,7 +3708,7 @@
    "subpart": "interrupt set",
    "type": "permanent",
    "mode": "False done",
-   "share": 0.15,
+   "share": 0.14,
    "local_effect": "software takes a running command as finished",
    "goal_effect": "Old or partial data used without indication",
    "goals": [
@@ -3188,7 +3723,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-018",
@@ -3211,7 +3748,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-019",
@@ -3219,7 +3758,7 @@
    "subpart": "interrupt set",
    "type": "permanent",
    "mode": "Error event lost",
-   "share": 0.35,
+   "share": 0.33,
    "local_effect": "sticky error flag not set",
    "goal_effect": "Error seen only by the missing done",
    "goals": [
@@ -3227,13 +3766,16 @@
    ],
    "violation": "single",
    "f_safe": 0.9,
-   "f_safe_basis": "m_qspi_indirect.sv:152: an error also suppresses done, so software never sees a good completion",
+   "f_safe_basis": "m_qspi_indirect.sv:160: an error also suppresses done, so software never sees a good completion",
    "sm_rf": [],
    "sm_latent": [
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-020",
@@ -3249,13 +3791,16 @@
    ],
    "violation": "single",
    "f_safe": 0.9,
-   "f_safe_basis": "m_qspi_indirect.sv:152: an error also suppresses done, so software never sees a good completion",
+   "f_safe_basis": "m_qspi_indirect.sv:160: an error also suppresses done, so software never sees a good completion",
    "sm_rf": [],
    "sm_latent": [
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-021",
@@ -3263,7 +3808,7 @@
    "subpart": "busy and role lock",
    "type": "permanent",
    "mode": "Busy wrong",
-   "share": 0.3,
+   "share": 0.28,
    "local_effect": "command refused, or role change accepted",
    "goal_effect": "Transfer never ends",
    "goals": [
@@ -3284,7 +3829,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-022",
@@ -3292,7 +3840,7 @@
    "subpart": "injection edge, error code",
    "type": "permanent",
    "mode": "False error",
-   "share": 0.2,
+   "share": 0.18,
    "local_effect": "sticky error flag set",
    "goal_effect": "None, false error",
    "goals": [
@@ -3306,7 +3854,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-023",
@@ -3328,7 +3879,120 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
+  },
+  {
+   "id": "FM-202",
+   "block": "STS",
+   "subpart": "level causes",
+   "type": "permanent",
+   "mode": "Level interrupt missing or false",
+   "share": 0.07,
+   "local_effect": "software waits, or uses the FIFO too early",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0.5,
+   "f_safe_basis": "an access that comes too early ends with PSLVERR and changes no FIFO state (m_qspi_apb_decode.sv:123, m_qspi_apb_decode.sv:136)",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.6,
+     "argument": "the watchdog sees a missing request only while the indirect command is open"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
+  },
+  {
+   "id": "FM-203",
+   "block": "CSR",
+   "subpart": "FIFO thresholds, DMA enable",
+   "type": "permanent",
+   "mode": "Threshold or enable bit wrong",
+   "share": 0.11,
+   "local_effect": "DMA request or level interrupt missing or too early",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-08"
+    },
+    {
+     "sm": "SM-09"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-08"
+    },
+    {
+     "sm": "SM-09"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-204",
+   "block": "CSR",
+   "subpart": "FIFO thresholds, DMA enable",
+   "type": "transient",
+   "mode": "Threshold or enable bit wrong",
+   "share": 0.11,
+   "local_effect": "DMA request or level interrupt missing or too early",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-08",
+     "dc": 0.99,
+     "argument": "parity finds every single-bit upset; only multi-bit upsets in one byte escape"
+    },
+    {
+     "sm": "SM-09"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-08"
+    },
+    {
+     "sm": "SM-09"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-024",
@@ -3336,7 +4000,7 @@
    "subpart": "configuration and command registers",
    "type": "permanent",
    "mode": "Register bit wrong",
-   "share": 0.62,
+   "share": 0.55,
    "local_effect": "wrong opcode, address, format or timing",
    "goal_effect": "Wrong command or data sent to the flash",
    "goals": [
@@ -3364,7 +4028,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-025",
@@ -3372,7 +4038,7 @@
    "subpart": "configuration and command registers",
    "type": "transient",
    "mode": "Register bit wrong",
-   "share": 0.62,
+   "share": 0.55,
    "local_effect": "wrong opcode, address, format or timing",
    "goal_effect": "Wrong command or data sent to the flash",
    "goals": [
@@ -3402,7 +4068,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-026",
@@ -3410,7 +4078,7 @@
    "subpart": "access registers and read mux",
    "type": "permanent",
    "mode": "Address, write or read data wrong",
-   "share": 0.28,
+   "share": 0.24,
    "local_effect": "wrong value written or read",
    "goal_effect": "Wrong command or data sent to the flash",
    "goals": [
@@ -3432,7 +4100,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-027",
@@ -3440,7 +4110,7 @@
    "subpart": "access registers and read mux",
    "type": "transient",
    "mode": "Address, write or read data wrong",
-   "share": 0.28,
+   "share": 0.24,
    "local_effect": "wrong value written or read",
    "goal_effect": "Wrong command or data sent to the flash",
    "goals": [
@@ -3462,7 +4132,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-028",
@@ -3498,7 +4170,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-029",
@@ -3536,7 +4210,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-030",
@@ -3578,7 +4254,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-031",
@@ -3622,7 +4300,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-032",
@@ -3658,7 +4338,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-033",
@@ -3694,7 +4376,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-034",
@@ -3729,7 +4413,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-035",
@@ -3764,7 +4450,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-036",
@@ -3799,7 +4487,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-037",
@@ -3834,7 +4524,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-038",
@@ -3871,7 +4563,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-039",
@@ -3908,7 +4602,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-040",
@@ -3937,7 +4633,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-041",
@@ -3966,7 +4664,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-042",
@@ -4003,7 +4703,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-043",
@@ -4040,7 +4742,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-044",
@@ -4069,7 +4773,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-045",
@@ -4098,7 +4804,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-046",
@@ -4134,7 +4842,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-047",
@@ -4170,7 +4880,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-048",
@@ -4206,7 +4918,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-049",
@@ -4242,7 +4956,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-050",
@@ -4278,7 +4994,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-051",
@@ -4314,7 +5032,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-052",
@@ -4343,7 +5063,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-053",
@@ -4372,7 +5094,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-054",
@@ -4401,7 +5125,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-055",
@@ -4430,7 +5156,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-056",
@@ -4460,7 +5188,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-057",
@@ -4490,12 +5220,14 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-058",
    "block": "ENG",
-   "subpart": "sequence and counters",
+   "subpart": "sequence, counters, RX sample delay, SCLK wait",
    "type": "permanent",
    "mode": "Wrong phase, count or stuck state",
    "share": 0.3,
@@ -4521,12 +5253,14 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "timing",
+   "share_basis": "expert"
   },
   {
    "id": "FM-059",
    "block": "ENG",
-   "subpart": "sequence and counters",
+   "subpart": "sequence, counters, RX sample delay, SCLK wait",
    "type": "transient",
    "mode": "Wrong phase, count or stuck state",
    "share": 0.26,
@@ -4552,7 +5286,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "timing",
+   "share_basis": "expert"
   },
   {
    "id": "FM-060",
@@ -4587,7 +5323,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-061",
@@ -4622,7 +5360,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-062",
@@ -4651,7 +5391,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "timing",
+   "share_basis": "expert"
   },
   {
    "id": "FM-063",
@@ -4680,7 +5422,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "timing",
+   "share_basis": "expert"
   },
   {
    "id": "FM-064",
@@ -4702,7 +5446,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-065",
@@ -4724,7 +5471,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-066",
@@ -4754,7 +5504,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-067",
@@ -4784,7 +5536,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-068",
@@ -4807,7 +5561,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-069",
@@ -4830,7 +5587,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-070",
@@ -4860,7 +5620,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-071",
@@ -4876,13 +5638,16 @@
    ],
    "violation": "single",
    "f_safe": 0.9,
-   "f_safe_basis": "m_qspi_indirect.sv:152: an error also suppresses done, so software never sees a good completion",
+   "f_safe_basis": "m_qspi_indirect.sv:160: an error also suppresses done, so software never sees a good completion",
    "sm_rf": [],
    "sm_latent": [
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-072",
@@ -4898,13 +5663,16 @@
    ],
    "violation": "single",
    "f_safe": 0.9,
-   "f_safe_basis": "m_qspi_indirect.sv:152: an error also suppresses done, so software never sees a good completion",
+   "f_safe_basis": "m_qspi_indirect.sv:160: an error also suppresses done, so software never sees a good completion",
    "sm_rf": [],
    "sm_latent": [
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-073",
@@ -4926,7 +5694,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-074",
@@ -4948,7 +5719,10 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-075",
@@ -4979,7 +5753,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "timing",
+   "share_basis": "expert"
   },
   {
    "id": "FM-076",
@@ -5010,7 +5786,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-077",
@@ -5040,7 +5818,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-078",
@@ -5070,7 +5850,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-079",
@@ -5100,7 +5882,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-080",
@@ -5129,7 +5913,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-081",
@@ -5165,7 +5951,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-082",
@@ -5173,7 +5961,7 @@
    "subpart": "storage and read register",
    "type": "permanent",
    "mode": "Stored bit wrong",
-   "share": 0.9,
+   "share": 0.85,
    "local_effect": "word altered",
    "goal_effect": "Wrong command or data sent to the flash",
    "goals": [
@@ -5194,7 +5982,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-083",
@@ -5202,7 +5992,7 @@
    "subpart": "storage and read register",
    "type": "transient",
    "mode": "Stored bit wrong",
-   "share": 0.97,
+   "share": 0.94,
    "local_effect": "word altered",
    "goal_effect": "Wrong command or data sent to the flash",
    "goals": [
@@ -5225,7 +6015,71 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-205",
+   "block": "TXF_MEM",
+   "subpart": "one-hot write select",
+   "type": "permanent",
+   "mode": "Word written to the wrong entry until the next reset",
+   "share": 0.05,
+   "local_effect": "a word is lost and another one overwritten (m_qspi_fifo_mem.sv:52)",
+   "goal_effect": "Wrong command or data sent to the flash",
+   "goals": [
+    "SG-02"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-206",
+   "block": "TXF_MEM",
+   "subpart": "one-hot write select",
+   "type": "transient",
+   "mode": "Word written to the wrong entry until the next reset",
+   "share": 0.03,
+   "local_effect": "a word is lost and another one overwritten (m_qspi_fifo_mem.sv:52)",
+   "goal_effect": "Wrong command or data sent to the flash",
+   "goals": [
+    "SG-02"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-084",
@@ -5234,7 +6088,7 @@
    "type": "permanent",
    "mode": "Wrong entry read until the next reset",
    "share": 0.1,
-   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:54)",
+   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:70)",
    "goal_effect": "Wrong command or data sent to the flash",
    "goals": [
     "SG-02"
@@ -5254,7 +6108,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-085",
@@ -5263,7 +6119,7 @@
    "type": "transient",
    "mode": "Wrong entry read until the next reset",
    "share": 0.03,
-   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:54)",
+   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:70)",
    "goal_effect": "Wrong command or data sent to the flash",
    "goals": [
     "SG-02"
@@ -5283,7 +6139,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-086",
@@ -5312,7 +6170,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-087",
@@ -5341,7 +6201,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-088",
@@ -5372,7 +6234,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-089",
@@ -5403,7 +6267,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-090",
@@ -5432,7 +6298,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-091",
@@ -5461,7 +6329,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-092",
@@ -5492,7 +6362,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-093",
@@ -5523,24 +6395,25 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
-   "id": "FM-094",
-   "block": "TXF_LVL",
-   "subpart": "",
+   "id": "FM-207",
+   "block": "TXF_SYN",
+   "subpart": "pointer copy",
    "type": "permanent",
-   "mode": "Status flag wrong",
-   "share": 1,
-   "local_effect": "overflow or stall",
+   "mode": "FIFO looks fuller or emptier than it is",
+   "share": 0.5,
+   "local_effect": "word read before it is written, or overwritten",
    "goal_effect": "Wrong command or data sent to the flash",
    "goals": [
-    "SG-02",
-    "SG-03"
+    "SG-02"
    ],
    "violation": "single",
-   "f_safe": 0.3,
-   "f_safe_basis": "the read-side full flag and part of the level are status bits for software only",
+   "f_safe": 0,
+   "f_safe_basis": "",
    "sm_rf": [
     {
      "sm": "SM-04"
@@ -5553,24 +6426,25 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
-   "id": "FM-095",
-   "block": "TXF_LVL",
-   "subpart": "",
+   "id": "FM-208",
+   "block": "TXF_SYN",
+   "subpart": "pointer copy",
    "type": "transient",
-   "mode": "Status flag wrong",
-   "share": 1,
-   "local_effect": "overflow or stall",
+   "mode": "FIFO looks fuller or emptier than it is",
+   "share": 0.5,
+   "local_effect": "word read before it is written, or overwritten",
    "goal_effect": "Wrong command or data sent to the flash",
    "goals": [
-    "SG-02",
-    "SG-03"
+    "SG-02"
    ],
    "violation": "single",
-   "f_safe": 0.3,
-   "f_safe_basis": "the read-side full flag and part of the level are status bits for software only",
+   "f_safe": 0,
+   "f_safe_basis": "",
    "sm_rf": [
     {
      "sm": "SM-04"
@@ -5583,7 +6457,75 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-209",
+   "block": "TXF_SYN",
+   "subpart": "pointer copy",
+   "type": "permanent",
+   "mode": "Pointer copy stuck",
+   "share": 0.5,
+   "local_effect": "full or empty for ever; flags, levels and thresholds wrong in the same way",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.99,
+     "argument": "a stuck handshake always exceeds the time limit"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-210",
+   "block": "TXF_SYN",
+   "subpart": "pointer copy",
+   "type": "transient",
+   "mode": "Pointer copy stuck",
+   "share": 0.5,
+   "local_effect": "full or empty for ever; flags, levels and thresholds wrong in the same way",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.99,
+     "argument": "a stuck handshake always exceeds the time limit"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-096",
@@ -5591,7 +6533,7 @@
    "subpart": "storage and read register",
    "type": "permanent",
    "mode": "Stored bit wrong",
-   "share": 0.9,
+   "share": 0.85,
    "local_effect": "word altered",
    "goal_effect": "Wrong read data without indication",
    "goals": [
@@ -5612,7 +6554,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-097",
@@ -5620,7 +6564,7 @@
    "subpart": "storage and read register",
    "type": "transient",
    "mode": "Stored bit wrong",
-   "share": 0.97,
+   "share": 0.94,
    "local_effect": "word altered",
    "goal_effect": "Wrong read data without indication",
    "goals": [
@@ -5643,7 +6587,71 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-211",
+   "block": "RXF_MEM",
+   "subpart": "one-hot write select",
+   "type": "permanent",
+   "mode": "Word written to the wrong entry until the next reset",
+   "share": 0.05,
+   "local_effect": "a word is lost and another one overwritten (m_qspi_fifo_mem.sv:52)",
+   "goal_effect": "Wrong read data without indication",
+   "goals": [
+    "SG-01"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-212",
+   "block": "RXF_MEM",
+   "subpart": "one-hot write select",
+   "type": "transient",
+   "mode": "Word written to the wrong entry until the next reset",
+   "share": 0.03,
+   "local_effect": "a word is lost and another one overwritten (m_qspi_fifo_mem.sv:52)",
+   "goal_effect": "Wrong read data without indication",
+   "goals": [
+    "SG-01"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-098",
@@ -5652,7 +6660,7 @@
    "type": "permanent",
    "mode": "Wrong entry read until the next reset",
    "share": 0.1,
-   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:54)",
+   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:70)",
    "goal_effect": "Wrong read data without indication",
    "goals": [
     "SG-01"
@@ -5672,7 +6680,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-099",
@@ -5681,7 +6691,7 @@
    "type": "transient",
    "mode": "Wrong entry read until the next reset",
    "share": 0.03,
-   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:54)",
+   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:70)",
    "goal_effect": "Wrong read data without indication",
    "goals": [
     "SG-01"
@@ -5701,7 +6711,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-100",
@@ -5730,7 +6742,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-101",
@@ -5759,7 +6773,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-102",
@@ -5790,7 +6806,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-103",
@@ -5821,7 +6839,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-104",
@@ -5850,7 +6870,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-105",
@@ -5879,7 +6901,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-106",
@@ -5910,7 +6934,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-107",
@@ -5941,24 +6967,25 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
-   "id": "FM-108",
-   "block": "RXF_LVL",
-   "subpart": "",
+   "id": "FM-213",
+   "block": "RXF_SYN",
+   "subpart": "pointer copy",
    "type": "permanent",
-   "mode": "Status flag wrong",
-   "share": 1,
-   "local_effect": "overflow or stall",
+   "mode": "FIFO looks fuller or emptier than it is",
+   "share": 0.5,
+   "local_effect": "word read before it is written, or overwritten",
    "goal_effect": "Wrong read data without indication",
    "goals": [
-    "SG-01",
-    "SG-03"
+    "SG-01"
    ],
    "violation": "single",
-   "f_safe": 0.3,
-   "f_safe_basis": "the read-side full flag and part of the level are status bits for software only",
+   "f_safe": 0,
+   "f_safe_basis": "",
    "sm_rf": [
     {
      "sm": "SM-04"
@@ -5971,24 +6998,25 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
-   "id": "FM-109",
-   "block": "RXF_LVL",
-   "subpart": "",
+   "id": "FM-214",
+   "block": "RXF_SYN",
+   "subpart": "pointer copy",
    "type": "transient",
-   "mode": "Status flag wrong",
-   "share": 1,
-   "local_effect": "overflow or stall",
+   "mode": "FIFO looks fuller or emptier than it is",
+   "share": 0.5,
+   "local_effect": "word read before it is written, or overwritten",
    "goal_effect": "Wrong read data without indication",
    "goals": [
-    "SG-01",
-    "SG-03"
+    "SG-01"
    ],
    "violation": "single",
-   "f_safe": 0.3,
-   "f_safe_basis": "the read-side full flag and part of the level are status bits for software only",
+   "f_safe": 0,
+   "f_safe_basis": "",
    "sm_rf": [
     {
      "sm": "SM-04"
@@ -6001,7 +7029,75 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-215",
+   "block": "RXF_SYN",
+   "subpart": "pointer copy",
+   "type": "permanent",
+   "mode": "Pointer copy stuck",
+   "share": 0.5,
+   "local_effect": "full or empty for ever; flags, levels and thresholds wrong in the same way",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.99,
+     "argument": "a stuck handshake always exceeds the time limit"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-216",
+   "block": "RXF_SYN",
+   "subpart": "pointer copy",
+   "type": "transient",
+   "mode": "Pointer copy stuck",
+   "share": 0.5,
+   "local_effect": "full or empty for ever; flags, levels and thresholds wrong in the same way",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.99,
+     "argument": "a stuck handshake always exceeds the time limit"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-110",
@@ -6009,7 +7105,7 @@
    "subpart": "storage and read register",
    "type": "permanent",
    "mode": "Stored bit wrong",
-   "share": 0.9,
+   "share": 0.85,
    "local_effect": "word altered",
    "goal_effect": "Wrong read data without indication",
    "goals": [
@@ -6030,7 +7126,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-111",
@@ -6038,7 +7136,7 @@
    "subpart": "storage and read register",
    "type": "transient",
    "mode": "Stored bit wrong",
-   "share": 0.97,
+   "share": 0.94,
    "local_effect": "word altered",
    "goal_effect": "Wrong read data without indication",
    "goals": [
@@ -6061,7 +7159,71 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-217",
+   "block": "XF_MEM",
+   "subpart": "one-hot write select",
+   "type": "permanent",
+   "mode": "Word written to the wrong entry until the next reset",
+   "share": 0.05,
+   "local_effect": "a word is lost and another one overwritten (m_qspi_fifo_mem.sv:52)",
+   "goal_effect": "Wrong read data without indication",
+   "goals": [
+    "SG-01"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-218",
+   "block": "XF_MEM",
+   "subpart": "one-hot write select",
+   "type": "transient",
+   "mode": "Word written to the wrong entry until the next reset",
+   "share": 0.03,
+   "local_effect": "a word is lost and another one overwritten (m_qspi_fifo_mem.sv:52)",
+   "goal_effect": "Wrong read data without indication",
+   "goals": [
+    "SG-01"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-112",
@@ -6070,7 +7232,7 @@
    "type": "permanent",
    "mode": "Wrong entry read until the next reset",
    "share": 0.1,
-   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:54)",
+   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:70)",
    "goal_effect": "Wrong read data without indication",
    "goals": [
     "SG-01"
@@ -6090,7 +7252,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-113",
@@ -6099,7 +7263,7 @@
    "type": "transient",
    "mode": "Wrong entry read until the next reset",
    "share": 0.03,
-   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:54)",
+   "local_effect": "words shifted by the select error (m_qspi_fifo_mem.sv:70)",
    "goal_effect": "Wrong read data without indication",
    "goals": [
     "SG-01"
@@ -6119,7 +7283,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-114",
@@ -6148,7 +7314,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-115",
@@ -6177,7 +7345,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-116",
@@ -6208,7 +7378,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-117",
@@ -6239,7 +7411,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-118",
@@ -6268,7 +7442,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-119",
@@ -6297,7 +7473,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-120",
@@ -6328,7 +7506,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-121",
@@ -6359,54 +7539,185 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
-   "id": "FM-122",
-   "block": "XF_LVL",
+   "id": "FM-219",
+   "block": "XF_SYN",
+   "subpart": "pointer copy",
+   "type": "permanent",
+   "mode": "FIFO looks fuller or emptier than it is",
+   "share": 0.5,
+   "local_effect": "word read before it is written, or overwritten",
+   "goal_effect": "Wrong read data without indication",
+   "goals": [
+    "SG-01"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-220",
+   "block": "XF_SYN",
+   "subpart": "pointer copy",
+   "type": "transient",
+   "mode": "FIFO looks fuller or emptier than it is",
+   "share": 0.5,
+   "local_effect": "word read before it is written, or overwritten",
+   "goal_effect": "Wrong read data without indication",
+   "goals": [
+    "SG-01"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-221",
+   "block": "XF_SYN",
+   "subpart": "pointer copy",
+   "type": "permanent",
+   "mode": "Pointer copy stuck",
+   "share": 0.5,
+   "local_effect": "full or empty for ever; flags, levels and thresholds wrong in the same way",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.99,
+     "argument": "a stuck handshake always exceeds the time limit"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-222",
+   "block": "XF_SYN",
+   "subpart": "pointer copy",
+   "type": "transient",
+   "mode": "Pointer copy stuck",
+   "share": 0.5,
+   "local_effect": "full or empty for ever; flags, levels and thresholds wrong in the same way",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.99,
+     "argument": "a stuck handshake always exceeds the time limit"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-223",
+   "block": "TXF_LVL",
    "subpart": "",
    "type": "permanent",
-   "mode": "Status flag wrong",
+   "mode": "TX empty status wrong",
    "share": 1,
-   "local_effect": "overflow or stall",
-   "goal_effect": "Wrong read data without indication",
+   "local_effect": "software waits, or sees an empty FIFO too late",
+   "goal_effect": "Transfer never ends",
    "goals": [
-    "SG-01",
     "SG-03"
    ],
    "violation": "single",
-   "f_safe": 0.3,
-   "f_safe_basis": "the read-side full flag and part of the level are status bits for software only",
+   "f_safe": 0.5,
+   "f_safe_basis": "a false empty status only delays software; the read-side full flag of this FIFO is not used (m_qspi.sv:903)",
    "sm_rf": [
     {
-     "sm": "SM-04"
+     "sm": "SM-07"
     }
    ],
    "sm_latent": [
     {
-     "sm": "SM-04"
+     "sm": "SM-07"
     },
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
-   "id": "FM-123",
-   "block": "XF_LVL",
-   "subpart": "",
-   "type": "transient",
-   "mode": "Status flag wrong",
-   "share": 1,
-   "local_effect": "overflow or stall",
+   "id": "FM-224",
+   "block": "RXF_LVL",
+   "subpart": "level flags",
+   "type": "permanent",
+   "mode": "Room seen although the FIFO is full",
+   "share": 0.44,
+   "local_effect": "word lost",
    "goal_effect": "Wrong read data without indication",
    "goals": [
-    "SG-01",
-    "SG-03"
+    "SG-01"
    ],
    "violation": "single",
-   "f_safe": 0.3,
-   "f_safe_basis": "the read-side full flag and part of the level are status bits for software only",
+   "f_safe": 0,
+   "f_safe_basis": "",
    "sm_rf": [
     {
      "sm": "SM-04"
@@ -6419,7 +7730,584 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-225",
+   "block": "RXF_LVL",
+   "subpart": "level flags",
+   "type": "transient",
+   "mode": "Room seen although the FIFO is full",
+   "share": 0.5,
+   "local_effect": "word lost",
+   "goal_effect": "Wrong read data without indication",
+   "goals": [
+    "SG-01"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-226",
+   "block": "RXF_LVL",
+   "subpart": "level flags",
+   "type": "permanent",
+   "mode": "No room seen although the FIFO is empty",
+   "share": 0.44,
+   "local_effect": "SCLK waits for ever with sclk_wait",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.99,
+     "argument": "a stuck handshake always exceeds the time limit"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-227",
+   "block": "RXF_LVL",
+   "subpart": "level flags",
+   "type": "transient",
+   "mode": "No room seen although the FIFO is empty",
+   "share": 0.5,
+   "local_effect": "SCLK waits for ever with sclk_wait",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.99,
+     "argument": "a stuck handshake always exceeds the time limit"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-228",
+   "block": "RXF_LVL",
+   "subpart": "read-side full flag",
+   "type": "permanent",
+   "mode": "RX full status wrong",
+   "share": 0.12,
+   "local_effect": "software sees a wrong status bit",
+   "goal_effect": "None, status only",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 1,
+   "f_safe_basis": "status bit for software only; the engine uses the write-side flags",
+   "sm_rf": [],
+   "sm_latent": [
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
+  },
+  {
+   "id": "FM-229",
+   "block": "XF_LVL",
+   "subpart": "level flags",
+   "type": "permanent",
+   "mode": "Room seen although the FIFO is full",
+   "share": 0.44,
+   "local_effect": "word lost",
+   "goal_effect": "Wrong read data without indication",
+   "goals": [
+    "SG-01"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-230",
+   "block": "XF_LVL",
+   "subpart": "level flags",
+   "type": "transient",
+   "mode": "Room seen although the FIFO is full",
+   "share": 0.5,
+   "local_effect": "word lost",
+   "goal_effect": "Wrong read data without indication",
+   "goals": [
+    "SG-01"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-04"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-04"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-231",
+   "block": "XF_LVL",
+   "subpart": "level flags",
+   "type": "permanent",
+   "mode": "No room seen although the FIFO is empty",
+   "share": 0.44,
+   "local_effect": "SCLK waits for ever",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.99,
+     "argument": "a stuck handshake always exceeds the time limit"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-232",
+   "block": "XF_LVL",
+   "subpart": "level flags",
+   "type": "transient",
+   "mode": "No room seen although the FIFO is empty",
+   "share": 0.5,
+   "local_effect": "SCLK waits for ever",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.99,
+     "argument": "a stuck handshake always exceeds the time limit"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-233",
+   "block": "XF_LVL",
+   "subpart": "read-side full flag",
+   "type": "permanent",
+   "mode": "Unused flag wrong",
+   "share": 0.12,
+   "local_effect": "none",
+   "goal_effect": "None, the flag is not connected",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 1,
+   "f_safe_basis": "not used (m_qspi_cdc.sv:143)",
+   "sm_rf": [],
+   "sm_latent": [
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
+  },
+  {
+   "id": "FM-234",
+   "block": "FLVL",
+   "subpart": "word counts",
+   "type": "permanent",
+   "mode": "Word count wrong",
+   "share": 0.46,
+   "local_effect": "software uses the FIFO too early, or waits",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0.5,
+   "f_safe_basis": "an access that comes too early ends with PSLVERR and changes no FIFO state (m_qspi_apb_decode.sv:123, m_qspi_apb_decode.sv:136)",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.6,
+     "argument": "the watchdog sees a missing request only while the indirect command is open"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "value",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
+  },
+  {
+   "id": "FM-235",
+   "block": "FLVL",
+   "subpart": "word counts",
+   "type": "transient",
+   "mode": "Word count wrong",
+   "share": 0.46,
+   "local_effect": "software uses the FIFO too early, or waits",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0.5,
+   "f_safe_basis": "an access that comes too early ends with PSLVERR and changes no FIFO state (m_qspi_apb_decode.sv:123, m_qspi_apb_decode.sv:136)",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.6,
+     "argument": "the watchdog sees a missing request only while the indirect command is open"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "value",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
+  },
+  {
+   "id": "FM-236",
+   "block": "FLVL",
+   "subpart": "level conditions",
+   "type": "permanent",
+   "mode": "Condition missing",
+   "share": 0.27,
+   "local_effect": "no DMA request and no interrupt",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.6,
+     "argument": "the watchdog sees a missing request only while the indirect command is open"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-237",
+   "block": "FLVL",
+   "subpart": "level conditions",
+   "type": "transient",
+   "mode": "Condition missing",
+   "share": 0.27,
+   "local_effect": "no DMA request and no interrupt",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.6,
+     "argument": "the watchdog sees a missing request only while the indirect command is open"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-238",
+   "block": "FLVL",
+   "subpart": "level conditions",
+   "type": "permanent",
+   "mode": "False condition",
+   "share": 0.27,
+   "local_effect": "DMA request or interrupt too early",
+   "goal_effect": "None, the early access is refused",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 1,
+   "f_safe_basis": "an access that comes too early ends with PSLVERR and changes no FIFO state (m_qspi_apb_decode.sv:123, m_qspi_apb_decode.sv:136)",
+   "sm_rf": [],
+   "sm_latent": [
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
+  },
+  {
+   "id": "FM-239",
+   "block": "FLVL",
+   "subpart": "level conditions",
+   "type": "transient",
+   "mode": "False condition",
+   "share": 0.27,
+   "local_effect": "DMA request or interrupt too early",
+   "goal_effect": "None, the early access is refused",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 1,
+   "f_safe_basis": "an access that comes too early ends with PSLVERR and changes no FIFO state (m_qspi_apb_decode.sv:123, m_qspi_apb_decode.sv:136)",
+   "sm_rf": [],
+   "sm_latent": [
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
+  },
+  {
+   "id": "FM-240",
+   "block": "DMAREQ",
+   "subpart": "request flop, settling counter",
+   "type": "permanent",
+   "mode": "Request missing",
+   "share": 0.5,
+   "local_effect": "DMA transfer stops",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.6,
+     "argument": "the watchdog sees a missing request only while the indirect command is open"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-241",
+   "block": "DMAREQ",
+   "subpart": "request flop, settling counter",
+   "type": "transient",
+   "mode": "Request missing",
+   "share": 0.5,
+   "local_effect": "DMA transfer stops",
+   "goal_effect": "Transfer never ends",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 0,
+   "f_safe_basis": "",
+   "sm_rf": [
+    {
+     "sm": "SM-07",
+     "dc": 0.6,
+     "argument": "the watchdog sees a missing request only while the indirect command is open"
+    }
+   ],
+   "sm_latent": [
+    {
+     "sm": "SM-07"
+    },
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
+  },
+  {
+   "id": "FM-242",
+   "block": "DMAREQ",
+   "subpart": "request flop, settling counter",
+   "type": "permanent",
+   "mode": "Request without need",
+   "share": 0.5,
+   "local_effect": "DMA burst too early",
+   "goal_effect": "None, the early access is refused",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 1,
+   "f_safe_basis": "an access that comes too early ends with PSLVERR and changes no FIFO state (m_qspi_apb_decode.sv:123, m_qspi_apb_decode.sv:136)",
+   "sm_rf": [],
+   "sm_latent": [
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
+  },
+  {
+   "id": "FM-243",
+   "block": "DMAREQ",
+   "subpart": "request flop, settling counter",
+   "type": "transient",
+   "mode": "Request without need",
+   "share": 0.5,
+   "local_effect": "DMA burst too early",
+   "goal_effect": "None, the early access is refused",
+   "goals": [
+    "SG-03"
+   ],
+   "violation": "single",
+   "f_safe": 1,
+   "f_safe_basis": "an access that comes too early ends with PSLVERR and changes no FIFO state (m_qspi_apb_decode.sv:123, m_qspi_apb_decode.sv:136)",
+   "sm_rf": [],
+   "sm_latent": [
+    {
+     "sm": "SM-17"
+    }
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert",
+   "f_safe_method": "structural"
   },
   {
    "id": "FM-124",
@@ -6455,7 +8343,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-125",
@@ -6493,7 +8383,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-126",
@@ -6531,7 +8423,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-127",
@@ -6569,7 +8463,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-128",
@@ -6605,7 +8501,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-129",
@@ -6643,7 +8541,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-130",
@@ -6681,7 +8581,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-131",
@@ -6719,7 +8621,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-132",
@@ -6754,7 +8658,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-133",
@@ -6791,7 +8697,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-134",
@@ -6829,7 +8737,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-135",
@@ -6867,7 +8777,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-136",
@@ -6903,7 +8815,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-137",
@@ -6941,7 +8855,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-138",
@@ -6979,7 +8895,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-139",
@@ -7017,7 +8935,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-140",
@@ -7047,7 +8967,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-141",
@@ -7079,7 +9001,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "value",
+   "share_basis": "expert"
   },
   {
    "id": "FM-142",
@@ -7110,7 +9034,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-143",
@@ -7141,7 +9067,9 @@
     {
      "sm": "SM-17"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-144",
@@ -7168,7 +9096,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-145",
@@ -7195,7 +9125,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "commission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-146",
@@ -7222,7 +9154,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-147",
@@ -7249,7 +9183,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-148",
@@ -7276,7 +9212,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-149",
@@ -7303,7 +9241,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-150",
@@ -7330,7 +9270,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-151",
@@ -7357,7 +9299,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-152",
@@ -7384,7 +9328,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-153",
@@ -7411,7 +9357,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-154",
@@ -7438,7 +9386,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-155",
@@ -7465,7 +9415,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-156",
@@ -7492,7 +9444,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-157",
@@ -7519,7 +9473,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-158",
@@ -7546,7 +9502,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-159",
@@ -7573,7 +9531,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-160",
@@ -7600,7 +9560,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-161",
@@ -7627,7 +9589,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-162",
@@ -7654,7 +9618,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-163",
@@ -7681,7 +9647,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-164",
@@ -7708,7 +9676,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-165",
@@ -7735,7 +9705,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-166",
@@ -7762,7 +9734,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-167",
@@ -7789,7 +9763,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-168",
@@ -7816,7 +9792,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-169",
@@ -7843,7 +9821,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-170",
@@ -7870,7 +9850,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-171",
@@ -7897,7 +9879,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-172",
@@ -7924,7 +9908,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-173",
@@ -7951,7 +9937,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-174",
@@ -7978,7 +9966,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-175",
@@ -8005,7 +9995,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-176",
@@ -8032,7 +10024,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-177",
@@ -8059,7 +10053,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-178",
@@ -8086,7 +10082,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-179",
@@ -8113,7 +10111,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-180",
@@ -8140,7 +10140,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-181",
@@ -8167,7 +10169,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-182",
@@ -8194,7 +10198,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-183",
@@ -8221,7 +10227,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-184",
@@ -8248,7 +10256,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-185",
@@ -8275,7 +10285,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-186",
@@ -8302,7 +10314,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-187",
@@ -8329,7 +10343,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-188",
@@ -8356,7 +10372,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-189",
@@ -8383,7 +10401,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-190",
@@ -8410,7 +10430,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-191",
@@ -8437,7 +10459,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-192",
@@ -8464,7 +10488,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-193",
@@ -8491,7 +10517,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-194",
@@ -8518,7 +10546,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-195",
@@ -8545,7 +10575,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-196",
@@ -8572,7 +10604,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-197",
@@ -8599,7 +10633,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-198",
@@ -8626,7 +10662,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-199",
@@ -8653,7 +10691,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-200",
@@ -8680,7 +10720,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   },
   {
    "id": "FM-201",
@@ -8707,7 +10749,9 @@
     {
      "sm": "SM-12"
     }
-   ]
+   ],
+   "mode_class": "omission",
+   "share_basis": "expert"
   }
  ],
  "configs": [
@@ -8715,7 +10759,8 @@
    "id": "CFG-0",
    "name": "No mechanism",
    "mechanisms": [],
-   "note": "reference point"
+   "note": "reference point",
+   "extra_reason": {}
   },
   {
    "id": "CFG-1",
@@ -8725,7 +10770,11 @@
     "SM-03"
    ],
    "as_built": true,
-   "note": "PARA_ASIL_TARGET = 0"
+   "note": "PARA_ASIL_TARGET = 0",
+   "extra_reason": {
+    "SM-02": "exists in the function; no added hardware",
+    "SM-03": "exists in the function; no added hardware"
+   }
   },
   {
    "id": "CFG-2",
@@ -8742,7 +10791,16 @@
     "SM-16",
     "SM-17"
    ],
-   "note": "comparison only; shows what the serial lockstep and the duplicate capture buy"
+   "note": "comparison only; shows what the serial lockstep and the duplicate capture buy",
+   "extra_reason": {
+    "SM-02": "exists in the function; no added hardware",
+    "SM-03": "exists in the function; no added hardware",
+    "SM-07": "only reaction that ends a transfer without answer inside the FTTI (SG-03)",
+    "SM-08": "only check of the static registers in the ASIL B set",
+    "SM-15": "condition of each lockstep against a clock fault (DFI-01); no hardware in the IP",
+    "SM-16": "condition of each lockstep against a reset fault (DFI-02); no hardware in the IP",
+    "SM-17": "finds stuck-at faults inside the checkers before the drive cycle; no hardware in the IP"
+   }
   },
   {
    "id": "CFG-2A",
@@ -8761,7 +10819,17 @@
     "SM-16",
     "SM-17"
    ],
-   "note": "comparison only; the first proposal of the ASIL B set, without margin (REC-15)"
+   "note": "comparison only; the first proposal of the ASIL B set, without margin (REC-15)",
+   "extra_reason": {
+    "SM-02": "exists in the function; no added hardware",
+    "SM-03": "exists in the function; no added hardware",
+    "SM-07": "only reaction that ends a transfer without answer inside the FTTI (SG-03)",
+    "SM-08": "only check of the static registers in the ASIL B set",
+    "SM-13": "without it one sampler drives both copies of the serial lockstep, and its fault is not seen (DFI-05)",
+    "SM-15": "condition of each lockstep against a clock fault (DFI-01); no hardware in the IP",
+    "SM-16": "condition of each lockstep against a reset fault (DFI-02); no hardware in the IP",
+    "SM-17": "finds stuck-at faults inside the checkers before the drive cycle; no hardware in the IP"
+   }
   },
   {
    "id": "CFG-3",
@@ -8781,7 +10849,18 @@
     "SM-16",
     "SM-17"
    ],
-   "note": "PARA_ASIL_TARGET = 1, with the external monitors and LBIST of the SoC"
+   "note": "PARA_ASIL_TARGET = 1, with the external monitors and LBIST of the SoC",
+   "extra_reason": {
+    "SM-02": "exists in the function; no added hardware",
+    "SM-03": "exists in the function; no added hardware",
+    "SM-07": "only reaction that ends a transfer without answer inside the FTTI (SG-03)",
+    "SM-08": "only check of the static registers in the ASIL B set",
+    "SM-10A": "decided on 2026-12-27: margin of the ASIL B set (REC-15)",
+    "SM-13": "without it one sampler drives both copies of the serial lockstep, and its fault is not seen (DFI-05)",
+    "SM-15": "condition of each lockstep against a clock fault (DFI-01); no hardware in the IP",
+    "SM-16": "condition of each lockstep against a reset fault (DFI-02); no hardware in the IP",
+    "SM-17": "finds stuck-at faults inside the checkers before the drive cycle; no hardware in the IP"
+   }
   },
   {
    "id": "CFG-4",
@@ -8804,7 +10883,19 @@
     "SM-16",
     "SM-17"
    ],
-   "note": "PARA_ASIL_TARGET = 2, with the external monitors and LBIST of the SoC"
+   "note": "PARA_ASIL_TARGET = 2, with the external monitors and LBIST of the SoC",
+   "extra_reason": {
+    "SM-02": "exists in the function; no added hardware",
+    "SM-03": "exists in the function; no added hardware",
+    "SM-07": "only reaction that ends a transfer without answer inside the FTTI (SG-03)",
+    "SM-10A": "decided on 2026-12-27: margin of the ASIL B set (REC-15)",
+    "SM-10B": "only check of the APB command path in operation; without it ASIL D rests on software readback (AOU-08)",
+    "SM-13": "without it one sampler drives both copies of the serial lockstep, and its fault is not seen (DFI-05)",
+    "SM-14": "only check behind the pad multiplexer (routes R1, R3, R4)",
+    "SM-15": "condition of each lockstep against a clock fault (DFI-01); no hardware in the IP",
+    "SM-16": "condition of each lockstep against a reset fault (DFI-02); no hardware in the IP",
+    "SM-17": "finds stuck-at faults inside the checkers before the drive cycle; no hardware in the IP"
+   }
   },
   {
    "id": "CFG-3N",
@@ -8821,7 +10912,15 @@
     "SM-12",
     "SM-13"
    ],
-   "note": "PARA_ASIL_TARGET = 1 when the integrator leaves out SM-15, SM-16 and SM-17"
+   "note": "PARA_ASIL_TARGET = 1 when the integrator leaves out SM-15, SM-16 and SM-17",
+   "extra_reason": {
+    "SM-02": "exists in the function; no added hardware",
+    "SM-03": "exists in the function; no added hardware",
+    "SM-07": "only reaction that ends a transfer without answer inside the FTTI (SG-03)",
+    "SM-08": "only check of the static registers in the ASIL B set",
+    "SM-10A": "decided on 2026-12-27: margin of the ASIL B set (REC-15)",
+    "SM-13": "without it one sampler drives both copies of the serial lockstep, and its fault is not seen (DFI-05)"
+   }
   },
   {
    "id": "CFG-4N",
@@ -8841,89 +10940,16 @@
     "SM-13",
     "SM-14"
    ],
-   "note": "PARA_ASIL_TARGET = 2 when the integrator leaves out SM-15, SM-16 and SM-17"
-  }
- ],
- "dfa": [
-  {
-   "id": "DFI-01",
-   "initiator": "Common clock",
-   "elements": "each lockstep pair SM-06, SM-10A, SM-10B; both captures of SM-13",
-   "coupling": "one clock for main and copy",
-   "measure": "copy runs 2 cycles late; external clock monitor SM-15 (AOU-04)",
-   "residual": "low with SM-15, open without it"
-  },
-  {
-   "id": "DFI-02",
-   "initiator": "Common reset",
-   "elements": "each lockstep pair",
-   "coupling": "one synchronised reset for both",
-   "measure": "separate reset synchroniser for the copy, released 2 cycles later; external reset monitor SM-16 (AOU-05)",
-   "residual": "low with SM-16, open without it"
-  },
-  {
-   "id": "DFI-03",
-   "initiator": "Common supply and temperature",
-   "elements": "each lockstep pair",
-   "coupling": "one supply domain",
-   "measure": "2 cycle offset; supply and temperature monitor in the SoC (AOU-07)",
-   "residual": "to be confirmed by the integrator"
-  },
-  {
-   "id": "DFI-04",
-   "initiator": "Placement",
-   "elements": "each lockstep pair; both captures of SM-13",
-   "coupling": "adjacent cells, shared routing",
-   "measure": "separate regions in the floorplan",
-   "residual": "to be verified in layout"
-  },
-  {
-   "id": "DFI-05",
-   "initiator": "Shared input value",
-   "elements": "each lockstep pair",
-   "coupling": "both copies use the same synchronised value",
-   "measure": "each such value carries its own code (SM-04, SM-05) or is compared (SM-13); a separate synchroniser for each copy would cause false alarms",
-   "residual": "single control bits such as FIFO flags are covered by SM-04 and SM-07; the error event synchroniser is not covered (REC-14)"
-  },
-  {
-   "id": "DFI-06",
-   "initiator": "Scan logic",
-   "elements": "all clocks and resets",
-   "coupling": "i_scan_mode switches every clock and reset mux",
-   "measure": "tie-off of the integrator (AOU-12)",
-   "residual": "to be confirmed by the integrator"
-  },
-  {
-   "id": "DFI-07",
-   "initiator": "Synthesis",
-   "elements": "each lockstep pair, CSR shadow copy, EDC logic",
-   "coupling": "the tool can merge equal flops",
-   "measure": "keep constraints on both copies and both samplers, and a netlist check",
-   "residual": "to be verified after synthesis"
-  },
-  {
-   "id": "DFI-08",
-   "initiator": "Shared alarm collector",
-   "elements": "all checkers and u_fault",
-   "coupling": "one collector for all alarms",
-   "measure": "dual-rail output, start-up injection SM-12; SLVERR is a second path",
-   "residual": "low"
-  },
-  {
-   "id": "DFI-09",
-   "initiator": "Shared pads",
-   "elements": "both captures of SM-13",
-   "coupling": "the same input pads",
-   "measure": "image CRC or ECC (AOU-03)",
-   "residual": "outside the IP"
-  },
-  {
-   "id": "DFI-10",
-   "initiator": "Fault in the excluded target blocks",
-   "elements": "u_target_engine, u_sts_irq, u_pin_mux",
-   "coupling": "the frame events of the target share the interrupt causes with the controller; the target shares the pads",
-   "measure": "u_sts_irq accepts the frame events only when the target was enabled 2 cycles before (BUG-055); the pad drive is gated by u_tgt_cfg",
-   "residual": "a false done now needs a second fault, in the gate or in the role bit; a false tx_err or rx_err from the target error toggles is still possible and leads to the safe state"
+   "note": "PARA_ASIL_TARGET = 2 when the integrator leaves out SM-15, SM-16 and SM-17",
+   "extra_reason": {
+    "SM-02": "exists in the function; no added hardware",
+    "SM-03": "exists in the function; no added hardware",
+    "SM-07": "only reaction that ends a transfer without answer inside the FTTI (SG-03)",
+    "SM-10A": "decided on 2026-12-27: margin of the ASIL B set (REC-15)",
+    "SM-10B": "only check of the APB command path in operation; without it ASIL D rests on software readback (AOU-08)",
+    "SM-13": "without it one sampler drives both copies of the serial lockstep, and its fault is not seen (DFI-05)",
+    "SM-14": "only check behind the pad multiplexer (routes R1, R3, R4)"
+   }
   }
  ],
  "fault_reaction": {
@@ -8935,7 +10961,7 @@
   {
    "id": "REC-01",
    "priority": "must",
-   "finding": "Read and write words cross three FIFOs without a code. The FIFO read select is a separate one-hot copy of the pointer (m_qspi_fifo_mem.sv:54); one upset returns wrong words with OKAY until the next reset. The overflow and underflow flags are open (m_qspi_async_fifo.sv:93, m_qspi_async_fifo.sv:117).",
+   "finding": "Read and write words cross three FIFOs without a code. The write select (m_qspi_fifo_mem.sv:52) and the read select (m_qspi_fifo_mem.sv:70) are separate one-hot copies of the pointers; one upset returns wrong words with OKAY until the next reset. The overflow and underflow flags are open (m_qspi_async_fifo.sv:134, m_qspi_async_fifo.sv:158).",
    "change": "Add SM-04: CRC-8 with a sequence count around u_ctrl_tx_fifo, u_ctrl_rx_fifo and u_xip_rsp_fifo.",
    "mechanisms": [
     "SM-04"
@@ -8952,7 +10978,7 @@
   {
    "id": "REC-02",
    "priority": "must",
-   "finding": "A bit of a command or configuration bundle can change in the mailboxes (m_qspi_mailbox.sv:53, m_qspi_mailbox.sv:82) and stays legal; the legality check sees about 10 % (m_qspi_controller_engine.sv:256).",
+   "finding": "A bit of a command or configuration bundle can change in the mailboxes (m_qspi_mailbox.sv:53, m_qspi_mailbox.sv:82) and stays legal; the legality check sees about 10 % (m_qspi_controller_engine.sv:322).",
    "change": "Add SM-05: CRC-16 with each bundle, check before chip select falls, refresh of the AXI configuration copy each millisecond.",
    "mechanisms": [
     "SM-05",
@@ -8972,7 +10998,7 @@
    "id": "REC-03",
    "priority": "must",
    "finding": "The engine, the arbiter and the XIP serial block have no redundancy; the engine is the largest control block of the IP.",
-   "change": "Add SM-06 in i_clk_serial. Split the serial status part out of m_qspi_indirect (m_qspi_indirect.sv:131), because that module holds two clock domains today. Compare SCLK, CS and IO at the engine flops.",
+   "change": "Add SM-06 in i_clk_serial. Split the serial status part out of m_qspi_indirect (m_qspi_indirect.sv:139), because that module holds two clock domains today. Compare SCLK, CS and IO at the engine flops.",
    "mechanisms": [
     "SM-06"
    ],
@@ -8989,8 +11015,8 @@
   {
    "id": "REC-04",
    "priority": "must",
-   "finding": "The engine takes the input pads straight into its receive shifter (m_qspi_controller_engine.sv:749). Two lockstep copies would sample the pads separately.",
-   "change": "Add SM-13: move the pad sampler out of the engine, sample each pad twice in i_clk_serial, feed both copies from the first sample and compare the second. This adds one serial cycle to the read path.",
+   "finding": "The engine takes the input pads straight into its receive shifter (m_qspi_controller_engine.sv:980). Two lockstep copies would sample the pads separately.",
+   "change": "Add SM-13: move the pad sampler out of the engine, sample each pad twice in i_clk_serial, feed both copies from the first sample and compare the second. This adds one serial cycle to the read path. The RX sample delay has to count from this sample.",
    "mechanisms": [
     "SM-13"
    ],
@@ -9004,8 +11030,8 @@
   {
    "id": "REC-05",
    "priority": "must",
-   "finding": "A lost word or handshake blocks AXI or an indirect command for ever. An XIP burst with RREADY low also waits without limit and holds the engine (m_qspi_xip_serial.sv:81; specification section 18). The IP has no watchdog.",
-   "change": "Add SM-07 in the AXI and APB domains with a programmable limit and an error answer.",
+   "finding": "A lost word or handshake blocks AXI or an indirect command for ever. An XIP burst with RREADY low also waits without limit and holds the engine (m_qspi_xip_serial.sv:85; specification section 18). An indirect command with sclk_wait waits in the same way for its FIFO (m_qspi_controller_engine.sv:865). The IP has no watchdog.",
+   "change": "Add SM-07 in the AXI and APB domains with a programmable limit and an error answer. The watchdog needs a way to end the running command in the engine: today only a served FIFO or a reset ends a command that holds SCLK, because the enable and the role are read only for a new command (m_qspi_controller_engine.sv:1087).",
    "mechanisms": [
     "SM-07",
     "SM-02"
@@ -9013,10 +11039,11 @@
    "blocks": [
     "AXI",
     "PACK",
-    "IND"
+    "IND",
+    "ENG"
    ],
    "alternative": "Bus watchdog of the SoC: possible for AXI, not for the indirect command.",
-   "verification": "Hold each handshake; the transfer ends with an error in time.",
+   "verification": "Hold each handshake, and leave the FIFO unserved with sclk_wait = 1; the transfer ends with an error in time, and the next command works.",
    "status": "accepted"
   },
   {
@@ -9150,17 +11177,19 @@
   {
    "id": "REC-14",
    "priority": "should",
-   "finding": "In every set the interrupt logic u_sts_irq and the error event synchroniser have no mechanism. A false done is not detected.",
-   "change": "Extend SM-10B to u_sts_irq, and let software compare done with the coded completion status of SM-05.",
+   "finding": "In every set the interrupt logic u_sts_irq, the error event synchroniser, the FIFO level block and the DMA requests have no lockstep. A false done is not detected.",
+   "change": "Extend SM-10B to u_sts_irq, u_fifo_level and both m_qspi_dma_req, and let software compare done with the coded completion status of SM-05.",
    "mechanisms": [
     "SM-10B"
    ],
    "blocks": [
     "STS",
-    "EVT"
+    "EVT",
+    "FLVL",
+    "DMAREQ"
    ],
    "alternative": "Software reads busy as well as done (AOU-08).",
-   "verification": "Force the done event; see the alarm.",
+   "verification": "Force the done event, a level and a DMA request; see the alarm.",
    "status": "proposed"
   },
   {
@@ -9212,71 +11241,22 @@
    "alternative": "Keep all inputs delayed, as counted here.",
    "verification": "Proof that the payload is stable for the whole offset.",
    "status": "proposed"
-  }
- ],
- "fault_injection": [
-  {
-   "id": "FI-01",
-   "target": "FIFO storage, pointers, read select",
-   "fault_model": "bit flip and stuck-at",
-   "sm": "SM-04",
-   "criterion": "measured coverage not below the FMEDA value, alarm within the FDTI"
   },
   {
-   "id": "FI-02",
-   "target": "mailbox bundles and handshakes",
-   "fault_model": "bit flip and stuck-at",
-   "sm": "SM-05",
-   "criterion": "no chip select edge with a wrong command"
-  },
-  {
-   "id": "FI-03",
-   "target": "each flop of the serial main copy and of the second copy",
-   "fault_model": "bit flip and stuck-at",
-   "sm": "SM-06",
-   "criterion": "measured coverage at least 99 %"
-  },
-  {
-   "id": "FI-04",
-   "target": "AXI and APB lockstep copies",
-   "fault_model": "bit flip and stuck-at",
-   "sm": "SM-10A",
-   "criterion": "measured coverage at least 99 %"
-  },
-  {
-   "id": "FI-05",
-   "target": "both pad samplers",
-   "fault_model": "bit flip and stuck-at",
-   "sm": "SM-13",
-   "criterion": "each flip found; no false alarm in the regression"
-  },
-  {
-   "id": "FI-06",
-   "target": "registers",
-   "fault_model": "bit flip",
-   "sm": "SM-09",
-   "criterion": "alarm within 10 cycles"
-  },
-  {
-   "id": "FI-07",
-   "target": "handshakes on both sides",
-   "fault_model": "stuck-at",
-   "sm": "SM-07",
-   "criterion": "error answer before the FTTI"
-  },
-  {
-   "id": "FI-08",
-   "target": "SoC: each clock and reset of the IP",
-   "fault_model": "stop, wrong frequency, unexpected reset",
-   "sm": "SM-15",
-   "criterion": "SoC alarm within 1 ms while the IP does not run"
-  },
-  {
-   "id": "FI-09",
-   "target": "APB, AXI and CSR access registers",
-   "fault_model": "bit flip between the check and the access",
-   "sm": "SM-11",
-   "criterion": "alarm at the end of the access"
+   "id": "REC-18",
+   "priority": "should",
+   "finding": "The watchdog of SM-07 sees a missing DMA request only while the indirect command is open. Words that wait in the RX FIFO after the command has ended have no time limit.",
+   "change": "Let SM-07 also supervise a level condition that stays true while the DMA direction is enabled (m_qspi_dma_req.sv:44).",
+   "mechanisms": [
+    "SM-07"
+   ],
+   "blocks": [
+    "DMAREQ",
+    "FLVL"
+   ],
+   "alternative": "Time limit in the DMA driver (AOU-14): no hardware.",
+   "verification": "Suppress the request after the command has ended; alarm within the limit.",
+   "status": "proposed"
   }
  ],
  "open_issues": [
@@ -9314,11 +11294,11 @@
    "id": "OI-06",
    "text": "The command CRC adds up to 12 clock cycles before a command starts, and the pad sampler of SM-13 adds one serial cycle to the read path.",
    "owner": "designer",
-   "impact": "first word latency of XIP; the read timing at the smallest divider needs a check"
+   "impact": "first word latency of XIP; the RX sample delay of version 0.20 can move the sample point, but its range with the added cycle needs a check"
   },
   {
    "id": "OI-07",
-   "text": "The SPFM counts the hardware of the mechanisms as safety related, as the method allows. That hardware has no single-point faults and raises the result. Counted over the functional logic alone, the permanent SPFM is below the limit for both targets (see section 8).",
+   "text": "The SPFM counts the hardware of the mechanisms as safety related, as the method allows. That hardware has no single-point faults and raises the result. Counted over the functional logic alone, the permanent SPFM of the ASIL D set is 98.5 %, below 99 %; the ASIL B set stays above its limit (see section 8).",
    "owner": "safety manager",
    "impact": "the margin is small; the assessor may ask for the stricter count"
   },
@@ -9330,15 +11310,21 @@
   },
   {
    "id": "OI-10",
-   "text": "Gate counts are text estimates of the RTL scan, not synthesis results. The synthesis of 2026-12-27 with XIP reports 5569 flops, the scan 5926.",
+   "text": "Gate counts are text estimates of the RTL scan, not synthesis results. The synthesis of 2026-12-28 with XIP reports 5885 flops, the scan 6126.",
    "owner": "designer",
    "impact": "share of each block in the failure rate"
   },
   {
-   "id": "OI-11",
-   "text": "This analysis describes the RTL of specification 0.19. Specification 0.20 adds the RX sample delay, data-only and full-duplex commands, FIFO levels, DMA requests and the SCLK wait, and synchronizes each FIFO pointer and the target CS once per clock domain. These parts have no failure modes, mechanisms or failure rates here yet.",
-   "owner": "safety analyst",
-   "impact": "The scores do not cover the RTL of specification 0.20. Repeat the RTL scan and update the block list and the FMEDA before the ASIL B and D mechanisms are implemented."
+   "id": "OI-12",
+   "owner": "designer",
+   "text": "The implementation plan of the mechanisms was written for RTL 0.19. It has no way to end a command that holds SCLK because of sclk_wait, and its lockstep has to include the RX sample delay and the wait logic.",
+   "impact": "SM-06 and SM-07 need an update of the plan before the RTL is written"
+  },
+  {
+   "id": "OI-13",
+   "owner": "foundry or library contact",
+   "text": "Transients of the combinational logic are not counted, because no rate is known. The clocks run at up to 600 MHz.",
+   "impact": "the transient SPFM is optimistic; section 8 gives the rate at which the verdict turns"
   }
  ],
  "rtl_candidates": {
@@ -9350,12 +11336,677 @@
  },
  "rtl_findings": {},
  "sections": {
-  "summary_vi": "**Kết quả (ước tính, chưa phải bằng chứng sign-off):** RTL hiện tại không đạt ASIL B hay ASIL D: SPFM chỉ khoảng 5 % (lỗi vĩnh viễn) và 6 % (lỗi thoáng qua). Khi thêm các cơ chế đã đề xuất, cấu hình ASIL D (CFG-4) qua ngưỡng với 99,4 %. Cấu hình ASIL B (CFG-3) qua ngưỡng 90 % với 95,7 %. Báo cáo này xét mục tiêu ASIL B, tức `PARA_ASIL_TARGET` = 1.\n\n**ASIL B đã thêm lockstep cho miền AXI (SM-10A, REC-15):** đề xuất đầu tiên (CFG-2A) chỉ đạt 90,0 % và rớt nếu thiếu phần của SoC. Với SM-10A, CFG-3 vẫn đạt khi thiếu phần của SoC hoặc khi độ bao phủ của lockstep chỉ là 95 %. Diện tích tăng thêm khoảng 18 % so với đề xuất đầu tiên. SoC không phải làm thêm gì cho SM-10A.\n\n**Việc bắt buộc của người tích hợp SoC:** bộ giám sát clock (SM-15), bộ giám sát reset (SM-16) và LBIST khi khởi động (SM-17) **nằm ngoài IP**, nhưng được tính vào điểm của CFG-3 và CFG-4. SoC phải tự làm các phần này theo mục 2. Nếu thiếu, dùng kết quả CFG-3N hoặc CFG-4N. Hai kết quả này vẫn qua ngưỡng, nhưng độ bao phủ của lockstep không còn cơ sở vì một lỗi clock hoặc reset có thể làm sai cả hai bản.\n\n**Lockstep:** có ba vùng (serial và AXI cho ASIL B; serial, AXI và APB cho ASIL D), mỗi vùng chỉ một miền clock, không có synchronizer bên trong. Bản phụ nhận ngõ vào trễ 2 chu kỳ. Ngõ ra bản chính được trễ 2 chu kỳ chỉ trên đường so sánh, đường chức năng không bị trễ.\n\n**Kiểm tra khi khởi động:** phần mềm tiêm được một lỗi vào từng bộ kiểm tra mới rồi đọc lại cảnh báo. Việc tiêm lỗi cần khóa mở, chỉ chạy một lần và không đổi giá trị chức năng. Hai cơ chế có sẵn (SM-02, SM-03) chưa có đường tiêm lỗi (REC-16).\n\n**Rủi ro chính:**\n\n1. Tỉ lệ lỗi là số giữ chỗ, độ bao phủ lấy từ tài liệu và lập luận, kích thước là ước tính từ RTL. Cần dữ liệu của nhà máy và tiêm lỗi thật.\n2. Nếu chỉ tính logic chức năng, SPFM lỗi vĩnh viễn là 92,3 % cho ASIL B (đạt ngưỡng 90 %) và 98,8 % cho ASIL D (dưới ngưỡng 99 %) (mục 8).\n3. Các cơ chế SM-04 đến SM-14 và tham số `PARA_ASIL_TARGET` chưa có trong RTL.\n4. Logic ngắt `u_sts_irq` chưa có cơ chế bảo vệ, nên một lỗi trong chính khối này vẫn có thể báo done sai (REC-14). Lỗi báo done sai từ khối target đã được sửa trong RTL (BUG-055).\n5. Diện tích tăng khoảng 64 % cho ASIL B và 83 % cho ASIL D.",
-  "scope": "The element is the QSPI controller with a 16 MiB XIP window, 32-bit AXI data and one chip select. The target role is excluded (AOU-02).\n\nParameter `PARA_ASIL_TARGET` selects the set of mechanisms at elaboration. It is a requirement of this document; the RTL does not contain it yet.\n\n| Value | Set | Configuration here |\n|---|---|---|\n| 0 (default) | no added mechanism, same behaviour as today | CFG-1 |\n| 1 | ASIL B set | CFG-3 |\n| 2 | ASIL D set | CFG-4 |\n\nMechanism numbers match the OSPI analysis. SM-01, a data strobe timeout, does not exist here because this IP has no data strobe. Shares, coverages and sizes were fixed before the first score.\n\nThis file reports target ASIL B, value 1.",
+  "summary_vi": "**Kết quả (ước tính, chưa phải bằng chứng sign-off):** RTL phiên bản 0.20 chưa đạt ASIL B hay ASIL D: SPFM chỉ khoảng 12 % (lỗi vĩnh viễn) và 13 % (lỗi thoáng qua). Khi thêm các cơ chế đã đề xuất, cấu hình ASIL D (CFG-4) qua ngưỡng 99 % với 99,4 %. Cấu hình ASIL B (CFG-3) qua ngưỡng 90 % với 95,0 %. Báo cáo này xét mục tiêu ASIL B, tức `PARA_ASIL_TARGET` = 1.\n\n**Thay đổi so với bản 0.3:** bản này phân tích ba chức năng mới của RTL 0.20 (trễ lấy mẫu RX, lệnh không có opcode và truyền hai chiều, mức FIFO cùng yêu cầu DMA và chờ SCLK). Danh sách cơ chế và các cấu hình đã duyệt không đổi. Kết quả chính gần như giữ nguyên, nhưng bộ cũ CFG-2A nay chỉ đạt 89,6 % và rớt ASIL B.\n\n**Việc bắt buộc của người tích hợp SoC:** bộ giám sát clock (SM-15), bộ giám sát reset (SM-16) và LBIST khi khởi động (SM-17) **nằm ngoài IP**, nhưng được tính vào điểm của CFG-3 và CFG-4. SoC phải tự làm các phần này theo mục 2. Nếu thiếu, dùng kết quả CFG-3N hoặc CFG-4N. Hai kết quả này vẫn qua ngưỡng, nhưng độ bao phủ của lockstep không còn cơ sở vì một lỗi clock hoặc reset có thể làm sai cả hai bản.\n\n**Lockstep:** có ba vùng (serial và AXI cho ASIL B; serial, AXI và APB cho ASIL D), mỗi vùng chỉ một miền clock, không có synchronizer bên trong. Bản phụ nhận ngõ vào trễ 2 chu kỳ. Ngõ ra bản chính được trễ 2 chu kỳ chỉ trên đường so sánh, đường chức năng không bị trễ.\n\n**Kiểm tra khi khởi động:** phần mềm tiêm được một lỗi vào từng bộ kiểm tra mới rồi đọc lại cảnh báo. Việc tiêm lỗi cần khóa mở, chỉ chạy một lần và không đổi giá trị chức năng. Hai cơ chế có sẵn (SM-02, SM-03) chưa có đường tiêm lỗi (REC-16).\n\n**Rủi ro chính:**\n\n1. Tỉ lệ lỗi là số giữ chỗ, độ bao phủ lấy từ tài liệu và lập luận, kích thước là ước tính từ RTL. Cần dữ liệu của nhà máy và tiêm lỗi thật.\n2. Nếu chỉ tính logic chức năng, SPFM lỗi vĩnh viễn là 91,5 % cho ASIL B (đạt ngưỡng 90 %) và 98,5 % cho ASIL D (dưới ngưỡng 99 %) (mục 8).\n3. Nếu không có lỗi nào được xem là an toàn, ASIL D rớt với 98,8 %. Tỉ lệ lỗi an toàn cần được tiêm lỗi xác nhận.\n4. Các cơ chế SM-04 đến SM-14 và tham số `PARA_ASIL_TARGET` chưa có trong RTL.\n5. Lệnh có `sclk_wait = 1` giữ SCLK không giới hạn thời gian. Watchdog SM-07 cần một đường kết thúc lệnh trong engine, hiện RTL chưa có (REC-05, OI-12).\n6. Logic ngắt, khối mức FIFO và yêu cầu DMA không nằm trong lockstep, nên một lỗi báo done sai không bị phát hiện (REC-14, REC-18).\n7. Diện tích tăng khoảng 64 % cho ASIL B và 82 % cho ASIL D.",
+  "scope": "The element is the QSPI controller with a 16 MiB XIP window, 32-bit AXI data and one chip select. The target role is excluded (AOU-02).\n\nParameter `PARA_ASIL_TARGET` selects the set of mechanisms at elaboration. It is a requirement of this document; the RTL does not contain it yet.\n\n| Value | Set | Configuration here |\n|---|---|---|\n| 0 (default) | no added mechanism, same behaviour as today | CFG-1 |\n| 1 | ASIL B set | CFG-3 |\n| 2 | ASIL D set | CFG-4 |\n\nMechanism numbers match the OSPI analysis. SM-01, a data strobe timeout, does not exist here because this IP has no data strobe. Shares, coverages and sizes were fixed before the first score.\n\nThis file reports target ASIL B, value 1.\n\n### Changes since version 0.3\n\nVersion 0.3 described the RTL of version 0.19. The mechanisms, their default coverages and the sets for target 1 and 2 are the same.\n\n| Topic | Changed claim | IDs |\n|---|---|---|\n| FIFO level block and DMA requests | new blocks with their failure modes; a false request is refused with PSLVERR, a missing one stops the transfer | FM-234 to FM-243 |\n| FIFO pointers | one synchroniser for each pointer, used by flags and levels; new block for each FIFO and new dependent failure | FM-207 to FM-210, FM-213 to FM-216, FM-219 to FM-222; DFI-14 |\n| FIFO storage | the write select is now a one-hot register with its own failure mode | FM-205 to FM-206, FM-211 to FM-212, FM-217 to FM-218 |\n| FIFO level flags | the flags moved out of the shared pointer modules; the old rows FM-094, FM-095, FM-108, FM-109, FM-122, FM-123 are replaced | FM-223 to FM-233 |\n| Registers | 306 flops in place of 261; own row for thresholds and DMA enable; the other shares follow the flop count | FM-203 to FM-204; FM-024 to FM-027 |\n| Interrupt logic | level causes added; the other shares are scaled | FM-202; FM-017 to FM-022 |\n| Engine | RX sample delay and SCLK wait belong to the sequence row; more gates and flops | FM-058, FM-059, HSR-05 |\n| Bundles | 88, 143 and 151 bits in place of 84, 136 and 147; sizes of the mechanisms follow | SM-03, SM-05 |\n| SCLK wait | a command can hold SCLK without limit; the watchdog has to end it in the engine | AOU-09, HSR-06, REC-05, OI-12 |\n| DMA | time limit and error handling belong to the software | AOU-14, REC-18 |\n| Method | class and basis of each failure mode, preservation in synthesis, systematic faults, interference, port failures, campaign sizes | all rows; AOU-15, SYS-01 to SYS-20, FFI-01 to FFI-03, FI-01 to FI-10 |\n| Dependent failures | clock glitch, common configuration and latch-up added; merging by synthesis (DFI-07) is now part of each mechanism and of SYS-13 | DFI-11 to DFI-13 |\n| Open issues | OI-11 is closed by this version | OI-12, OI-13 |",
   "assumptions": "### Work of the SoC integrator\n\n**The clock monitor, the reset monitor and the start-up LBIST are NOT part of this IP. The score of CFG-3 and CFG-4 counts them. If one is missing, use CFG-3N or CFG-4N instead.**\n\nThe numbers of CFG-3N and CFG-4N are only a little lower. That does not make the monitors optional: the FMEDA counts the clock and reset buffers inside the IP, not a failed clock source in the SoC. The 99 % coverage of the lockstep also assumes that one clock or reset fault cannot hit both copies unseen (DFI-01, DFI-02). Without the monitors that assumption has no support.\n\n| What the SoC builds | Signals | Requirement | Reference |\n|---|---|---|---|\n| Clock monitor (SM-15) | `i_clk_apb`, `i_clk_axi`, `i_clk_serial` at the pins of the IP | stop and wrong frequency, independent reference clock, alarm within 1 ms | AOU-04, HSR-11 |\n| Reset monitor (SM-16) | `i_rst_n_apb`, `i_rst_n_axi`, `i_rst_n_serial`, and the three synchronised resets brought out by the IP | unexpected or missing reset, alarm within 1 ms | AOU-05, HSR-12 |\n| Start-up LBIST (SM-17) | scan ports of the IP | each power-up, before the first access | AOU-06, HSR-13 |\n| Supply and temperature monitor | supply domain of the IP | not in the score, needed by the lockstep | AOU-07 |\n| Fault manager | both alarm rails, clock alarm, reset alarm | safe state within the FTTI | AOU-11 |\n\nThe clock and reset alarms go straight to the fault manager. A path through the IP would fail together with the clock it reports.\n\nThe monitors do not cover the target clock `i_clk_spi_tgt`; the target role is excluded.\n\n### All assumptions",
   "mechanisms": "### Lockstep rules\n\n| Lockstep | Clock | Logic inside |\n|---|---|---|\n| SM-06 | `i_clk_serial` | arbiter, XIP serial block, `m_qspi_eng_route`, engine without the pad sampler, serial part of `m_qspi_indirect` |\n| SM-10A | `i_clk_axi` | `m_qspi_axi_xip`, `m_qspi_xip_rsp_pack` |\n| SM-10B | `i_clk_apb` | `m_qspi_apb_decode`, APB part of `m_qspi_indirect` |\n\n1. One clock domain, no synchroniser inside, and only inputs and outputs of that domain.\n2. The main copy gets its inputs directly and drives the function without delay.\n3. The second copy gets every input 2 cycles later.\n4. The comparator delays the main outputs by 2 cycles, so both sides show the same cycle.\n5. The reset of the second copy is released 2 cycles later, and the compare starts after that.\n6. A word from a FIFO is compared only while its valid flag is set, because the FIFO output can still settle when the FIFO is empty.\n\nMailboxes, FIFOs, synchronisers, capture logic and pad muxes stay outside. They are covered by SM-04, SM-05, SM-07, SM-13 and SM-14.\n\nSM-15, SM-16 and SM-17 are external; see section 2.\n\n### Start-up test by software\n\n1. Tell the SoC fault manager that a test starts, and check that no alarm is active.\n2. Write the key, set one bit of `ERR_INJ`, and start a read that uses the checker.\n3. Read the alarm status and both alarm rails within the sum of FDTI and FRTI.\n4. Clear the status, run a good transfer, and repeat for the next checker.\n5. Lock the injection again. A missing alarm means that the checker is lost.\n\nFor SM-06, SM-10A and SM-10B repeat the test for each group of compared signals. The register names are proposals; the CSR map does not contain them yet (OI-08). SM-02 and SM-03 have no injection today; REC-16 adds it.",
-  "configs": "CFG-3 is `PARA_ASIL_TARGET` 1 and CFG-4 is `PARA_ASIL_TARGET` 2. Both count the external mechanisms SM-15, SM-16 and SM-17. **The verdict column of this table uses the limits of ASIL B for every row.**",
+  "configs": "CFG-3 is `PARA_ASIL_TARGET` 1 and CFG-4 is `PARA_ASIL_TARGET` 2. Both count the external mechanisms SM-15, SM-16 and SM-17. The mechanisms of both sets were chosen before; smaller sets that also pass are listed below for comparison. They leave out checks that the metrics do not need, such as the watchdog for target 1 and the APB lockstep for target 2. For target 1 the bus code SM-11 can also take the place of the AXI lockstep, with less area but with codes from the bus managers (AOU-10); `extra_reason` gives the reason to keep each of them.\n\n**The verdict column of this table uses the limits of ASIL B for every row.**",
   "verification": "Nothing in this plan has been run. The mechanisms do not exist in the RTL yet.",
-  "fmeda": "### Sensitivity of the result\n\n| Check | CFG-3, limit 90 % | CFG-4, limit 99 % |\n|---|---|---|\n| SPFM as counted by the method, permanent / transient | 95.7 % / 98.8 % | 99.4 % / 99.7 % |\n| Without the SoC part (CFG-3N, CFG-4N) | 95.5 % / 98.7 % | 99.2 % / 99.7 % |\n| SPFM over the functional logic alone | 92.3 % / 97.7 % | **98.8 %** / 99.4 % |\n| Every coverage capped at 99 % | 95.7 % / 98.5 % | 99.4 % / 99.5 % |\n| Lockstep coverage 97 % in place of 99 % | 95.4 % / 98.5 % | 99.1 % / 99.5 % |\n| Lockstep coverage 95 % in place of 99 % | 95.1 % / 98.3 % | **98.9 %** / 99.3 % |\n\nBold values miss the limit. Values are rounded down. Two weaknesses together are worse: without the SoC part and with 97 % lockstep coverage, CFG-4N reaches 98.9 % and fails ASIL D, while CFG-3N still passes ASIL B with 95.2 %.\n\n**The ASIL B set now has a margin of 5.7 points.** The first proposal (CFG-2A) had about 0.01 points. The AXI lockstep SM-10A was added for this reason (REC-15). The steps and the next options:\n\n| Set | SPFM permanent / transient | Without the SoC part | Functional logic alone | Area |\n|---|---|---|---|---|\n| CFG-2A, without SM-10A | 90.0 % / 94.3 % | **89.7 %** / 94.3 % | **84.0 %** / 91.1 % | 46 % |\n| CFG-3, with SM-10A | 95.7 % / 98.8 % | 95.5 % / 98.7 % | 92.3 % / 97.7 % | 64 % |\n| CFG-3 with SM-11 (not selected) | 97.5 % / 99.6 % | 97.3 % / 99.6 % | 95.5 % / 99.4 % | 66 % |\n| CFG-3 with SM-10B (not selected) | 96.3 % / 98.9 % | 96.2 % / 98.9 % | 92.7 % / 97.8 % | 78 % |\n\nThe largest residual rate of CFG-3 is now an upset in the CSR access registers (FM-027). SM-11 covers it, but only target 2 has SM-11.\n\nThe method counts the hardware of the mechanisms as safety related, and that hardware has no single-point faults, so it raises the SPFM. The rows for the functional logic alone leave it out (OI-07)."
- }
+  "fmeda": "### Sensitivity of the result\n\n| Check | CFG-3, limit 90 % | CFG-4, limit 99 % |\n|---|---|---|\n| SPFM as counted by the method, permanent / transient | 95.0 % / 98.7 % | 99.4 % / 99.7 % |\n| Without the SoC part (CFG-3N, CFG-4N) | 94.8 % / 98.7 % | 99.3 % / 99.7 % |\n| SPFM over the functional logic alone | 91.5 % / 97.6 % | **98.5 %** / 99.2 % |\n| Every coverage capped at 99 % | 95.0 % / 98.5 % | 99.4 % / 99.5 % |\n| Lockstep coverage 97 % in place of 99 % | 94.8 % / 98.4 % | 99.2 % / 99.5 % |\n| Lockstep coverage 95 % in place of 99 % | 94.5 % / 98.2 % | **98.9 %** / 99.3 % |\n| Lockstep coverage 97 %, and without the SoC part | 94.6 % / 98.4 % | 99.0 % / 99.5 % |\n\nBold values miss the limit. Values are rounded down.\n\n**The verdict of CFG-4 depends on the safe fractions.** With no safe faults at all, it reaches 98.8 % and fails ASIL D; CFG-3 still passes ASIL B. The safe fractions rest on the structure of the RTL and on an expert estimate of the shares, so fault injection has to confirm them.\n\n**The ASIL B set has a margin of 5.0 points.** The first proposal (CFG-2A) now misses the limit; it had 90.0 % in version 0.3. The AXI lockstep SM-10A (REC-15) gives the margin. The steps and the next options:\n\n| Set | SPFM permanent / transient | Without the SoC part | Functional logic alone | Area |\n|---|---|---|---|---|\n| CFG-2A, without SM-10A | **89.6 %** / 94.0 % | **89.4 %** / 94.0 % | **83.7 %** / 91.2 % | 47 % |\n| CFG-3, with SM-10A | 95.0 % / 98.7 % | 94.8 % / 98.7 % | 91.5 % / 97.6 % | 64 % |\n| CFG-3 with SM-11 (not selected) | 97.3 % / 99.7 % | 97.1 % / 99.7 % | 94.6 % / 99.2 % | 66 % |\n| CFG-3 with SM-10B (not selected) | 95.7 % / 98.9 % | 95.6 % / 98.9 % | 91.9 % / 97.6 % | 77 % |\n\nThe largest residual rate of CFG-3 is an upset in the CSR access registers (FM-027). SM-11 covers it, but only target 2 has SM-11.\n\nThe method counts the hardware of the mechanisms as safety related, and that hardware has no single-point faults, so it raises the SPFM. The rows for the functional logic alone leave it out (OI-07).\n\n### Transients of combinational logic\n\nTheir rate is unknown and is not in the result (OI-13). A sweep of the rate shows that CFG-3 keeps its verdict up to about 4,800 FIT for each million gates, and CFG-4 up to about 3,200 FIT. Above that the PMHF limit fails first. The sweep covers the blocks that have rows for transient faults; blocks without flops are left out, so the real limit is lower."
+ },
+ "base_rate": {
+  "method": "placeholder values, not from a handbook or a supplier; replace them before the result is used",
+  "technology": "not chosen (generic CMOS, assumed)",
+  "mission_profile": "10 000 operating hours, assumed (AOU-13); no temperature profile given",
+  "junction_temp_c": "not given; the placeholders are not scaled with the temperature",
+  "confidence_level": "not given; the values are assumed, not measured",
+  "soft_error_conditions": "sea level assumed; no derating by altitude, shielding or operating time",
+  "package": "not included; the integrator adds the share of the package",
+  "scaling": "none",
+  "set_reason": "not counted, because no data exist. This is an open point (OI-13) and not a proof that they are small: the clocks run at up to 600 MHz. Section 8 of the safety specification shows how large the rate may be"
+ },
+ "optimize": {
+  "must": [
+   "SM-02",
+   "SM-03"
+  ],
+  "forbid": [],
+  "margin": 0.0
+ },
+ "dfa": [
+  {
+   "id": "DFI-01",
+   "class": "clock",
+   "initiator": "Common clock",
+   "elements": "each lockstep pair SM-06, SM-10A, SM-10B; both captures of SM-13",
+   "coupling": "one clock for main and copy",
+   "measure": "copy runs 2 cycles late; external clock monitor SM-15 (AOU-04)",
+   "residual": "low with SM-15, open without it",
+   "applies_to": [
+    "SM-06",
+    "SM-10A",
+    "SM-10B",
+    "SM-13"
+   ],
+   "verification": "stop and slow each clock in simulation; review of the clock tree",
+   "result": "open until the integrator confirms AOU-04",
+   "mechanisms": [
+    "SM-15"
+   ],
+   "recheck": "the monitor runs from an independent clock, so a stopped clock of the IP does not stop it"
+  },
+  {
+   "id": "DFI-02",
+   "class": "reset",
+   "initiator": "Common reset",
+   "elements": "each lockstep pair",
+   "coupling": "one synchronised reset for both",
+   "measure": "separate reset synchroniser for the copy, released 2 cycles later; external reset monitor SM-16 (AOU-05)",
+   "residual": "low with SM-16, open without it",
+   "applies_to": [
+    "SM-06",
+    "SM-10A",
+    "SM-10B"
+   ],
+   "verification": "pull each reset branch in simulation; review of the reset tree",
+   "result": "open until the integrator confirms AOU-05",
+   "mechanisms": [
+    "SM-16"
+   ],
+   "recheck": "the monitor belongs to the SoC and does not use the resets of the IP"
+  },
+  {
+   "id": "DFI-03",
+   "class": "supply",
+   "initiator": "Common supply and temperature",
+   "elements": "each lockstep pair",
+   "coupling": "one supply domain",
+   "measure": "2 cycle offset; supply and temperature monitor in the SoC (AOU-07)",
+   "residual": "to be confirmed by the integrator",
+   "applies_to": [
+    "SM-06",
+    "SM-10A",
+    "SM-10B",
+    "SM-09",
+    "SM-13"
+   ],
+   "verification": "review of the safety manual of the SoC",
+   "result": "open until the integrator confirms AOU-07"
+  },
+  {
+   "id": "DFI-04",
+   "class": "short",
+   "initiator": "Short circuit between adjacent cells",
+   "elements": "each lockstep pair; both captures of SM-13",
+   "coupling": "adjacent cells, shared routing",
+   "measure": "separate regions in the floorplan",
+   "residual": "to be verified in layout",
+   "applies_to": [
+    "SM-06",
+    "SM-10A",
+    "SM-10B",
+    "SM-13"
+   ],
+   "verification": "distance check of the two regions in the layout",
+   "result": "open, no layout exists"
+  },
+  {
+   "id": "DFI-05",
+   "class": "shared_bus",
+   "initiator": "Shared input value",
+   "elements": "each lockstep pair",
+   "coupling": "both copies use the same synchronised value",
+   "measure": "each such value carries its own code (SM-04, SM-05) or is compared (SM-13); a separate synchroniser for each copy would cause false alarms",
+   "residual": "single control bits such as FIFO flags are covered by SM-04 and SM-07; the error event synchroniser is not covered (REC-14)",
+   "applies_to": [
+    "SM-06",
+    "SM-10A",
+    "SM-10B"
+   ],
+   "verification": "bit flip in each shared input group",
+   "result": "covered as in the FMEDA; not measured",
+   "mechanisms": [
+    "SM-05"
+   ],
+   "recheck": "the code is made before the synchroniser and checked behind it"
+  },
+  {
+   "id": "DFI-06",
+   "class": "test_debug",
+   "initiator": "Scan mode active in operation",
+   "elements": "all clocks and resets",
+   "coupling": "i_scan_mode switches every domain reset and the target clocks (m_qspi_reset_sync.sv:70)",
+   "measure": "tie-off of the integrator (AOU-12)",
+   "residual": "to be confirmed by the integrator; the IP has no alarm for scan mode",
+   "applies_to": [
+    "SM-06",
+    "SM-10A",
+    "SM-10B",
+    "SM-04",
+    "SM-05",
+    "SM-09",
+    "SM-13"
+   ],
+   "verification": "request the scan mode in operation in the SoC simulation",
+   "result": "open until the integrator confirms AOU-12"
+  },
+  {
+   "id": "DFI-08",
+   "class": "shared_bus",
+   "initiator": "Shared alarm collector",
+   "elements": "all checkers and u_fault",
+   "coupling": "one collector for all alarms",
+   "measure": "dual-rail output, start-up injection SM-12; SLVERR is a second path",
+   "residual": "low",
+   "applies_to": [
+    "SM-12"
+   ],
+   "verification": "stuck alarm input and stuck rail in simulation",
+   "result": "open, the collector is not in the RTL"
+  },
+  {
+   "id": "DFI-09",
+   "class": "shared_bus",
+   "initiator": "Shared pads",
+   "elements": "both captures of SM-13",
+   "coupling": "the same input pads",
+   "measure": "image CRC or ECC (AOU-03)",
+   "residual": "outside the IP",
+   "applies_to": [
+    "SM-13"
+   ],
+   "verification": "wrong pad value in simulation with an image CRC",
+   "result": "open until the integrator confirms AOU-03"
+  },
+  {
+   "id": "DFI-10",
+   "class": "shared_bus",
+   "initiator": "Fault in the excluded target blocks",
+   "elements": "u_target_engine, u_sts_irq, u_pin_mux, u_fifo_level",
+   "coupling": "the target shares the interrupt causes, the pads and the inputs of u_fifo_level with the controller",
+   "measure": "u_sts_irq accepts the frame events only when the target was enabled 2 cycles before (BUG-055); the pad drive is gated by u_tgt_cfg; u_fifo_level selects the pointers by the role",
+   "residual": "a false done now needs a second fault, in the gate or in the role bit; a false tx_err or rx_err from the target error toggles is still possible and leads to the safe state",
+   "applies_to": [
+    "SM-14"
+   ],
+   "verification": "TC_TOP_TGT_FAULT: faults forced in the target engine",
+   "result": "function shown by test for BUG-055; no coverage measured"
+  },
+  {
+   "id": "DFI-11",
+   "class": "clock_glitch",
+   "initiator": "Short pulse on a clock",
+   "elements": "each lockstep pair",
+   "coupling": "one pulse reaches both copies",
+   "measure": "2 cycles between the copies, so the pulse meets different states",
+   "residual": "a pulse that breaks the setup time of the compare itself is not covered",
+   "applies_to": [
+    "SM-06",
+    "SM-10A",
+    "SM-10B"
+   ],
+   "verification": "short clock pulse in the gate-level simulation with delays",
+   "result": "open, no netlist with the copies exists"
+  },
+  {
+   "id": "DFI-12",
+   "class": "configuration",
+   "initiator": "Common configuration registers",
+   "elements": "each lockstep pair",
+   "coupling": "a wrong register bit drives both copies in the same way",
+   "measure": "parity (SM-08) or inverted copy (SM-09) of each register, and the bundle code SM-05",
+   "residual": "with parity only, multi-bit faults stay",
+   "applies_to": [
+    "SM-06",
+    "SM-10A",
+    "SM-10B"
+   ],
+   "verification": "flip each register bit in simulation",
+   "result": "open, the checks are not in the RTL",
+   "mechanisms": [
+    "SM-05"
+   ],
+   "recheck": "the code is made in the APB domain and checked in the other domain, outside each lockstep"
+  },
+  {
+   "id": "DFI-13",
+   "class": "latch_up",
+   "initiator": "Latch-up or local heating",
+   "elements": "each lockstep pair",
+   "coupling": "adjacent cells",
+   "measure": "distance in the floorplan (DFI-04), temperature monitor of the SoC (AOU-07)",
+   "residual": "to be verified in layout",
+   "applies_to": [
+    "SM-06",
+    "SM-10A",
+    "SM-10B"
+   ],
+   "verification": "layout review",
+   "result": "open, no layout exists"
+  },
+  {
+   "id": "DFI-14",
+   "class": "shared_bus",
+   "initiator": "One pointer synchroniser for all users",
+   "elements": "u_rd_gray_sync, u_wr_gray_sync; FIFO flags, level flags, u_fifo_level",
+   "coupling": "since version 0.20 a wrong pointer copy changes the flag and the level in the same way, so software cannot use one to check the other",
+   "measure": "the sequence count of SM-04 does not use the pointers; the code generator and the checker keep it",
+   "residual": "low with SM-04, open without it",
+   "applies_to": [
+    "SM-04"
+   ],
+   "verification": "flip and hold each synchroniser bit in simulation (FI-01)",
+   "result": "covered as in the FMEDA; not measured"
+  }
+ ],
+ "fault_injection": [
+  {
+   "id": "FI-01",
+   "target": "FIFO storage, pointers, synchronisers, write and read select",
+   "fault_model": "bit flip",
+   "level": "rtl",
+   "sm": "SM-04",
+   "population": 1982,
+   "sample": 498,
+   "confidence": 0.99,
+   "error_margin": 0.05,
+   "workload": "random XIP and indirect reads and writes in all formats, with and without DMA, sclk_wait and RX delay, with back pressure on both buses",
+   "observation": "AXI and APB read data, flash pins",
+   "diagnostic": "alm_edc_*",
+   "window_ms": 0.01,
+   "criterion": "detected share at least 99 % at the lower bound; more faults when needed"
+  },
+  {
+   "id": "FI-02",
+   "target": "mailbox bundles and handshakes",
+   "fault_model": "bit flip",
+   "level": "rtl",
+   "sm": "SM-05",
+   "population": 809,
+   "sample": 365,
+   "confidence": 0.99,
+   "error_margin": 0.05,
+   "workload": "random XIP and indirect reads and writes in all formats, with and without DMA, sclk_wait and RX delay, with back pressure on both buses",
+   "observation": "flash pins",
+   "diagnostic": "alm_crc_*, chip select",
+   "window_ms": 1.2,
+   "criterion": "no chip select edge with a wrong command"
+  },
+  {
+   "id": "FI-03",
+   "target": "gates of the serial main copy and of the second copy",
+   "fault_model": "stuck-at 0 and 1",
+   "level": "netlist",
+   "sm": "SM-06",
+   "population": 43960,
+   "sample": 654,
+   "confidence": 0.99,
+   "error_margin": 0.05,
+   "workload": "random XIP and indirect reads and writes in all formats, with and without DMA, sclk_wait and RX delay, with back pressure on both buses",
+   "observation": "flash pins, FIFO write ports",
+   "diagnostic": "alm_dcls_ser",
+   "window_ms": 0.01,
+   "criterion": "detected share at least 99 % at the lower bound; more faults when needed"
+  },
+  {
+   "id": "FI-04",
+   "target": "gates of both copies of the AXI lockstep",
+   "fault_model": "stuck-at 0 and 1",
+   "level": "netlist",
+   "sm": "SM-10A",
+   "population": 20496,
+   "sample": 643,
+   "confidence": 0.99,
+   "error_margin": 0.05,
+   "workload": "random XIP and indirect reads and writes in all formats, with and without DMA, sclk_wait and RX delay, with back pressure on both buses",
+   "observation": "AXI outputs, XIP request",
+   "diagnostic": "alm_dcls_axi",
+   "window_ms": 0.01,
+   "criterion": "detected share at least 99 % at the lower bound; more faults when needed"
+  },
+  {
+   "id": "FI-05",
+   "target": "both pad samplers",
+   "fault_model": "bit flip",
+   "level": "rtl",
+   "sm": "SM-13",
+   "population": 12,
+   "sample": 12,
+   "confidence": 0.99,
+   "error_margin": 0.05,
+   "workload": "random XIP and indirect reads and writes in all formats, with and without DMA, sclk_wait and RX delay, with back pressure on both buses",
+   "observation": "read data",
+   "diagnostic": "alm_capture",
+   "window_ms": 0.01,
+   "criterion": "each flip found; no false alarm in the regression"
+  },
+  {
+   "id": "FI-06",
+   "target": "registers",
+   "fault_model": "bit flip",
+   "level": "rtl",
+   "sm": "SM-09",
+   "population": 306,
+   "sample": 210,
+   "confidence": 0.99,
+   "error_margin": 0.05,
+   "workload": "random XIP and indirect reads and writes in all formats, with and without DMA, sclk_wait and RX delay, with back pressure on both buses",
+   "observation": "register outputs",
+   "diagnostic": "alm_csr_shadow",
+   "window_ms": 0.01,
+   "criterion": "alarm within 10 cycles"
+  },
+  {
+   "id": "FI-07",
+   "target": "handshake and flag outputs on both sides, also with SCLK held by sclk_wait",
+   "fault_model": "stuck-at 0 and 1",
+   "level": "netlist",
+   "sm": "SM-07",
+   "population": 60,
+   "sample": 56,
+   "confidence": 0.99,
+   "error_margin": 0.05,
+   "workload": "random XIP and indirect reads and writes in all formats, with and without DMA, sclk_wait and RX delay, with back pressure on both buses",
+   "observation": "bus and command completion",
+   "diagnostic": "alm_wdt_*, SLVERR",
+   "window_ms": 6,
+   "criterion": "error answer before the FTTI, and the engine accepts the next command"
+  },
+  {
+   "id": "FI-08",
+   "target": "SoC: each clock and reset of the IP",
+   "fault_model": "stop, wrong frequency, unexpected reset",
+   "level": "rtl",
+   "sm": "SM-15",
+   "population": 12,
+   "sample": 12,
+   "confidence": 0.99,
+   "error_margin": 0.05,
+   "workload": "random XIP and indirect reads and writes in all formats, with and without DMA, sclk_wait and RX delay, with back pressure on both buses",
+   "observation": "all outputs of the IP",
+   "diagnostic": "SoC clock and reset alarm",
+   "window_ms": 1.1,
+   "criterion": "SoC alarm within 1 ms while the IP does not run"
+  },
+  {
+   "id": "FI-09",
+   "target": "APB, AXI and CSR access registers",
+   "fault_model": "bit flip between the check and the access",
+   "level": "rtl",
+   "sm": "SM-11",
+   "population": 453,
+   "sample": 270,
+   "confidence": 0.99,
+   "error_margin": 0.05,
+   "workload": "random XIP and indirect reads and writes in all formats, with and without DMA, sclk_wait and RX delay, with back pressure on both buses",
+   "observation": "register content, read data",
+   "diagnostic": "alm_bus_edc",
+   "window_ms": 0.01,
+   "criterion": "alarm at the end of the access"
+  },
+  {
+   "id": "FI-10",
+   "target": "gates of both copies of the APB lockstep",
+   "fault_model": "stuck-at 0 and 1",
+   "level": "netlist",
+   "sm": "SM-10B",
+   "population": 5764,
+   "sample": 596,
+   "confidence": 0.99,
+   "error_margin": 0.05,
+   "workload": "random XIP and indirect reads and writes in all formats, with and without DMA, sclk_wait and RX delay, with back pressure on both buses",
+   "observation": "register and FIFO accesses, command bundle",
+   "diagnostic": "alm_dcls_apb",
+   "window_ms": 0.01,
+   "criterion": "detected share at least 99 % at the lower bound; more faults when needed"
+  }
+ ],
+ "systematic": [
+  {
+   "id": "SYS-01",
+   "activity": "requirements",
+   "status": "open",
+   "owner": "IP designer: HDS section 19 links each requirement to tests; the safety requirements of this document have no RTL and no tests yet"
+  },
+  {
+   "id": "SYS-02",
+   "activity": "robust_design",
+   "status": "open",
+   "owner": "IP designer: one edge, no latches, defined reset values; no independent review is recorded"
+  },
+  {
+   "id": "SYS-03",
+   "activity": "coding",
+   "status": "open",
+   "owner": "IP designer: rule check of 2026-12-28 without findings for the hand-written RTL (SYN_REPORT_2026-12-28_r4.md); repeat with the mechanisms"
+  },
+  {
+   "id": "SYS-04",
+   "activity": "lint",
+   "status": "open",
+   "owner": "IP designer: Verilator on 2026-12-28 without errors, 4 explained warnings in the synthesis view (SYN_REPORT_2026-12-28_r4.md); repeat with the mechanisms"
+  },
+  {
+   "id": "SYS-05",
+   "activity": "cdc",
+   "status": "open",
+   "owner": "IP designer: netlist-based review with a delta for version 0.20 (review/cdc_rdc_2026-12-28); no commercial tool; repeat with the mechanisms"
+  },
+  {
+   "id": "SYS-06",
+   "activity": "rdc",
+   "status": "open",
+   "owner": "IP designer: netlist-based review with a delta for version 0.20 (review/cdc_rdc_2026-12-28); no commercial tool; repeat with the mechanisms"
+  },
+  {
+   "id": "SYS-07",
+   "activity": "reuse",
+   "status": "open",
+   "owner": "library owner: 000_Common cells and 001_AsyncGrayFIFO pointer modules are used unchanged; no errata list"
+  },
+  {
+   "id": "SYS-08",
+   "activity": "verification",
+   "status": "open",
+   "owner": "verification engineer: 200 specification runs and 50 bug tests pass for version 0.20 (README); no formal proof, and no test of a safety mechanism"
+  },
+  {
+   "id": "SYS-09",
+   "activity": "coverage",
+   "status": "open",
+   "owner": "verification engineer: code coverage measured on 2026-12-29 for version 0.20 (HDS section 15); no coverage of the mechanisms"
+  },
+  {
+   "id": "SYS-10",
+   "activity": "constraints",
+   "status": "open",
+   "owner": "IP designer, integrator: constraints/m_qspi.sdc and a pre-layout estimate at 600 MHz exist; no sign-off timing"
+  },
+  {
+   "id": "SYS-11",
+   "activity": "equivalence",
+   "status": "open",
+   "owner": "integrator: no sign-off netlist exists"
+  },
+  {
+   "id": "SYS-12",
+   "activity": "dft",
+   "status": "open",
+   "owner": "integrator, test team: scan controls exist; no test insertion and no pattern report"
+  },
+  {
+   "id": "SYS-13",
+   "activity": "netlist",
+   "status": "open",
+   "owner": "integrator: after test insertion and after layout, with the count of the redundant cells"
+  },
+  {
+   "id": "SYS-14",
+   "activity": "layout",
+   "status": "open",
+   "owner": "integrator, physical design: separate regions, clock and reset branches for the copies (DFI-04, DFI-13)"
+  },
+  {
+   "id": "SYS-15",
+   "activity": "power",
+   "status": "open",
+   "owner": "integrator, physical design: voltage drop, electromigration, crosstalk"
+  },
+  {
+   "id": "SYS-16",
+   "activity": "physical",
+   "status": "open",
+   "owner": "integrator, physical design: design rules, layout against schematic"
+  },
+  {
+   "id": "SYS-17",
+   "activity": "production",
+   "status": "open",
+   "owner": "integrator, test team: test coverage of the safety parts and screening of early failures"
+  },
+  {
+   "id": "SYS-18",
+   "activity": "silicon",
+   "status": "open",
+   "owner": "integrator, test team: characterisation, and each error injection on samples"
+  },
+  {
+   "id": "SYS-19",
+   "activity": "configuration",
+   "status": "open",
+   "owner": "project lead: specification, RTL, model and tests are in one repository, and the inventory keeps a checksum for each file; no build record of tools"
+  },
+  {
+   "id": "SYS-20",
+   "activity": "tools",
+   "status": "open",
+   "owner": "safety manager: no assessment of the tools; the workbook formulas give a second calculation of the metrics"
+  }
+ ],
+ "ffi": [
+  {
+   "id": "FFI-01",
+   "kind": "memory",
+   "source": "target blocks",
+   "target": "u_csr_qspi, controller FIFOs",
+   "interference": "the target overwrites a register or a controller FIFO",
+   "measure": "the target writes only its own FIFOs; its events reach the registers only through u_sts_irq, gated by the role (BUG-055)",
+   "verification": "connectivity check of the netlist; TC_TOP_TGT_FAULT"
+  },
+  {
+   "id": "FFI-02",
+   "kind": "time",
+   "source": "target blocks",
+   "target": "u_arb, u_controller_engine",
+   "interference": "the target delays or blocks a controller command",
+   "measure": "the target has no path to the arbiter; only the synchronised target CS can veto a new start, which is reported by fl_err",
+   "verification": "directed test with activity on the target CS in the controller role"
+  },
+  {
+   "id": "FFI-03",
+   "kind": "information",
+   "source": "target blocks",
+   "target": "u_sts_irq, u_pin_mux, u_fifo_level",
+   "interference": "target events, drive values or levels are taken as those of the controller",
+   "measure": "selection by the role; SM-14 behind the pad multiplexer for target 2",
+   "verification": "force each target output in the controller role"
+  }
+ ],
+ "port_failures": [
+  {
+   "port": "AXI read data and response",
+   "failure": "wrong data with OKAY",
+   "goals": [
+    "SG-01"
+   ],
+   "indication": "safety alarm; SLVERR when found before the beat is sent"
+  },
+  {
+   "port": "AXI handshake",
+   "failure": "no response",
+   "goals": [
+    "SG-03"
+   ],
+   "indication": "SLVERR and alarm of the watchdog within 5 ms"
+  },
+  {
+   "port": "APB read data and response",
+   "failure": "wrong data without PSLVERR",
+   "goals": [
+    "SG-01",
+    "SG-02"
+   ],
+   "indication": "safety alarm; with target 1 only software readback (AOU-08)"
+  },
+  {
+   "port": "o_int_qspi",
+   "failure": "missing, or done without success",
+   "goals": [
+    "SG-01",
+    "SG-02"
+   ],
+   "indication": "none in the IP (REC-14); software reads busy and the error flags (AOU-08)"
+  },
+  {
+   "port": "o_dma_tx_req, o_dma_rx_req",
+   "failure": "request missing",
+   "goals": [
+    "SG-03"
+   ],
+   "indication": "watchdog while the command is open, afterwards only the time limit of the software (AOU-14)"
+  },
+  {
+   "port": "o_dma_tx_req, o_dma_rx_req",
+   "failure": "request too early",
+   "goals": [
+    "SG-03"
+   ],
+   "indication": "PSLVERR for the access that finds the FIFO full or empty"
+  },
+  {
+   "port": "SCLK, CS, IO outputs",
+   "failure": "wrong or unrequested command",
+   "goals": [
+    "SG-02"
+   ],
+   "indication": "safety alarm; bytes that already left cannot be recalled (OI-05)"
+  },
+  {
+   "port": "o_safety_alarm_p/n",
+   "failure": "alarm not raised",
+   "goals": [
+    "SG-01",
+    "SG-02",
+    "SG-03"
+   ],
+   "indication": "equal rails, or the start-up test of SM-12"
+  }
+ ],
+ "responsibilities": [
+  {
+   "activity": "Safety goals, ASIL and FTTI",
+   "supplier": "assumes them (SEooC)",
+   "integrator": "confirms them against the item"
+  },
+  {
+   "activity": "Clock, reset, supply and temperature monitors",
+   "supplier": "states the needed coverage and brings out the synchronised resets",
+   "integrator": "implements and tests them"
+  },
+  {
+   "activity": "Start-up tests",
+   "supplier": "delivers the hardware and the sequence",
+   "integrator": "runs them at every power-up and reacts"
+  },
+  {
+   "activity": "DMA transfers",
+   "supplier": "gives request, acknowledge and PSLVERR",
+   "integrator": "limits the time and treats PSLVERR as a failed transfer"
+  },
+  {
+   "activity": "Failure rates",
+   "supplier": "states the assumptions",
+   "integrator": "supplies foundry data, scales to the mission profile, adds the package"
+  },
+  {
+   "activity": "Fault injection",
+   "supplier": "runs the campaigns of the element",
+   "integrator": "tests the reaction from the alarm to the safe state"
+  },
+  {
+   "activity": "Synthesis, test insertion, layout, production test",
+   "supplier": "states which redundant cells must be kept",
+   "integrator": "keeps them, counts them in the final netlist and signs off"
+  }
+ ]
 }

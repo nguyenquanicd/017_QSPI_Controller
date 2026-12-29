@@ -22,7 +22,7 @@ csr_spec: "VLSIT_CSR_Specification_Template.xlsx"
 
 | Version | Date | Update |
 |---|---|---|
-| 0.20 | 2026-12-27 | Three functions added (DEC-022 to DEC-024): RX sample delay; indirect commands without opcode, also full duplex; FIFO levels with interrupts, DMA requests and SCLK wait. New: four registers at `0x60` to `0x6C`, two fields in `qspi_cmd`, two bits in each interrupt register, four ports, REQ-MODE-012 to 014, REQ-IF-006 to 008, TEST-018 to 020. `qspi_id.ver_minor` becomes 1. With the reset values the serial pins, FIFOs and interrupt output behave as in 0.19. The text was approved by the user on 2026-12-27. Since 2026-12-28 the RTL contains all three functions, and `qspi_id` reads `0x51530101`. Each FIFO pointer and the target CS now have one synchronizer for each destination domain (7.2), which removes CDC finding F-01. |
+| 0.20 | 2026-12-27 | Three functions added (DEC-022 to DEC-024): RX sample delay; indirect commands without opcode, also full duplex; FIFO levels with interrupts, DMA requests and SCLK wait. New: four registers at `0x60` to `0x6C`, two fields in `qspi_cmd`, two bits in each interrupt register, four ports, REQ-MODE-012 to 014, REQ-IF-006 to 008, TEST-018 to 020. `qspi_id.ver_minor` becomes 1. With the reset values the serial pins, FIFOs and interrupt output behave as in 0.19. The text was approved by the user on 2026-12-27. Since 2026-12-28 the RTL contains all three functions, and `qspi_id` reads `0x51530101`. Each FIFO pointer and the target CS now have one synchronizer for each destination domain (7.2), which removes CDC finding F-01. The block diagram and its signal table are redrawn from the RTL (5.2, 6.4). |
 | 0.19 | 2026-12-27 | BUG-055: `m_qspi_sts_irq` accepts the frame events of the target engine only when the target was enabled two `i_clk_apb` cycles before (6.5). A fault in the target engine can no longer report a running controller command as done. No change of function without a fault, and no change of ports or registers. |
 | 0.18 | 2026-12-26 | Lint cleanup (14.3): no lint warning is left in the `m_qspi*.sv` files. The XIP request mailbox no longer carries the AXI address and ID, which the serial domain does not use, and the FIFO wrapper has no overflow and underflow outputs. No change of function, top-level ports or registers. |
 | 0.17 | 2026-12-26 | The logic of the top module moved into five submodules, `m_qspi_cfg_send`, `m_qspi_fifo_route`, `m_qspi_sts_irq`, `m_qspi_tgt_cfg` and `m_qspi_eng_route` (6.4, 14.2). `m_qspi` holds connections and instances only. No change of function, ports or registers. |
@@ -241,9 +241,19 @@ Record exact title, revision, document ID, controlled location/URL, and applicab
 
 The SoC connects APB4 to an address decoder that selects generated CSRs or role-routed TX/RX FIFO-data windows, including a one-word target TX head window. AXI4 XIP reads and APB indirect commands use the controller timing engine; AXI4 XIP writes return SLVERR without flash-pin activity. The AXI XIP interface (`i_clk_axi`), controller engine (`i_clk_serial`) and target edge clocks (`i_clk_tgt_sample`, `i_clk_tgt_shift`) are separate asynchronous clock domains. The target selectors derive the sample and shift phases from external `i_clk_spi_tgt`; RX state and FIFO writes use the sample clock, and TX state and FIFO reads use the shift clock. The edge select is an APB flop that changes only while the target is disabled (`en = 0` or controller role). `sample_edge_rise = (CPOL == CPHA)` and `shift_edge_rise = (CPOL != CPHA)`. The APB-preloaded TX head drives the first MISO word before the first target SCLK edge. Target reset release is synchronized to APB because external SCLK may stop while idle; the SoC must keep CS inactive until reset release is complete. The two engines share the serial IO pad interface and are mutually exclusive. Controller CS count is parameterized; target mode has one external active-low CS input.
 
-The diagram is an early architecture sketch: its register bus, module names and single clock do not match this version. Sections 5.1, 6.4 and 14.2 describe the present design, with the FIFO level and DMA request block and its four ports.
-
 ![QSPI controller block diagram](figures/block_diagram/qspi_controller_block_diagram.svg)
+
+*Source: [draw.io file](figures/block_diagram/qspi_controller_block_diagram.drawio), whose second tab lists every block and signal, and [diagram specification](figures/block_diagram/qspi_controller_block_diagram.json).*
+
+How to read the diagram:
+
+- Every block is an instance of `rtl/m_qspi.sv`, with its module name in parentheses. The frame `u_cdc` shows the four instances inside `m_qspi_cdc`.
+- A dashed frame holds the blocks of one clock domain. A block that uses more than one clock is outside these frames, with its clocks above it.
+- In the target SCLK domain, received words use `i_clk_tgt_sample` and sent words use `i_clk_tgt_shift`. The flops of the frame events (TEVT) in `u_target_engine` use `i_clk_apb`.
+- An arrow points from the block that starts the transfer to the block that answers. Section 6.4 lists the signals behind each name.
+- An arc marks two lines that cross without a connection.
+
+To keep the diagram readable, it leaves out four one-bit status synchronizers, two tie cells and a few status signals. Section 6.4 lists them.
 
 ### 5.3 Transaction and dataflow
 
@@ -399,33 +409,82 @@ A burst never meets a full or empty FIFO when `tx_thr <= PARA_FIFO_DEPTH - burst
 
 ### 6.4 Internal block-level connections
 
-These are the wires of `m_qspi.sv` behind each connection of the architecture diagram. `*` stands for the rest of a common name. Register and field details stay in the CSR workbook.
+These are the wires of `m_qspi.sv` behind each connection of the diagram in section 5.2. "back" marks signals that run against the arrow. Register and field details stay in the CSR workbook.
 
 | Diagram interface | Source → destination | Signal names in `m_qspi.sv` | Clock domain / CDC |
 |---|---|---|---|
-| APBC | `u_apb_decode` ↔ `u_csr_qspi` | `w_csr_psel`, `w_csr_penable`, `w_csr_paddr`, `w_csr_pwrite`, `w_csr_pwdata`, `w_csr_pstrb`, `w_csr_pprot`, `w_csr_pready`, `w_csr_prdata`, `w_csr_pslverr` | `i_clk_apb` |
-| APBF | `u_apb_decode` → TX FIFO of the selected role, target TX head | `w_apb_tx_push`, `w_apb_tx_data`, `w_apb_tx_full`, `w_ctrl_tx_push`, `w_tgt_tx_push`, `w_tx_push_data`; head: `w_apb_tgt_head_push`, `w_apb_tgt_head_data`, `w_tgt_head_full` | `i_clk_apb` |
-| APBR | RX FIFO of the selected role → `u_apb_decode` | `w_apb_rx_pop`, `w_apb_rx_data`, `w_apb_rx_empty`, `w_ctrl_rx_pop`, `w_tgt_rx_pop` | `i_clk_apb` |
-| CFG | `u_csr_qspi` → XIP adapter, serial engine | `w_cfg_csr_bus` → `w_cfg_axi_bus`; `w_cfg_serial_bus` → `w_cfg_serial_bus_sync` | APB to AXI and APB to `i_clk_serial`, one mailbox each |
-| TCFG | `u_csr_qspi` → target engine | `w_tgt_shift_rise_cfg`, `w_tgt_cpha_cfg`, `w_tgt_en_cfg`, `w_tgt_lsb_first_cfg`, `w_tgt_word_bits_cfg` | Quasi-static APB flops in `u_tgt_cfg` (CDC-005) |
-| XIPQ | `u_axi_xip` → `u_cdc` → `u_xip_serial` | `w_xip_req_valid_axi`, `w_xip_req_ready_axi`, `w_xip_req_bundle_axi` → `w_xip_req_valid_serial`, `w_xip_req_ready_serial`, `w_xip_req_bundle_serial` | `i_clk_axi` to `i_clk_serial`, mailbox |
-| XIPR | `u_xip_serial` → `u_cdc` → `u_xip_rsp_pack` → `u_axi_xip` | `w_xip_rsp_push_serial`, `w_xip_rsp_data_serial`, `w_xip_rsp_full_serial`, `w_xip_rsp_afull_serial` → `w_xip_rsp_fifo_pop_axi`, `w_xip_rsp_fifo_data_axi`, `w_xip_rsp_empty_axi` → `w_xip_rsp_valid_axi`, `w_xip_rsp_ready_axi`, `w_xip_rsp_data_axi`, `w_xip_rsp_resp_axi`, `w_xip_rsp_last_axi` | `i_clk_serial` to `i_clk_axi`, dual-clock FIFO |
-| INDQ | `u_indirect` ↔ `u_cdc` ↔ `u_arb` | `w_ind_cmd_valid_*`, `w_ind_cmd_ready_*`, `w_ind_cmd_data_*`, `w_ind_rsp_valid_*`, `w_ind_rsp_ready_*`, `w_ind_rsp_data_*` with suffix `apb` or `serial` | APB ↔ `i_clk_serial`, one mailbox per direction |
-| ARBR | `u_xip_serial` → `u_arb` | `w_arb_xip_valid`, `w_arb_xip_ready`, `w_arb_xip_data` | `i_clk_serial` |
-| GRNT | `u_arb` ↔ `u_controller_engine` | `w_arb_cmd_valid`, `w_arb_cmd_ready`, `w_arb_cmd_data`, `w_arb_owner_xip`, `w_eng_busy`, `w_eng_done`, `w_eng_fl_err`, `w_eng_tx_err`, `w_eng_rx_err` | `i_clk_serial` |
-| TX | TX FIFOs → engines | `w_ctrl_tx_data`, `w_ctrl_tx_empty`, `w_ctrl_tx_pop`; `w_tgt_tx_data`, `w_tgt_tx_empty`, `w_tgt_tx_pop` | `i_clk_serial`; `w_clk_tgt_shift` |
-| RX | Engines → RX FIFOs | `w_ctrl_rx_push`, `w_eng_rx_data`, `w_ctrl_rx_full`; `w_tgt_rx_push`, `w_tgt_rx_push_data`, `w_tgt_rx_full` | `i_clk_serial`; `w_clk_tgt_sample` |
-| CLKS | `u_tgt_fifo_clk` → target engine and FIFOs | `w_clk_tgt_sample`, `w_clk_tgt_shift` (ports `i_clk_tgt_sample`, `i_clk_tgt_shift` of the target engine) | Selected phases of external SCLK |
-| PINS | Engines ↔ `u_pin_mux` | `w_ctrl_io_o`, `w_ctrl_io_oe`, `w_tgt_io_o`, `w_tgt_io_oe` | Serial timing domain of the role |
-| IRQEV | Engines → CSR interrupt state | `w_ctrl_event_src` → `w_ctrl_event_apb`; `w_tgt_err_tgl_apb`, `w_tgt_rx_partial_err`, `w_tgt_frame_done`, `w_tgt_frame_cfg_err`, `w_ind_done_event_apb`, `w_ind_err_event_apb`, `w_role_veto_event` → `u_sts_irq` → `w_irq_set` | Into `i_clk_apb` |
+| APBC | `u_apb_decode` → `u_csr_qspi` | `w_csr_psel`, `w_csr_penable`, `w_csr_pwrite`, `w_csr_paddr`, `w_csr_pwdata`, `w_csr_pstrb`, `w_csr_pprot`; back: `w_csr_pready`, `w_csr_prdata`, `w_csr_pslverr` | `i_clk_apb` |
+| FWIN | `u_apb_decode` → `u_fifo_route` | `w_apb_tx_push`, `w_apb_tx_data`, `w_apb_rx_pop`, `w_role_veto`; back: `w_apb_tx_full`, `w_apb_rx_empty`, `w_apb_rx_data` | `i_clk_apb` |
+| HWIN | `u_apb_decode` → `u_target_tx_head` | `w_apb_tgt_head_push`, `w_apb_tgt_head_data`; back: `w_tgt_head_full` | `i_clk_apb` |
+| FSTS | `u_fifo_route` → `u_csr_qspi` | `w_qspi_sts_tx_empty`, `w_qspi_sts_rx_full`, `w_apb_tx_full`, `w_apb_rx_empty` | `i_clk_apb` |
+| CTXW | `u_fifo_route` → `u_ctrl_tx_fifo` | `w_ctrl_tx_push`, `w_tx_push_data`; back: `w_ctrl_tx_full`, `w_ctrl_tx_nonempty_apb` | `i_clk_apb` |
+| CRXR | `u_fifo_route` → `u_ctrl_rx_fifo` | `w_ctrl_rx_pop`; back: `w_ctrl_rx_data`, `w_ctrl_rx_empty`, `w_ctrl_rx_full_apb` | `i_clk_apb` |
+| TTXW | `u_fifo_route` → `u_tgt_tx_fifo` | `w_tgt_tx_push`, `w_tx_push_data`; back: `w_tgt_tx_full`, `w_tgt_tx_nonempty_apb` | `i_clk_apb` |
+| TRXR | `u_fifo_route` → `u_tgt_rx_fifo` | `w_tgt_rx_pop`; back: `w_tgt_rx_data`, `w_tgt_rx_empty`, `w_tgt_rx_full_apb` | `i_clk_apb` |
+| CFG | `u_csr_qspi` → `u_cfg_send` | `w_cfg_csr_bus`, `w_cfg_serial_bus` (register fields joined in `m_qspi`) | `i_clk_apb` |
+| CFGV | `u_cfg_send` → `u_cfg_mailbox_axi` | `w_cfg_mbx_valid`; back: `w_cfg_mbx_ready`. The data `w_cfg_csr_bus` comes directly from the register fields | `i_clk_apb`; `u_cfg_mailbox_axi` crosses to `i_clk_axi` |
+| CFGX | `u_cfg_mailbox_axi` → `u_axi_xip` | `w_cfg_axi_bus` | `i_clk_axi` |
+| CFGS | `u_cfg_send` → `u_ctrl_mailbox_serial` | `w_ctrl_mbx_valid`; back: `w_ctrl_mbx_ready`. The data `w_cfg_serial_bus` comes directly from the register fields | `i_clk_apb`; `u_ctrl_mailbox_serial` crosses to `i_clk_serial` |
+| CEN | `u_ctrl_mailbox_serial` → `u_arb`, `u_controller_engine` | `w_cfg_serial_bus_sync` as `w_ctrl_en_serial`, `w_ctrl_role_serial` and, for the engine, `w_ctrl_cpol_serial` | `i_clk_serial` |
+| CMD | `u_csr_qspi` → `u_indirect` | `w_qspi_cmd_start`, `w_qspi_cmd_rd`, `w_qspi_cmd_format`, `w_qspi_cmd_opcode`, `w_qspi_cmd_addr_bytes`, `w_qspi_cmd_dummy_cyc`, `w_qspi_cmd_no_opcode`, `w_qspi_cmd_duplex`, `w_qspi_addr_addr`, `w_qspi_len_byte_count`, `w_qspi_frame_word_len_m1`, `w_io_cfg_rx_delay`, `w_io_cfg_sclk_wait`, `w_qspi_clkdiv_divisor`, `w_cs_cfg_cs_setup`, `w_cs_cfg_cs_hold`, `w_cs_cfg_cs_high`, `w_cs_cfg_cs_sel`, `w_qspi_ctrl_en`, `w_qspi_ctrl_role`, `w_qspi_ctrl_cpol`, `w_qspi_ctrl_cpha`, `w_qspi_ctrl_lsb_first`; back: `w_ind_cmd_start_hw_we`, `w_ind_cmd_start_hw_data` | `i_clk_apb` |
+| HOLD | `u_indirect` → `u_cfg_send` | `w_ind_cmd_valid_apb`; back: `w_ind_cmd_ready_apb` | `i_clk_apb` |
+| INDQ | `u_indirect` → `u_indirect_cmd_mailbox` | `w_ind_cmd_data_apb`; `w_ind_mbx_valid_apb` and `w_ind_mbx_ready_apb` pass through `u_cfg_send` | `i_clk_apb` |
+| INDA | `u_indirect_cmd_mailbox` → `u_arb` | `w_ind_cmd_valid_serial`, `w_ind_cmd_data_serial`; back: `w_ind_cmd_ready_serial` | `i_clk_serial` |
+| INDD | `u_arb` → `u_indirect` | `w_arb_done_ind`, `w_arb_err_ind`, `w_arb_flush_ind` | `i_clk_serial` |
+| RSPQ | `u_indirect` → `u_indirect_rsp_mailbox` | `w_ind_rsp_valid_serial`, `w_ind_rsp_data_serial`; back: `w_ind_rsp_ready_serial` | `i_clk_serial` |
+| RSPA | `u_indirect_rsp_mailbox` → `u_indirect` | `w_ind_rsp_valid_apb`, `w_ind_rsp_data_apb`; back: `w_ind_rsp_ready_apb` | `i_clk_apb` |
+| INDS | `u_indirect` → `u_sts_irq` | `w_ind_busy_apb`, `w_ind_done_event_apb`, `w_ind_err_event_apb` | `i_clk_apb` |
+| XIPQ | `u_axi_xip` → `u_xip_req_mailbox` | `w_xip_req_valid_axi`, `w_xip_req_bundle_axi`; back: `w_xip_req_ready_axi` | `i_clk_axi` |
+| XREQ | `u_xip_req_mailbox` → `u_xip_serial` | `w_xip_req_valid_serial`, `w_xip_req_bundle_serial`; back: `w_xip_req_ready_serial` | `i_clk_serial` |
+| XIPR | `u_xip_serial` → `u_xip_rsp_fifo` | `w_xip_rsp_push_serial`, `w_xip_rsp_data_serial`; back: `w_xip_rsp_full_serial`, `w_xip_rsp_afull_serial`, `w_xip_rsp_low_serial` | `i_clk_serial` |
+| XPOP | `u_xip_rsp_pack` → `u_xip_rsp_fifo` | `w_xip_rsp_fifo_pop_axi`; back: `w_xip_rsp_fifo_data_axi`, `w_xip_rsp_empty_axi` | `i_clk_axi` |
+| XRSP | `u_xip_rsp_pack` → `u_axi_xip` | `w_xip_rsp_valid_axi`, `w_xip_rsp_data_axi`, `w_xip_rsp_resp_axi`, `w_xip_rsp_last_axi`; back: `w_xip_rsp_ready_axi`, `w_xip_rsp_active_axi`, `w_xip_rsp_lane_axi`, `w_xip_rsp_len_axi`, `w_xip_rsp_size_axi` | `i_clk_axi` |
+| ARBR | `u_xip_serial` → `u_arb` | `w_arb_xip_valid`, `w_arb_xip_data`; back: `w_arb_xip_ready`, `w_arb_done_xip`, `w_arb_err_xip` | `i_clk_serial` |
+| GRNT | `u_arb` → `u_controller_engine` | `w_arb_cmd_valid`, `w_arb_cmd_data`; back: `w_arb_cmd_ready`, `w_eng_done` | `i_clk_serial` |
+| OWN | `u_arb` → `u_eng_route` | `w_arb_owner_xip`, `w_arb_busy`; back: `w_eng_err` | `i_clk_serial` |
+| ESTS | `u_controller_engine` → `u_eng_route` | `w_eng_busy`, `w_eng_fl_err`, `w_eng_tx_err`, `w_eng_rx_err`, `w_eng_rx_push`; back: `w_eng_rx_full`, `w_eng_rx_low` | `i_clk_serial` |
+| XRX | `u_controller_engine` → `u_xip_serial` | `w_eng_rx_push`, `w_eng_rx_data` | `i_clk_serial` |
+| XLOW | `u_xip_serial` → `u_eng_route` | `w_xip_engine_rx_low` | `i_clk_serial` |
+| CTX | `u_controller_engine` → `u_ctrl_tx_fifo` | `w_ctrl_tx_pop`; back: `w_ctrl_tx_data`, `w_ctrl_tx_empty` | `i_clk_serial` |
+| CRX | `u_controller_engine` → `u_ctrl_rx_fifo` | `w_eng_rx_data` | `i_clk_serial` |
+| CPSH | `u_eng_route` → `u_ctrl_rx_fifo` | `w_ctrl_rx_push`; back: `w_ctrl_rx_full` | `i_clk_serial` |
+| ROOM | `u_ctrl_rx_fifo` → `u_controller_engine` | `w_ctrl_rx_wr_low`, `w_ctrl_rx_wr_thr` | `i_clk_serial` |
+| EVT | `u_eng_route` → `u_ctrl_event_sync` | `w_ctrl_event_src` | `i_clk_serial`; `u_ctrl_event_sync` crosses to `i_clk_apb` |
+| EVTA | `u_ctrl_event_sync` → `u_sts_irq` | `w_ctrl_event_apb` | `i_clk_apb` |
+| CPIN | `u_controller_engine` → `u_pin_mux` | `w_ctrl_io_o`, `w_ctrl_io_oe` | `i_clk_serial` |
+| TPIN | `u_target_engine` → `u_pin_mux` | `w_tgt_io_o`, `w_tgt_io_oe` | Target clocks, target CS |
+| TEVT | `u_target_engine` → `u_sts_irq` | `w_tgt_frame_done`, `w_tgt_frame_cfg_err`, `w_tgt_rx_partial_err` | `i_clk_apb` |
+| TERR | `u_target_engine` → `u_tgt_err_sync_apb` | `w_tgt_tx_err_tgl`, `w_tgt_rx_err_tgl` | `i_clk_tgt_sample`, `i_clk_tgt_shift`; synchronized by `u_tgt_err_sync_apb` |
+| TERA | `u_tgt_err_sync_apb` → `u_sts_irq` | `w_tgt_err_tgl_apb` | `i_clk_apb` |
+| ISTS | `u_sts_irq` → `u_csr_qspi` | `w_irq_set`, `w_irq_sts`, `w_irq_lvl_raw`, `w_irq_lvl_sts`, `w_qspi_sts_busy`, `w_qspi_sts_err_code`; back: `w_irq_raw_done`, `w_irq_raw_tx_err`, `w_irq_raw_rx_err`, `w_irq_raw_fl_err`, `w_irq_en_done`, `w_irq_en_tx_err`, `w_irq_en_rx_err`, `w_irq_en_fl_err`, `w_irq_en_tx_lvl`, `w_irq_en_rx_lvl`, `w_irq_inj_done`, `w_irq_inj_tx_err`, `w_irq_inj_rx_err`, `w_irq_inj_fl_err`, `w_irq_inj_tx_lvl`, `w_irq_inj_rx_lvl` | `i_clk_apb` |
+| LVL | `u_csr_qspi` → `u_fifo_level` | `w_fifo_thr_tx_thr`, `w_fifo_thr_rx_thr`, `w_qspi_ctrl_role`; back: `w_fifo_lvl_tx_lvl`, `w_fifo_lvl_rx_lvl` | `i_clk_apb` |
+| COND | `u_fifo_level` → `u_dma_tx_req`, `u_dma_rx_req`, `u_sts_irq` | `w_tx_lvl_cond` (not to `u_dma_rx_req`), `w_rx_lvl_cond` (not to `u_dma_tx_req`) | `i_clk_apb` |
+| DMAE | `u_csr_qspi` → `u_dma_tx_req`, `u_dma_rx_req` | `w_dma_tx_en` to `u_dma_tx_req`, `w_dma_rx_en` to `u_dma_rx_req` | `i_clk_apb` |
+| GCTX | `u_ctrl_tx_fifo` → `u_fifo_level` | `w_ctrl_tx_apb_own`, `w_ctrl_tx_apb_peer` | `i_clk_apb`, after the pointer synchronizers of the FIFO (CDC-006) |
+| GCRX | `u_ctrl_rx_fifo` → `u_fifo_level` | `w_ctrl_rx_apb_own`, `w_ctrl_rx_apb_peer` | `i_clk_apb`, after the pointer synchronizers of the FIFO (CDC-006) |
+| GTTX | `u_tgt_tx_fifo` → `u_fifo_level` | `w_tgt_tx_apb_own`, `w_tgt_tx_apb_peer` | `i_clk_apb`, after the pointer synchronizers of the FIFO (CDC-006) |
+| GTRX | `u_tgt_rx_fifo` → `u_fifo_level` | `w_tgt_rx_apb_own`, `w_tgt_rx_apb_peer` | `i_clk_apb`, after the pointer synchronizers of the FIFO (CDC-006) |
+| TCTL | `u_csr_qspi` → `u_tgt_cfg` | `w_qspi_ctrl_en`, `w_qspi_ctrl_role`, `w_qspi_ctrl_cpol`, `w_qspi_ctrl_cpha`, `w_qspi_ctrl_lsb_first`, `w_qspi_frame_word_len_m1` | `i_clk_apb` |
+| TCFG | `u_tgt_cfg` → `u_target_engine`, `u_tgt_fifo_clk`, `u_pin_mux` | to `u_target_engine`: `w_tgt_en_cfg`, `w_tgt_cpha_cfg`, `w_tgt_lsb_first_cfg`, `w_tgt_word_bits_cfg`, `w_target_apb`, `w_tgt_word_len_ok_apb`; to `u_tgt_fifo_clk`: `w_tgt_shift_rise_cfg`; to `u_pin_mux`: `w_tgt_en_cfg` | Quasi-static `i_clk_apb` flops (CDC-005); `w_target_apb` and `w_tgt_word_len_ok_apb` are used in `i_clk_apb` |
+| TTX | `u_target_engine` → `u_tgt_tx_fifo` | `w_tgt_tx_pop`; back: `w_tgt_tx_data`, `w_tgt_tx_empty` | `i_clk_tgt_shift` |
+| TRX | `u_target_engine` → `u_tgt_rx_fifo` | `w_tgt_rx_push`, `w_tgt_rx_push_data`; back: `w_tgt_rx_full` | `i_clk_tgt_sample` |
+| HEAD | `u_target_engine` → `u_target_tx_head` | `w_tgt_head_pop`; back: `w_tgt_head_data` | `i_clk_tgt_sample`; the data is held in `i_clk_apb` flops (CDC-002) |
+| HSEL | `u_target_tx_head` → `u_tgt_fifo_clk` | `w_tgt_head_full`, `w_tgt_head_token` | `i_clk_apb` to flops clocked by the fall of target CS (CDC-005) |
+| TCLK | `u_tgt_fifo_clk` → `u_target_engine` | `w_clk_tgt_sample`, `w_clk_tgt_shift`, `w_tgt_head_valid_cfg`, `w_tgt_head_token_cfg`. `w_clk_tgt_shift` also clocks the read side of `u_tgt_tx_fifo`; `w_clk_tgt_sample` also clocks the write side of `u_tgt_rx_fifo` and the acknowledge flop of `u_target_tx_head` | Selected phases of external SCLK |
 
-Connections added in version 0.20 that the diagram does not show:
+Connections that the diagram leaves out:
 
-| Interface | Source → destination | Signal names in `m_qspi.sv` | Clock domain / CDC |
+| Function | Source → destination | Signal names in `m_qspi.sv` | Clock domain / CDC |
 |---|---|---|---|
-| LVL | TX/RX FIFOs → `u_fifo_level` → CSR | `w_ctrl_tx_apb_own`, `w_ctrl_tx_apb_peer`, `w_ctrl_rx_apb_own`, `w_ctrl_rx_apb_peer` and the same for `w_tgt_*`; `w_fifo_thr_tx_thr`, `w_fifo_thr_rx_thr` → `w_fifo_lvl_tx_lvl`, `w_fifo_lvl_rx_lvl`, `w_tx_lvl_cond`, `w_rx_lvl_cond` | `i_clk_apb`; the pointers come from the synchronizers of the FIFOs (CDC-006) |
-| DMA | `u_fifo_level` → `u_dma_tx_req`, `u_dma_rx_req` ↔ DMA | `w_dma_tx_en`, `w_dma_rx_en`; ports `o_dma_tx_req`, `i_dma_tx_ack`, `o_dma_rx_req`, `i_dma_rx_ack` | `i_clk_apb` |
-| ROOM | Controller RX FIFO → `u_controller_engine` | `w_ctrl_rx_wr_low`, `w_ctrl_rx_wr_thr`, `w_ctrl_rx_full` | `i_clk_serial` |
+| Resets | `u_rst_sync` → all blocks | `w_rst_n_apb`, `w_rst_n_axi`, `w_rst_n_serial`, `w_rst_n_target` | Section 7.3 |
+| Target CS status | `u_tgt_cfg` → `u_tgt_cs_sync_apb` → `u_apb_decode`, `u_sts_irq`, `u_tgt_cfg`, `u_target_engine`, `u_indirect` | `w_tgt_cs_active_pad` → `w_tgt_cs_active_apb` | Target CS to `i_clk_apb`, two-flop synchronizer |
+| Target CS status | `u_tgt_cfg` → `u_tgt_cs_sync_axi` → `u_axi_xip` | `w_tgt_cs_active_pad` → `w_tgt_cs_active_axi` | Target CS to `i_clk_axi`, two-flop synchronizer |
+| Controller busy | `u_eng_route` → `u_ctrl_sts_sync_apb` → `u_sts_irq` | `w_ctrl_busy_serial` → `w_ctrl_busy_apb` | `i_clk_serial` to `i_clk_apb`, two-flop synchronizer |
+| XIP busy | `u_axi_xip` → `u_xip_sts_sync_apb` → `u_sts_irq` | `w_xip_rsp_active_axi` → `w_xip_active_apb` | `i_clk_axi` to `i_clk_apb`, two-flop synchronizer |
+| Role | `u_csr_qspi` → `u_apb_decode`, `u_fifo_route` | `w_qspi_ctrl_role` | `i_clk_apb` |
+| Role change | `u_sts_irq` → `u_apb_decode`; `u_fifo_route` → `u_sts_irq` | `w_role_lock`; `w_role_veto_event` | `i_clk_apb` |
+| Target enable | `u_tgt_cfg` → `u_sts_irq` | `w_target_apb` | `i_clk_apb` |
+| Constants | `u_tie_protect_en`, `u_tie_slverr_en` → `u_csr_qspi` | `w_tie_protect_en`, `w_tie_slverr_en` | Static |
 
 Target sample/shift clock structure: [draw.io source](figures/block_diagram/qspi_target_split_clock.drawio) and [diagram specification](figures/block_diagram/qspi_target_split_clock.json).
 
@@ -843,8 +902,8 @@ Module and instance names are those of the RTL. Cells of `000_Common` (synchroni
 | `m_qspi_cfg_send` | Sends the AXI and serial configuration through their mailboxes when it changes; holds a command until the newest CTRL value has arrived | `m_qspi/u_cfg_send` | `i_clk_apb` |
 | `m_qspi_fifo_route` | Role selection of FIFO status, read data and registered push and pop strobes | `m_qspi/u_fifo_route` | `i_clk_apb` |
 | `m_qspi_sts_irq` | Busy, role lock, error code, sticky interrupt causes and the interrupt output | `m_qspi/u_sts_irq` | `i_clk_apb` |
-| `m_qspi_fifo_level` | FIFO word counts and level conditions of the selected role | `m_qspi` | `i_clk_apb` |
-| `m_qspi_dma_req` | DMA request/acknowledge handshake, one per direction | `m_qspi` | `i_clk_apb` |
+| `m_qspi_fifo_level` | FIFO word counts and level conditions of the selected role | `m_qspi/u_fifo_level` | `i_clk_apb` |
+| `m_qspi_dma_req` | DMA request/acknowledge handshake, one per direction | `m_qspi/u_dma_tx_req`, `u_dma_rx_req` | `i_clk_apb` |
 | `m_qspi_tgt_cfg` | Target enable and word-length decode; target settings held while a frame can run | `m_qspi/u_tgt_cfg` | `i_clk_apb`; APB reset and target reset |
 | `m_qspi_eng_route` | Returns engine results to the command owner, XIP or indirect; registered controller busy | `m_qspi/u_eng_route` | `i_clk_serial` |
 | `m_qspi_reset_sync` | Reset-release synchronization per domain, scan reset multiplexers | `m_qspi/u_rst_sync` | APB, AXI, serial; the target copy releases through APB |

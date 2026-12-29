@@ -1,225 +1,2698 @@
 {
-  "page_name": "BLOCK_DIAGRAM",
-  "out_name": "qspi_controller_block_diagram.drawio",
-  "table_suffix": "",
-  "layout": {
-    "gap_h": 120,
-    "gap_v": 120,
-    "margin": 200,
-    "block_h": 56
+ "page_name": "BLOCK_DIAGRAM",
+ "out_name": "qspi_controller_block_diagram.drawio",
+ "table_suffix": "",
+ "library_sha256": "15DFB183E267D2A94F8CAB316E01EB3D2E9D2F9C006DC816790A394F4123506C",
+ "top": {
+  "frame_label": [
+   "TOP",
+   "(m_qspi)"
+  ],
+  "block_label": [
+   "TOP",
+   "(m_qspi)"
+  ],
+  "block_row": [
+   "TOP (m_qspi)",
+   "Structural top: connections and instances only.",
+   "rtl/m_qspi.sv"
+  ]
+ },
+ "frame_row": [
+  "TOP (m_qspi) frame",
+  "Structural top: connections and instances only.",
+  "rtl/m_qspi.sv"
+ ],
+ "frame_interfaces": [
+  "CRST",
+  "AXI",
+  "o_int_qspi",
+  "APB",
+  "DMAT",
+  "DMAR",
+  "o_clk_spi_ctrl",
+  "o_spi_cs_ctrl_n",
+  "i_spi_io_i",
+  "o_spi_io_o",
+  "o_spi_io_oe",
+  "i_clk_spi_tgt",
+  "i_spi_cs_tgt_n"
+ ],
+ "frame": [
+  320,
+  170,
+  2930,
+  2120
+ ],
+ "groups": [
+  {
+   "key": "Z_APB",
+   "rect": [
+    350,
+    610,
+    1310,
+    2090
+   ],
+   "title": "APB domain: i_clk_apb",
+   "clock_domain": true
   },
-  "top": {
-    "frame_label": [
-      "AXI QSPI",
-      "(m_axi_qspi_controller)"
+  {
+   "key": "Z_AXI",
+   "rect": [
+    1020,
+    250,
+    1310,
+    560
+   ],
+   "title": "AXI domain: i_clk_axi",
+   "clock_domain": true
+  },
+  {
+   "key": "Z_SER",
+   "rect": [
+    2130,
+    250,
+    2850,
+    1130
+   ],
+   "title": "Serial domain: i_clk_serial",
+   "clock_domain": true
+  },
+  {
+   "key": "Z_TGT",
+   "rect": [
+    2130,
+    1562,
+    2430,
+    1958
+   ],
+   "title": "Target SCLK domain",
+   "clock_domain": true
+  },
+  {
+   "key": "CDC",
+   "rect": [
+    1725,
+    262,
+    2035,
+    838
+   ],
+   "title": "u_cdc (m_qspi_cdc)",
+   "clock_domain": false
+  }
+ ],
+ "blocks": [
+  {
+   "key": "RST",
+   "label": [
+    "u_rst_sync",
+    "(m_qspi_reset_sync)"
+   ],
+   "x": 395.0,
+   "y": 410.0,
+   "width": 210,
+   "height": 60,
+   "clocks": "APB, AXI, serial",
+   "row_name": "u_rst_sync (m_qspi_reset_sync)",
+   "function": "Asserts every internal reset asynchronously and releases it with the clock of its domain. The target reset is released with the APB clock, because the external serial clock may be stopped. In scan mode all resets come from the scan pin. The outputs reset every other block.",
+   "source": "rtl/m_qspi.sv:539-552"
+  },
+  {
+   "key": "CMA",
+   "label": [
+    "u_cfg_mailbox_axi",
+    "(m_qspi_mailbox)"
+   ],
+   "x": 730.0,
+   "y": 410.0,
+   "width": 200,
+   "height": 60,
+   "clocks": "APB to AXI",
+   "row_name": "u_cfg_mailbox_axi (m_qspi_mailbox)",
+   "function": "One-entry request/acknowledge crossing for the bundle of controller and XIP settings.",
+   "source": "rtl/m_qspi.sv:572-585"
+  },
+  {
+   "key": "XIP",
+   "label": [
+    "u_axi_xip",
+    "(m_qspi_axi_xip)"
+   ],
+   "x": 1060.0,
+   "y": 320.0,
+   "width": 200,
+   "height": 80,
+   "clocks": "AXI domain: i_clk_axi",
+   "row_name": "u_axi_xip (m_qspi_axi_xip)",
+   "function": "AXI4 subordinate of the memory-mapped flash window. Checks one read burst against window, size and profile, sends one request to the serial side and returns the beats. Writes and rejected reads get an error response without flash activity.",
+   "source": "rtl/m_qspi.sv:1173-1255"
+  },
+  {
+   "key": "PACK",
+   "label": [
+    "u_xip_rsp_pack",
+    "(m_qspi_xip_rsp_pack)"
+   ],
+   "x": 1045.0,
+   "y": 470.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "AXI domain: i_clk_axi",
+   "row_name": "u_xip_rsp_pack (m_qspi_xip_rsp_pack)",
+   "function": "Reads the response queue and packs the flash bytes into AXI data beats with last-beat and error marking.",
+   "source": "rtl/m_qspi.sv:1258-1275"
+  },
+  {
+   "key": "CSND",
+   "label": [
+    "u_cfg_send",
+    "(m_qspi_cfg_send)"
+   ],
+   "x": 725.0,
+   "y": 670.0,
+   "width": 210,
+   "height": 60,
+   "clocks": "APB domain: i_clk_apb",
+   "row_name": "u_cfg_send (m_qspi_cfg_send)",
+   "function": "Compares the settings with the values sent last and starts the two setting mailboxes on a change. Holds an indirect command until the newest controller settings have arrived in the serial domain.",
+   "source": "rtl/m_qspi.sv:556-569"
+  },
+  {
+   "key": "IND",
+   "label": [
+    "u_indirect",
+    "(m_qspi_indirect)"
+   ],
+   "x": 1395.0,
+   "y": 650.0,
+   "width": 210,
+   "height": 80,
+   "clocks": "APB, serial",
+   "row_name": "u_indirect (m_qspi_indirect)",
+   "function": "Checks a software start, takes a snapshot of all command settings and sends it to the serial domain. A second part in the serial domain catches the end of the command and returns the result, which ends busy and raises the done or error event.",
+   "source": "rtl/m_qspi.sv:1124-1170"
+  },
+  {
+   "key": "CSR",
+   "label": [
+    "u_csr_qspi",
+    "(m_vlsit_csr_qspi)"
+   ],
+   "x": 730.0,
+   "y": 1160.0,
+   "width": 200,
+   "height": 80,
+   "clocks": "APB domain: i_clk_apb",
+   "row_name": "u_csr_qspi (m_vlsit_csr_qspi)",
+   "function": "Generated register bank: control, frame, XIP profile, command, thresholds, DMA enables, status, interrupt cause, enable and injection.",
+   "source": "rtl/m_qspi.sv:786-882"
+  },
+  {
+   "key": "IRQ",
+   "label": [
+    "u_sts_irq",
+    "(m_qspi_sts_irq)"
+   ],
+   "x": 1055.0,
+   "y": 1020.0,
+   "width": 210,
+   "height": 80,
+   "clocks": "APB domain: i_clk_apb",
+   "row_name": "u_sts_irq (m_qspi_sts_irq)",
+   "function": "Collects completion, error and level conditions, sets the sticky causes, forms the masked interrupt, and derives busy, the role lock and the error code.",
+   "source": "rtl/m_qspi.sv:738-768"
+  },
+  {
+   "key": "DEC",
+   "label": [
+    "u_apb_decode",
+    "(m_qspi_apb_decode)"
+   ],
+   "x": 395.0,
+   "y": 1310.0,
+   "width": 210,
+   "height": 80,
+   "clocks": "APB domain: i_clk_apb",
+   "row_name": "u_apb_decode (m_qspi_apb_decode)",
+   "function": "Decodes each APB access to the register bank, the FIFO data windows or the target TX head window, returns data and errors, and refuses a role change while the IP is busy.",
+   "source": "rtl/m_qspi.sv:666-702"
+  },
+  {
+   "key": "RTE",
+   "label": [
+    "u_fifo_route",
+    "(m_qspi_fifo_route)"
+   ],
+   "x": 1055.0,
+   "y": 1310.0,
+   "width": 210,
+   "height": 80,
+   "clocks": "APB domain: i_clk_apb",
+   "row_name": "u_fifo_route (m_qspi_fifo_route)",
+   "function": "Connects the FIFO data windows and the FIFO status to the queue pair of the selected role.",
+   "source": "rtl/m_qspi.sv:705-735"
+  },
+  {
+   "key": "LVL",
+   "label": [
+    "u_fifo_level",
+    "(m_qspi_fifo_level)"
+   ],
+   "x": 1055.0,
+   "y": 1520.0,
+   "width": 210,
+   "height": 80,
+   "clocks": "APB domain: i_clk_apb",
+   "row_name": "u_fifo_level (m_qspi_fifo_level)",
+   "function": "Counts the words of the selected queue pair from the Gray pointers and compares them with the two thresholds.",
+   "source": "rtl/m_qspi.sv:980-1000"
+  },
+  {
+   "key": "DTX",
+   "label": [
+    "u_dma_tx_req",
+    "(m_qspi_dma_req)"
+   ],
+   "x": 400.0,
+   "y": 1470.0,
+   "width": 200,
+   "height": 60,
+   "clocks": "APB domain: i_clk_apb",
+   "row_name": "u_dma_tx_req (m_qspi_dma_req)",
+   "function": "Request/acknowledge handshake for DMA bursts into the TX queue.",
+   "source": "rtl/m_qspi.sv:1003-1010"
+  },
+  {
+   "key": "DRX",
+   "label": [
+    "u_dma_rx_req",
+    "(m_qspi_dma_req)"
+   ],
+   "x": 400.0,
+   "y": 1590.0,
+   "width": 200,
+   "height": 60,
+   "clocks": "APB domain: i_clk_apb",
+   "row_name": "u_dma_rx_req (m_qspi_dma_req)",
+   "function": "Request/acknowledge handshake for DMA bursts out of the RX queue.",
+   "source": "rtl/m_qspi.sv:1013-1020"
+  },
+  {
+   "key": "TCF",
+   "label": [
+    "u_tgt_cfg",
+    "(m_qspi_tgt_cfg)"
+   ],
+   "x": 1055.0,
+   "y": 1950.0,
+   "width": 210,
+   "height": 60,
+   "clocks": "APB domain: i_clk_apb",
+   "row_name": "u_tgt_cfg (m_qspi_tgt_cfg)",
+   "function": "Holds the target settings. Edge selection and clock phase change only while the target is disabled; enable, bit order and word length only while the target chip select is inactive. Also decodes the target enable and checks the word length.",
+   "source": "rtl/m_qspi.sv:1037-1057"
+  },
+  {
+   "key": "XQ",
+   "label": [
+    "u_xip_req_mailbox",
+    "(m_qspi_mailbox)"
+   ],
+   "x": 1765.0,
+   "y": 330.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "AXI to serial",
+   "row_name": "u_xip_req_mailbox (m_qspi_mailbox)",
+   "function": "Request/acknowledge crossing for one XIP burst request.",
+   "source": "rtl/m_qspi_cdc.sv:108-121"
+  },
+  {
+   "key": "XF",
+   "label": [
+    "u_xip_rsp_fifo",
+    "(m_qspi_async_fifo)"
+   ],
+   "x": 1765.0,
+   "y": 470.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "serial to AXI",
+   "row_name": "u_xip_rsp_fifo (m_qspi_async_fifo)",
+   "function": "Dual-clock queue for XIP read bytes and the end or error marker of the burst.",
+   "source": "rtl/m_qspi_cdc.sv:124-146"
+  },
+  {
+   "key": "IQ",
+   "label": [
+    "u_indirect_cmd_mailbox",
+    "(m_qspi_mailbox)"
+   ],
+   "x": 1765.0,
+   "y": 630.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "APB to serial",
+   "row_name": "u_indirect_cmd_mailbox (m_qspi_mailbox)",
+   "function": "Request/acknowledge crossing for the snapshot of one indirect command.",
+   "source": "rtl/m_qspi_cdc.sv:76-89"
+  },
+  {
+   "key": "IR",
+   "label": [
+    "u_indirect_rsp_mailbox",
+    "(m_qspi_mailbox)"
+   ],
+   "x": 1765.0,
+   "y": 765.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "serial to APB",
+   "row_name": "u_indirect_rsp_mailbox (m_qspi_mailbox)",
+   "function": "Request/acknowledge crossing for the result of one indirect command.",
+   "source": "rtl/m_qspi_cdc.sv:92-105"
+  },
+  {
+   "key": "CMS",
+   "label": [
+    "u_ctrl_mailbox_serial",
+    "(m_qspi_mailbox)"
+   ],
+   "x": 1765.0,
+   "y": 910.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "APB to serial",
+   "row_name": "u_ctrl_mailbox_serial (m_qspi_mailbox)",
+   "function": "Request/acknowledge crossing for idle clock level, enable and role.",
+   "source": "rtl/m_qspi.sv:600-613"
+  },
+  {
+   "key": "EVS",
+   "label": [
+    "u_ctrl_event_sync",
+    "(m_qspi_event_sync)"
+   ],
+   "x": 1765.0,
+   "y": 1030.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "serial to APB",
+   "row_name": "u_ctrl_event_sync (m_qspi_event_sync)",
+   "function": "Pulse crossing for the three controller error events.",
+   "source": "rtl/m_qspi.sv:643-652"
+  },
+  {
+   "key": "ERS",
+   "label": [
+    "u_tgt_err_sync_apb",
+    "(m_qspi_sync_bus)"
+   ],
+   "x": 1765.0,
+   "y": 1150.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "target to APB",
+   "row_name": "u_tgt_err_sync_apb (m_qspi_sync_bus)",
+   "function": "Two-flop synchronizers for the two target error toggles.",
+   "source": "rtl/m_qspi.sv:656-663"
+  },
+  {
+   "key": "CTF",
+   "label": [
+    "u_ctrl_tx_fifo",
+    "(m_qspi_async_fifo)"
+   ],
+   "x": 1765.0,
+   "y": 1290.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "APB to serial",
+   "row_name": "u_ctrl_tx_fifo (m_qspi_async_fifo)",
+   "function": "Dual-clock TX queue of the controller role.",
+   "source": "rtl/m_qspi.sv:885-906"
+  },
+  {
+   "key": "CRF",
+   "label": [
+    "u_ctrl_rx_fifo",
+    "(m_qspi_async_fifo)"
+   ],
+   "x": 1765.0,
+   "y": 1410.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "serial to APB",
+   "row_name": "u_ctrl_rx_fifo (m_qspi_async_fifo)",
+   "function": "Dual-clock RX queue of the controller role.",
+   "source": "rtl/m_qspi.sv:908-930"
+  },
+  {
+   "key": "TTF",
+   "label": [
+    "u_tgt_tx_fifo",
+    "(m_qspi_async_fifo)"
+   ],
+   "x": 1765.0,
+   "y": 1580.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "APB to target shift",
+   "row_name": "u_tgt_tx_fifo (m_qspi_async_fifo)",
+   "function": "Dual-clock TX queue of the target role.",
+   "source": "rtl/m_qspi.sv:933-954"
+  },
+  {
+   "key": "TRF",
+   "label": [
+    "u_tgt_rx_fifo",
+    "(m_qspi_async_fifo)"
+   ],
+   "x": 1765.0,
+   "y": 1700.0,
+   "width": 230,
+   "height": 60,
+   "clocks": "target sample to APB",
+   "row_name": "u_tgt_rx_fifo (m_qspi_async_fifo)",
+   "function": "Dual-clock RX queue of the target role.",
+   "source": "rtl/m_qspi.sv:956-977"
+  },
+  {
+   "key": "HED",
+   "label": [
+    "u_target_tx_head",
+    "(m_qspi_target_tx_head)"
+   ],
+   "x": 1765.0,
+   "y": 1820.0,
+   "width": 230,
+   "height": 80,
+   "clocks": "APB, target sample",
+   "row_name": "u_target_tx_head (m_qspi_target_tx_head)",
+   "function": "Holds the first word of a target frame, written before chip select falls, and frees the slot when the target engine has sent it.",
+   "source": "rtl/m_qspi.sv:1023-1034"
+  },
+  {
+   "key": "XS",
+   "label": [
+    "u_xip_serial",
+    "(m_qspi_xip_serial)"
+   ],
+   "x": 2180.0,
+   "y": 320.0,
+   "width": 220,
+   "height": 80,
+   "clocks": "Serial domain: i_clk_serial",
+   "row_name": "u_xip_serial (m_qspi_xip_serial)",
+   "function": "Serial side of one XIP burst: issues the command, stores the received bytes in the response queue, requests a clock stall when the queue is nearly full, and adds the end or error marker.",
+   "source": "rtl/m_qspi.sv:1316-1335"
+  },
+  {
+   "key": "ARB",
+   "label": [
+    "u_arb",
+    "(m_qspi_arbiter)"
+   ],
+   "x": 2190.0,
+   "y": 620.0,
+   "width": 200,
+   "height": 80,
+   "clocks": "Serial domain: i_clk_serial",
+   "row_name": "u_arb (m_qspi_arbiter)",
+   "function": "Round-robin choice between an XIP burst and an indirect command. Keeps the owner until the engine has finished and flushes a request that cannot run.",
+   "source": "rtl/m_qspi.sv:1338-1363"
+  },
+  {
+   "key": "ERT",
+   "label": [
+    "u_eng_route",
+    "(m_qspi_eng_route)"
+   ],
+   "x": 2185.0,
+   "y": 1020.0,
+   "width": 210,
+   "height": 80,
+   "clocks": "Serial domain: i_clk_serial",
+   "row_name": "u_eng_route (m_qspi_eng_route)",
+   "function": "Returns received-word strobes and errors of the engine to the owner of the running command, and registers the controller busy status.",
+   "source": "rtl/m_qspi.sv:1366-1384"
+  },
+  {
+   "key": "ENG",
+   "label": [
+    "u_controller_engine",
+    "(m_qspi_controller_engine)"
+   ],
+   "x": 2555.0,
+   "y": 616.0,
+   "width": 270,
+   "height": 88,
+   "clocks": "Serial domain: i_clk_serial",
+   "row_name": "u_controller_engine (m_qspi_controller_engine)",
+   "function": "Generates serial clock and chip select and moves command, address, mode, dummy and data phases in one, two or four lanes. Includes word mode, commands without opcode, full duplex, RX sample delay and clock wait on FIFO state.",
+   "source": "rtl/m_qspi.sv:1411-1461"
+  },
+  {
+   "key": "TEN",
+   "label": [
+    "u_target_engine",
+    "(m_qspi_target_engine)"
+   ],
+   "x": 2175.0,
+   "y": 1626.0,
+   "width": 230,
+   "height": 88,
+   "clocks": "Target SCLK domain",
+   "row_name": "u_target_engine (m_qspi_target_engine)",
+   "function": "Receives words on the sample clock and sends words on the shift clock, first word from the TX head, later words from the target TX queue. Its frame-end and partial-word events are flops of the APB clock.",
+   "source": "rtl/m_qspi.sv:1076-1110"
+  },
+  {
+   "key": "TCK",
+   "label": [
+    "u_tgt_fifo_clk",
+    "(m_qspi_tgt_fifo_clock)"
+   ],
+   "x": 2170.0,
+   "y": 1860.0,
+   "width": 240,
+   "height": 80,
+   "clocks": "Target SCLK domain",
+   "row_name": "u_tgt_fifo_clk (m_qspi_tgt_fifo_clock)",
+   "function": "Selects the sample and shift phases of the external serial clock, holds the TX head state at the fall of chip select, and switches to the scan clock in scan mode.",
+   "source": "rtl/m_qspi.sv:1060-1073"
+  },
+  {
+   "key": "MUX",
+   "label": [
+    "u_pin_mux",
+    "(m_qspi_pin_mux)"
+   ],
+   "x": 2590.0,
+   "y": 1560.0,
+   "width": 200,
+   "height": 80,
+   "clocks": "combinational",
+   "row_name": "u_pin_mux (m_qspi_pin_mux)",
+   "function": "Selects controller or target data and output enables for the four shared IO lanes.",
+   "source": "rtl/m_qspi.sv:1113-1121"
+  }
+ ],
+ "connectors": [
+  {
+   "id": "CFGV",
+   "src": "CSND",
+   "dst": "CMA",
+   "points": [
+    [
+     830,
+     670
     ],
-    "block_label": [
-      "AXI QSPI",
-      "(m_axi_qspi_controller)"
-    ],
-    "block_row": [
-      "m_axi_qspi_controller",
-      "Integrates register and XIP interfaces with the shared serial engine.",
-      "Section 14.2"
+    [
+     830,
+     470
     ]
+   ]
   },
-  "frame_row": [
-    "m_axi_qspi_controller frame",
-    "Source-derived QSPI master and read-only XIP target.",
-    "Section 14.2"
-  ],
-  "frame_interfaces": [
-    "REG",
-    "XIP",
-    "QSPI",
-    "IRQ",
-    "CLK",
-    "CFG",
-    "MRQ"
-  ],
-  "blocks": [
-    {
-      "key": "reg",
-      "label": [
-        "Register IF",
-        "(m_axi_qspi_reg_if)"
-      ],
-      "width": 260,
-      "row": 0,
-      "col": 0,
-      "row_name": "u_reg_if (m_axi_qspi_reg_if)",
-      "function": "Decodes software registers, stores control/interrupt state and contains TX/RX byte queues.",
-      "source": "Section 14.2"
-    },
-    {
-      "key": "eng",
-      "label": [
-        "QSPI Engine",
-        "(m_axi_qspi_engine)"
-      ],
-      "width": 260,
-      "row": 0,
-      "col": 1,
-      "row_name": "u_engine (m_axi_qspi_engine)",
-      "function": "Sequences command/address/data phases and drives serial clock, chip select and data lanes.",
-      "source": "Section 14.2"
-    },
-    {
-      "key": "mem",
-      "label": [
-        "XIP IF",
-        "(m_axi_qspi_mem_if)"
-      ],
-      "width": 260,
-      "row": 0,
-      "col": 2,
-      "row_name": "u_mem_if (m_axi_qspi_mem_if)",
-      "function": "Matches host reads to the flash window and packs serial bytes into AXI read beats.",
-      "source": "Section 14.2"
-    }
-  ],
-  "connectors": [
-    {
-      "id": "CFG",
-      "src": "reg",
-      "src_side": "R",
-      "dst": "eng",
-      "dst_side": "L"
-    },
-    {
-      "id": "MRQ",
-      "src": "mem",
-      "src_side": "L",
-      "dst": "eng",
-      "dst_side": "R"
-    }
-  ],
-  "externals": [
-    {
-      "id": "REG",
-      "block": "reg",
-      "side": "L",
-      "dir": "in",
-      "pos": 0,
-      "text": [
-        "REG",
-        "AXI register bus"
-      ]
-    },
-    {
-      "id": "IRQ",
-      "block": "reg",
-      "side": "T",
-      "dir": "out",
-      "pos": 0,
-      "text": [
-        "IRQ",
-        "o_irq_qspi"
-      ]
-    },
-    {
-      "id": "CLK",
-      "block": "reg",
-      "side": "T",
-      "dir": "in",
-      "pos": 0,
-      "text": [
-        "CLK",
-        "i_clk_qspi, i_rst_n_qspi"
-      ]
-    },
-    {
-      "id": "QSPI",
-      "block": "eng",
-      "side": "B",
-      "dir": "out",
-      "pos": 0,
-      "text": [
-        "QSPI",
-        "SCLK, CS, DQ[3:0]"
-      ]
-    },
-    {
-      "id": "XIP",
-      "block": "mem",
-      "side": "R",
-      "dir": "in",
-      "pos": 0,
-      "text": [
-        "XIP",
-        "AXI read host"
-      ]
-    }
-  ],
-  "nets": [
-    {
-      "entry": "CLK",
-      "sinks": [
-        {
-          "id": "CK1",
-          "block": "eng",
-          "side": "T",
-          "pos": 0
-        },
-        {
-          "id": "CK2",
-          "block": "mem",
-          "side": "T",
-          "pos": 0
-        }
-      ]
-    }
-  ],
-  "interfaces": [
-    {
-      "id": "REG",
-      "name": "AXI register access",
-      "category": "AXI",
-      "active": "Host -> register interface",
-      "signals": "AW/W/AR requests and B/R responses; 32-bit single-beat profile."
-    },
-    {
-      "id": "XIP",
-      "name": "AXI XIP access",
-      "category": "AXI",
-      "active": "Host -> memory interface",
-      "signals": "AR request and R response; read-only path."
-    },
-    {
-      "id": "QSPI",
-      "name": "Serial flash pins",
-      "category": "QSPI",
-      "active": "Controller -> flash",
-      "signals": "SCLK, active-low CS, four DQ output and input lanes."
-    },
-    {
-      "id": "IRQ",
-      "name": "Completion/error interrupt",
-      "category": "IRQ",
-      "active": "Controller -> SoC",
-      "signals": "One active-high level from masked sticky causes."
-    },
-    {
-      "id": "CLK",
-      "name": "Clock and reset",
-      "category": "custom",
-      "active": "SoC -> all blocks",
-      "signals": "One clock domain and active-low reset."
-    },
-    {
-      "id": "CFG",
-      "name": "Register control and status",
-      "category": "custom",
-      "active": "Register interface <-> engine",
-      "signals": "Configuration/start flow to engine; busy/done/error status back."
-    },
-    {
-      "id": "MRQ",
-      "name": "XIP request and receive flow",
-      "category": "custom",
-      "active": "Memory interface <-> engine",
-      "signals": "XIP command/offset request to engine; serial receive bytes and completion back."
-    }
-  ],
-  "legend_note": "The register-interface block contains TX/RX FIFO instances in the source. Internal arrows show main request direction; CFG and MRQ interfaces also return status/data."
+  {
+   "id": "CFGX",
+   "src": "CMA",
+   "dst": "XIP",
+   "points": [
+    [
+     930,
+     440
+    ],
+    [
+     1005,
+     440
+    ],
+    [
+     1005,
+     385
+    ],
+    [
+     1060,
+     385
+    ]
+   ]
+  },
+  {
+   "id": "XRSP",
+   "src": "PACK",
+   "dst": "XIP",
+   "points": [
+    [
+     1160,
+     470
+    ],
+    [
+     1160,
+     400
+    ]
+   ]
+  },
+  {
+   "id": "XPOP",
+   "src": "PACK",
+   "dst": "XF",
+   "points": [
+    [
+     1275,
+     500
+    ],
+    [
+     1765,
+     500
+    ]
+   ]
+  },
+  {
+   "id": "XIPQ",
+   "src": "XIP",
+   "dst": "XQ",
+   "points": [
+    [
+     1260,
+     360
+    ],
+    [
+     1765,
+     360
+    ]
+   ]
+  },
+  {
+   "id": "XREQ",
+   "src": "XQ",
+   "dst": "XS",
+   "points": [
+    [
+     1995,
+     360
+    ],
+    [
+     2180,
+     360
+    ]
+   ]
+  },
+  {
+   "id": "XIPR",
+   "src": "XS",
+   "dst": "XF",
+   "points": [
+    [
+     2220,
+     400
+    ],
+    [
+     2220,
+     500
+    ],
+    [
+     1995,
+     500
+    ]
+   ]
+  },
+  {
+   "id": "HOLD",
+   "src": "IND",
+   "dst": "CSND",
+   "points": [
+    [
+     1395,
+     690
+    ],
+    [
+     935,
+     690
+    ]
+   ]
+  },
+  {
+   "id": "CFGS",
+   "src": "CSND",
+   "dst": "CMS",
+   "points": [
+    [
+     935,
+     715
+    ],
+    [
+     1340,
+     715
+    ],
+    [
+     1340,
+     940
+    ],
+    [
+     1765,
+     940
+    ]
+   ]
+  },
+  {
+   "id": "CFG",
+   "src": "CSR",
+   "dst": "CSND",
+   "points": [
+    [
+     800,
+     1160
+    ],
+    [
+     800,
+     730
+    ]
+   ]
+  },
+  {
+   "id": "CMD",
+   "src": "CSR",
+   "dst": "IND",
+   "points": [
+    [
+     860,
+     1160
+    ],
+    [
+     860,
+     900
+    ],
+    [
+     1420,
+     900
+    ],
+    [
+     1420,
+     730
+    ]
+   ]
+  },
+  {
+   "id": "INDS",
+   "src": "IND",
+   "dst": "IRQ",
+   "points": [
+    [
+     1460,
+     730
+    ],
+    [
+     1460,
+     1040
+    ],
+    [
+     1265,
+     1040
+    ]
+   ]
+  },
+  {
+   "id": "INDD",
+   "src": "ARB",
+   "dst": "IND",
+   "points": [
+    [
+     2210,
+     700
+    ],
+    [
+     2210,
+     876
+    ],
+    [
+     1520,
+     876
+    ],
+    [
+     1520,
+     730
+    ]
+   ]
+  },
+  {
+   "id": "INDQ",
+   "src": "IND",
+   "dst": "IQ",
+   "points": [
+    [
+     1605,
+     665
+    ],
+    [
+     1765,
+     665
+    ]
+   ]
+  },
+  {
+   "id": "RSPQ",
+   "src": "IND",
+   "dst": "IR",
+   "points": [
+    [
+     1605,
+     715
+    ],
+    [
+     1660,
+     715
+    ],
+    [
+     1660,
+     780
+    ],
+    [
+     1765,
+     780
+    ]
+   ]
+  },
+  {
+   "id": "RSPA",
+   "src": "IR",
+   "dst": "IND",
+   "points": [
+    [
+     1765,
+     810
+    ],
+    [
+     1580,
+     810
+    ],
+    [
+     1580,
+     730
+    ]
+   ]
+  },
+  {
+   "id": "INDA",
+   "src": "IQ",
+   "dst": "ARB",
+   "points": [
+    [
+     1995,
+     660
+    ],
+    [
+     2190,
+     660
+    ]
+   ]
+  },
+  {
+   "id": "ARBR",
+   "src": "XS",
+   "dst": "ARB",
+   "points": [
+    [
+     2300,
+     400
+    ],
+    [
+     2300,
+     620
+    ]
+   ]
+  },
+  {
+   "id": "GRNT",
+   "src": "ARB",
+   "dst": "ENG",
+   "points": [
+    [
+     2390,
+     660
+    ],
+    [
+     2555,
+     660
+    ]
+   ]
+  },
+  {
+   "id": "XRX",
+   "src": "ENG",
+   "dst": "XS",
+   "points": [
+    [
+     2690,
+     616
+    ],
+    [
+     2690,
+     350
+    ],
+    [
+     2400,
+     350
+    ]
+   ]
+  },
+  {
+   "id": "XLOW",
+   "src": "XS",
+   "dst": "ERT",
+   "points": [
+    [
+     2400,
+     380
+    ],
+    [
+     2440,
+     380
+    ],
+    [
+     2440,
+     1040
+    ],
+    [
+     2395,
+     1040
+    ]
+   ]
+  },
+  {
+   "id": "CEN",
+   "src": "CMS",
+   "dst": "ARB",
+   "points": [
+    [
+     1995,
+     940
+    ],
+    [
+     2250,
+     940
+    ],
+    [
+     2250,
+     700
+    ]
+   ]
+  },
+  {
+   "id": "CEN",
+   "src": "CMS",
+   "dst": "ENG",
+   "points": [
+    [
+     1995,
+     940
+    ],
+    [
+     2590,
+     940
+    ],
+    [
+     2590,
+     704
+    ]
+   ]
+  },
+  {
+   "id": "OWN",
+   "src": "ARB",
+   "dst": "ERT",
+   "points": [
+    [
+     2320,
+     700
+    ],
+    [
+     2320,
+     1020
+    ]
+   ]
+  },
+  {
+   "id": "ESTS",
+   "src": "ENG",
+   "dst": "ERT",
+   "points": [
+    [
+     2630,
+     704
+    ],
+    [
+     2630,
+     1070
+    ],
+    [
+     2395,
+     1070
+    ]
+   ]
+  },
+  {
+   "id": "EVT",
+   "src": "ERT",
+   "dst": "EVS",
+   "points": [
+    [
+     2185,
+     1060
+    ],
+    [
+     1995,
+     1060
+    ]
+   ]
+  },
+  {
+   "id": "EVTA",
+   "src": "EVS",
+   "dst": "IRQ",
+   "points": [
+    [
+     1765,
+     1060
+    ],
+    [
+     1265,
+     1060
+    ]
+   ]
+  },
+  {
+   "id": "CPSH",
+   "src": "ERT",
+   "dst": "CRF",
+   "points": [
+    [
+     2230,
+     1100
+    ],
+    [
+     2230,
+     1425
+    ],
+    [
+     1995,
+     1425
+    ]
+   ]
+  },
+  {
+   "id": "CTX",
+   "src": "ENG",
+   "dst": "CTF",
+   "points": [
+    [
+     2670,
+     704
+    ],
+    [
+     2670,
+     1320
+    ],
+    [
+     1995,
+     1320
+    ]
+   ]
+  },
+  {
+   "id": "CRX",
+   "src": "ENG",
+   "dst": "CRF",
+   "points": [
+    [
+     2705,
+     704
+    ],
+    [
+     2705,
+     1440
+    ],
+    [
+     1995,
+     1440
+    ]
+   ]
+  },
+  {
+   "id": "ROOM",
+   "src": "CRF",
+   "dst": "ENG",
+   "points": [
+    [
+     1995,
+     1455
+    ],
+    [
+     2740,
+     1455
+    ],
+    [
+     2740,
+     704
+    ]
+   ]
+  },
+  {
+   "id": "CPIN",
+   "src": "ENG",
+   "dst": "MUX",
+   "points": [
+    [
+     2775,
+     704
+    ],
+    [
+     2775,
+     1560
+    ]
+   ]
+  },
+  {
+   "id": "TEVT",
+   "src": "TEN",
+   "dst": "IRQ",
+   "points": [
+    [
+     2340,
+     1626
+    ],
+    [
+     2340,
+     1250
+    ],
+    [
+     1180,
+     1250
+    ],
+    [
+     1180,
+     1100
+    ]
+   ]
+  },
+  {
+   "id": "TERR",
+   "src": "TEN",
+   "dst": "ERS",
+   "points": [
+    [
+     2370,
+     1626
+    ],
+    [
+     2370,
+     1180
+    ],
+    [
+     1995,
+     1180
+    ]
+   ]
+  },
+  {
+   "id": "TERA",
+   "src": "ERS",
+   "dst": "IRQ",
+   "points": [
+    [
+     1765,
+     1180
+    ],
+    [
+     1220,
+     1180
+    ],
+    [
+     1220,
+     1100
+    ]
+   ]
+  },
+  {
+   "id": "FSTS",
+   "src": "RTE",
+   "dst": "CSR",
+   "points": [
+    [
+     1120,
+     1310
+    ],
+    [
+     1120,
+     1200
+    ],
+    [
+     930,
+     1200
+    ]
+   ]
+  },
+  {
+   "id": "ISTS",
+   "src": "IRQ",
+   "dst": "CSR",
+   "points": [
+    [
+     1055,
+     1065
+    ],
+    [
+     900,
+     1065
+    ],
+    [
+     900,
+     1160
+    ]
+   ]
+  },
+  {
+   "id": "FWIN",
+   "src": "DEC",
+   "dst": "RTE",
+   "points": [
+    [
+     605,
+     1350
+    ],
+    [
+     1055,
+     1350
+    ]
+   ]
+  },
+  {
+   "id": "APBC",
+   "src": "DEC",
+   "dst": "CSR",
+   "points": [
+    [
+     500,
+     1310
+    ],
+    [
+     500,
+     1200
+    ],
+    [
+     730,
+     1200
+    ]
+   ]
+  },
+  {
+   "id": "HWIN",
+   "src": "DEC",
+   "dst": "HED",
+   "points": [
+    [
+     605,
+     1375
+    ],
+    [
+     640,
+     1375
+    ],
+    [
+     640,
+     1860
+    ],
+    [
+     1765,
+     1860
+    ]
+   ]
+  },
+  {
+   "id": "DMAE",
+   "src": "CSR",
+   "dst": "DTX",
+   "points": [
+    [
+     760,
+     1240
+    ],
+    [
+     760,
+     1490
+    ],
+    [
+     600,
+     1490
+    ]
+   ]
+  },
+  {
+   "id": "DMAE",
+   "src": "CSR",
+   "dst": "DRX",
+   "points": [
+    [
+     760,
+     1240
+    ],
+    [
+     760,
+     1610
+    ],
+    [
+     600,
+     1610
+    ]
+   ]
+  },
+  {
+   "id": "TCTL",
+   "src": "CSR",
+   "dst": "TCF",
+   "points": [
+    [
+     820,
+     1240
+    ],
+    [
+     820,
+     1980
+    ],
+    [
+     1055,
+     1980
+    ]
+   ]
+  },
+  {
+   "id": "LVL",
+   "src": "CSR",
+   "dst": "LVL",
+   "points": [
+    [
+     890,
+     1240
+    ],
+    [
+     890,
+     1540
+    ],
+    [
+     1055,
+     1540
+    ]
+   ]
+  },
+  {
+   "id": "COND",
+   "src": "LVL",
+   "dst": "DTX",
+   "points": [
+    [
+     1055,
+     1570
+    ],
+    [
+     690,
+     1570
+    ],
+    [
+     690,
+     1515
+    ],
+    [
+     600,
+     1515
+    ]
+   ]
+  },
+  {
+   "id": "COND",
+   "src": "LVL",
+   "dst": "DRX",
+   "points": [
+    [
+     1055,
+     1570
+    ],
+    [
+     690,
+     1570
+    ],
+    [
+     690,
+     1635
+    ],
+    [
+     600,
+     1635
+    ]
+   ]
+  },
+  {
+   "id": "COND",
+   "src": "LVL",
+   "dst": "IRQ",
+   "points": [
+    [
+     1055,
+     1570
+    ],
+    [
+     1000,
+     1570
+    ],
+    [
+     1000,
+     1088
+    ],
+    [
+     1055,
+     1088
+    ]
+   ]
+  },
+  {
+   "id": "CTXW",
+   "src": "RTE",
+   "dst": "CTF",
+   "points": [
+    [
+     1265,
+     1320
+    ],
+    [
+     1765,
+     1320
+    ]
+   ]
+  },
+  {
+   "id": "CRXR",
+   "src": "RTE",
+   "dst": "CRF",
+   "points": [
+    [
+     1265,
+     1345
+    ],
+    [
+     1480,
+     1345
+    ],
+    [
+     1480,
+     1430
+    ],
+    [
+     1765,
+     1430
+    ]
+   ]
+  },
+  {
+   "id": "TTXW",
+   "src": "RTE",
+   "dst": "TTF",
+   "points": [
+    [
+     1265,
+     1365
+    ],
+    [
+     1430,
+     1365
+    ],
+    [
+     1430,
+     1600
+    ],
+    [
+     1765,
+     1600
+    ]
+   ]
+  },
+  {
+   "id": "TRXR",
+   "src": "RTE",
+   "dst": "TRF",
+   "points": [
+    [
+     1265,
+     1385
+    ],
+    [
+     1380,
+     1385
+    ],
+    [
+     1380,
+     1720
+    ],
+    [
+     1765,
+     1720
+    ]
+   ]
+  },
+  {
+   "id": "GCTX",
+   "src": "CTF",
+   "dst": "LVL",
+   "points": [
+    [
+     1765,
+     1340
+    ],
+    [
+     1690,
+     1340
+    ],
+    [
+     1690,
+     1530
+    ],
+    [
+     1265,
+     1530
+    ]
+   ]
+  },
+  {
+   "id": "GCRX",
+   "src": "CRF",
+   "dst": "LVL",
+   "points": [
+    [
+     1765,
+     1455
+    ],
+    [
+     1640,
+     1455
+    ],
+    [
+     1640,
+     1550
+    ],
+    [
+     1265,
+     1550
+    ]
+   ]
+  },
+  {
+   "id": "GTTX",
+   "src": "TTF",
+   "dst": "LVL",
+   "points": [
+    [
+     1765,
+     1625
+    ],
+    [
+     1590,
+     1625
+    ],
+    [
+     1590,
+     1570
+    ],
+    [
+     1265,
+     1570
+    ]
+   ]
+  },
+  {
+   "id": "GTRX",
+   "src": "TRF",
+   "dst": "LVL",
+   "points": [
+    [
+     1765,
+     1745
+    ],
+    [
+     1540,
+     1745
+    ],
+    [
+     1540,
+     1590
+    ],
+    [
+     1265,
+     1590
+    ]
+   ]
+  },
+  {
+   "id": "TTX",
+   "src": "TEN",
+   "dst": "TTF",
+   "points": [
+    [
+     2175,
+     1632
+    ],
+    [
+     1995,
+     1632
+    ]
+   ]
+  },
+  {
+   "id": "TRX",
+   "src": "TEN",
+   "dst": "TRF",
+   "points": [
+    [
+     2175,
+     1708
+    ],
+    [
+     1995,
+     1708
+    ]
+   ]
+  },
+  {
+   "id": "HEAD",
+   "src": "TEN",
+   "dst": "HED",
+   "points": [
+    [
+     2210,
+     1714
+    ],
+    [
+     2210,
+     1840
+    ],
+    [
+     1995,
+     1840
+    ]
+   ]
+  },
+  {
+   "id": "HSEL",
+   "src": "HED",
+   "dst": "TCK",
+   "points": [
+    [
+     1995,
+     1885
+    ],
+    [
+     2170,
+     1885
+    ]
+   ]
+  },
+  {
+   "id": "TCLK",
+   "src": "TCK",
+   "dst": "TEN",
+   "points": [
+    [
+     2290,
+     1860
+    ],
+    [
+     2290,
+     1714
+    ]
+   ]
+  },
+  {
+   "id": "TCFG",
+   "src": "TCF",
+   "dst": "TCK",
+   "points": [
+    [
+     1265,
+     1980
+    ],
+    [
+     2290,
+     1980
+    ],
+    [
+     2290,
+     1940
+    ]
+   ]
+  },
+  {
+   "id": "TCFG",
+   "src": "TCF",
+   "dst": "TEN",
+   "points": [
+    [
+     1265,
+     1980
+    ],
+    [
+     2490,
+     1980
+    ],
+    [
+     2490,
+     1700
+    ],
+    [
+     2405,
+     1700
+    ]
+   ]
+  },
+  {
+   "id": "TCFG",
+   "src": "TCF",
+   "dst": "MUX",
+   "points": [
+    [
+     1265,
+     1980
+    ],
+    [
+     2690,
+     1980
+    ],
+    [
+     2690,
+     1640
+    ]
+   ]
+  },
+  {
+   "id": "TPIN",
+   "src": "TEN",
+   "dst": "MUX",
+   "points": [
+    [
+     2405,
+     1632
+    ],
+    [
+     2590,
+     1632
+    ]
+   ]
+  }
+ ],
+ "externals": [
+  {
+   "id": "CRST",
+   "block": "RST",
+   "side": "L",
+   "dir": "in",
+   "pad": false,
+   "points": [
+    [
+     250,
+     440
+    ],
+    [
+     395,
+     440
+    ]
+   ],
+   "text": [
+    "CRST",
+    "clock, reset",
+    "and scan pins"
+   ]
+  },
+  {
+   "id": "AXI",
+   "block": "XIP",
+   "side": "L",
+   "dir": "in",
+   "pad": false,
+   "points": [
+    [
+     250,
+     340
+    ],
+    [
+     1060,
+     340
+    ]
+   ],
+   "text": [
+    "AXI",
+    "AXI4 channels"
+   ]
+  },
+  {
+   "id": "o_int_qspi",
+   "block": "IRQ",
+   "side": "L",
+   "dir": "out",
+   "pad": false,
+   "points": [
+    [
+     1055,
+     1040
+    ],
+    [
+     250,
+     1040
+    ]
+   ],
+   "text": [
+    "o_int_qspi"
+   ]
+  },
+  {
+   "id": "APB",
+   "block": "DEC",
+   "side": "L",
+   "dir": "in",
+   "pad": false,
+   "points": [
+    [
+     250,
+     1350
+    ],
+    [
+     395,
+     1350
+    ]
+   ],
+   "text": [
+    "APB",
+    "APB4 bus"
+   ]
+  },
+  {
+   "id": "DMAT",
+   "block": "DTX",
+   "side": "L",
+   "dir": "out",
+   "pad": false,
+   "points": [
+    [
+     400,
+     1500
+    ],
+    [
+     250,
+     1500
+    ]
+   ],
+   "text": [
+    "DMAT",
+    "o_dma_tx_req",
+    "i_dma_tx_ack"
+   ]
+  },
+  {
+   "id": "DMAR",
+   "block": "DRX",
+   "side": "L",
+   "dir": "out",
+   "pad": false,
+   "points": [
+    [
+     400,
+     1620
+    ],
+    [
+     250,
+     1620
+    ]
+   ],
+   "text": [
+    "DMAR",
+    "o_dma_rx_req",
+    "i_dma_rx_ack"
+   ]
+  },
+  {
+   "id": "o_clk_spi_ctrl",
+   "block": "ENG",
+   "side": "R",
+   "dir": "out",
+   "pad": true,
+   "points": [
+    [
+     2825,
+     625
+    ],
+    [
+     2990,
+     625
+    ]
+   ],
+   "text": [
+    "o_clk_spi_ctrl"
+   ]
+  },
+  {
+   "id": "o_spi_cs_ctrl_n",
+   "block": "ENG",
+   "side": "R",
+   "dir": "out",
+   "pad": true,
+   "points": [
+    [
+     2825,
+     660
+    ],
+    [
+     2990,
+     660
+    ]
+   ],
+   "text": [
+    "o_spi_cs_ctrl_n"
+   ]
+  },
+  {
+   "id": "i_spi_io_i",
+   "block": "ENG",
+   "side": "R",
+   "dir": "in",
+   "pad": true,
+   "points": [
+    [
+     2990,
+     695
+    ],
+    [
+     2825,
+     695
+    ]
+   ],
+   "text": [
+    "i_spi_io_i"
+   ]
+  },
+  {
+   "id": "i_spi_io_i",
+   "block": "TEN",
+   "side": "R",
+   "dir": "in",
+   "pad": true,
+   "points": [
+    [
+     2990,
+     695
+    ],
+    [
+     2885,
+     695
+    ],
+    [
+     2885,
+     1520
+    ],
+    [
+     2395,
+     1520
+    ],
+    [
+     2395,
+     1626
+    ]
+   ],
+   "text": [
+    "i_spi_io_i"
+   ]
+  },
+  {
+   "id": "o_spi_io_o",
+   "block": "MUX",
+   "side": "R",
+   "dir": "out",
+   "pad": true,
+   "points": [
+    [
+     2790,
+     1580
+    ],
+    [
+     2990,
+     1580
+    ]
+   ],
+   "text": [
+    "o_spi_io_o"
+   ]
+  },
+  {
+   "id": "o_spi_io_oe",
+   "block": "MUX",
+   "side": "R",
+   "dir": "out",
+   "pad": true,
+   "points": [
+    [
+     2790,
+     1620
+    ],
+    [
+     2990,
+     1620
+    ]
+   ],
+   "text": [
+    "o_spi_io_oe"
+   ]
+  },
+  {
+   "id": "i_clk_spi_tgt",
+   "block": "TCK",
+   "side": "R",
+   "dir": "in",
+   "pad": true,
+   "points": [
+    [
+     2990,
+     1880
+    ],
+    [
+     2410,
+     1880
+    ]
+   ],
+   "text": [
+    "i_clk_spi_tgt"
+   ]
+  },
+  {
+   "id": "i_spi_cs_tgt_n",
+   "block": "TCK",
+   "side": "R",
+   "dir": "in",
+   "pad": true,
+   "points": [
+    [
+     2990,
+     1920
+    ],
+    [
+     2410,
+     1920
+    ]
+   ],
+   "text": [
+    "i_spi_cs_tgt_n"
+   ]
+  },
+  {
+   "id": "i_spi_cs_tgt_n",
+   "block": "TEN",
+   "side": "R",
+   "dir": "in",
+   "pad": true,
+   "points": [
+    [
+     2990,
+     1920
+    ],
+    [
+     2450,
+     1920
+    ],
+    [
+     2450,
+     1670
+    ],
+    [
+     2405,
+     1670
+    ]
+   ],
+   "text": [
+    "i_spi_cs_tgt_n"
+   ]
+  },
+  {
+   "id": "i_spi_cs_tgt_n",
+   "block": "TCF",
+   "side": "R",
+   "dir": "in",
+   "pad": true,
+   "points": [
+    [
+     2990,
+     1920
+    ],
+    [
+     2530,
+     1920
+    ],
+    [
+     2530,
+     2050
+    ],
+    [
+     1160,
+     2050
+    ],
+    [
+     1160,
+     2010
+    ]
+   ],
+   "text": [
+    "i_spi_cs_tgt_n"
+   ]
+  },
+  {
+   "id": "RSTN",
+   "block": "RST",
+   "side": "B",
+   "dir": "out",
+   "pad": false,
+   "points": [
+    [
+     500,
+     470
+    ],
+    [
+     500,
+     520
+    ]
+   ],
+   "text": [
+    "RSTN",
+    "to all blocks"
+   ]
+  }
+ ],
+ "nets": [],
+ "interfaces": [
+  {
+   "id": "AXI",
+   "name": "AXI4 XIP",
+   "category": "AXI4",
+   "active": "AXI manager -> u_axi_xip",
+   "signals": "i_axi_awaddr, i_axi_awid, i_axi_awlen, i_axi_awsize, i_axi_awburst, i_axi_awlock, i_axi_awcache, i_axi_awprot, i_axi_awqos, i_axi_awregion, i_axi_awvalid, i_axi_wdata, i_axi_wstrb, i_axi_wlast, i_axi_wvalid, i_axi_bready, i_axi_araddr, i_axi_arid, i_axi_arlen, i_axi_arsize, i_axi_arburst, i_axi_arlock, i_axi_arcache, i_axi_arprot, i_axi_arqos, i_axi_arregion, i_axi_arvalid, i_axi_rready; back: o_axi_awready, o_axi_wready, o_axi_bid, o_axi_bresp, o_axi_bvalid, o_axi_arready, o_axi_rid, o_axi_rdata, o_axi_rresp, o_axi_rlast, o_axi_rvalid"
+  },
+  {
+   "id": "APB",
+   "name": "APB4 configuration",
+   "category": "APB4",
+   "active": "APB requester -> u_apb_decode",
+   "signals": "i_apb_psel, i_apb_penable, i_apb_pwrite, i_apb_paddr, i_apb_pwdata, i_apb_pstrb, i_apb_pprot; back: o_apb_pready, o_apb_prdata, o_apb_pslverr. i_apb_psel also goes to u_fifo_route"
+  },
+  {
+   "id": "CRST",
+   "name": "Clocks, resets and scan",
+   "category": "clock/reset",
+   "active": "SoC -> u_rst_sync",
+   "signals": "i_clk_apb, i_rst_n_apb, i_clk_axi, i_rst_n_axi, i_clk_serial, i_rst_n_serial, i_scan_mode, i_rst_n_scan. Each clock also goes to the blocks of its domain; i_clk_scan and i_scan_mode go to u_tgt_fifo_clk; i_scan_mode and i_rst_n_scan go to u_target_engine"
+  },
+  {
+   "id": "RSTN",
+   "name": "Synchronized resets",
+   "category": "reset",
+   "active": "u_rst_sync -> all blocks",
+   "signals": "w_rst_n_apb, w_rst_n_axi, w_rst_n_serial, w_rst_n_target"
+  },
+  {
+   "id": "o_int_qspi",
+   "name": "Interrupt",
+   "category": "IRQ",
+   "active": "u_sts_irq -> SoC",
+   "signals": "o_int_qspi"
+  },
+  {
+   "id": "DMAT",
+   "name": "DMA TX request",
+   "category": "handshake",
+   "active": "u_dma_tx_req -> DMA",
+   "signals": "o_dma_tx_req; back: i_dma_tx_ack"
+  },
+  {
+   "id": "DMAR",
+   "name": "DMA RX request",
+   "category": "handshake",
+   "active": "u_dma_rx_req -> DMA",
+   "signals": "o_dma_rx_req; back: i_dma_rx_ack"
+  },
+  {
+   "id": "o_clk_spi_ctrl",
+   "name": "Controller serial clock",
+   "category": "SPI pin",
+   "active": "u_controller_engine -> pad",
+   "signals": "o_clk_spi_ctrl"
+  },
+  {
+   "id": "o_spi_cs_ctrl_n",
+   "name": "Controller chip selects",
+   "category": "SPI pin",
+   "active": "u_controller_engine -> pad",
+   "signals": "o_spi_cs_ctrl_n[PARA_NUM_CS-1:0]"
+  },
+  {
+   "id": "i_spi_io_i",
+   "name": "Serial data in",
+   "category": "SPI pin",
+   "active": "pad -> both engines",
+   "signals": "i_spi_io_i[3:0]; u_target_engine uses bit 0"
+  },
+  {
+   "id": "o_spi_io_o",
+   "name": "Serial data out",
+   "category": "SPI pin",
+   "active": "u_pin_mux -> pad",
+   "signals": "o_spi_io_o[3:0]"
+  },
+  {
+   "id": "o_spi_io_oe",
+   "name": "Serial output enable",
+   "category": "SPI pin",
+   "active": "u_pin_mux -> pad",
+   "signals": "o_spi_io_oe[3:0]"
+  },
+  {
+   "id": "i_clk_spi_tgt",
+   "name": "External serial clock",
+   "category": "SPI pin",
+   "active": "pad -> u_tgt_fifo_clk",
+   "signals": "i_clk_spi_tgt"
+  },
+  {
+   "id": "i_spi_cs_tgt_n",
+   "name": "Target chip select",
+   "category": "SPI pin",
+   "active": "pad -> target blocks",
+   "signals": "i_spi_cs_tgt_n; u_tgt_cfg inverts it to w_tgt_cs_active_pad for the two synchronizers u_tgt_cs_sync_apb and u_tgt_cs_sync_axi"
+  },
+  {
+   "id": "APBC",
+   "name": "Register access",
+   "category": "APB4",
+   "active": "u_apb_decode -> u_csr_qspi",
+   "signals": "w_csr_psel, w_csr_penable, w_csr_pwrite, w_csr_paddr, w_csr_pwdata, w_csr_pstrb, w_csr_pprot; back: w_csr_pready, w_csr_prdata, w_csr_pslverr"
+  },
+  {
+   "id": "FWIN",
+   "name": "FIFO data windows",
+   "category": "FIFO",
+   "active": "u_apb_decode -> u_fifo_route",
+   "signals": "w_apb_tx_push, w_apb_tx_data, w_apb_rx_pop, w_role_veto; back: w_apb_tx_full, w_apb_rx_empty, w_apb_rx_data"
+  },
+  {
+   "id": "HWIN",
+   "name": "Target TX head window",
+   "category": "FIFO",
+   "active": "u_apb_decode -> u_target_tx_head",
+   "signals": "w_apb_tgt_head_push, w_apb_tgt_head_data; back: w_tgt_head_full"
+  },
+  {
+   "id": "FSTS",
+   "name": "FIFO status",
+   "category": "status",
+   "active": "u_fifo_route -> u_csr_qspi",
+   "signals": "w_qspi_sts_tx_empty, w_qspi_sts_rx_full, w_apb_tx_full, w_apb_rx_empty"
+  },
+  {
+   "id": "CTXW",
+   "name": "Controller TX write",
+   "category": "FIFO",
+   "active": "u_fifo_route -> u_ctrl_tx_fifo",
+   "signals": "w_ctrl_tx_push, w_tx_push_data; back: w_ctrl_tx_full, w_ctrl_tx_nonempty_apb"
+  },
+  {
+   "id": "CRXR",
+   "name": "Controller RX read",
+   "category": "FIFO",
+   "active": "u_fifo_route -> u_ctrl_rx_fifo",
+   "signals": "w_ctrl_rx_pop; back: w_ctrl_rx_data, w_ctrl_rx_empty, w_ctrl_rx_full_apb"
+  },
+  {
+   "id": "TTXW",
+   "name": "Target TX write",
+   "category": "FIFO",
+   "active": "u_fifo_route -> u_tgt_tx_fifo",
+   "signals": "w_tgt_tx_push, w_tx_push_data; back: w_tgt_tx_full, w_tgt_tx_nonempty_apb"
+  },
+  {
+   "id": "TRXR",
+   "name": "Target RX read",
+   "category": "FIFO",
+   "active": "u_fifo_route -> u_tgt_rx_fifo",
+   "signals": "w_tgt_rx_pop; back: w_tgt_rx_data, w_tgt_rx_empty, w_tgt_rx_full_apb"
+  },
+  {
+   "id": "CFG",
+   "name": "Settings to send",
+   "category": "custom",
+   "active": "u_csr_qspi -> u_cfg_send",
+   "signals": "w_cfg_csr_bus, w_cfg_serial_bus (register fields joined in m_qspi)"
+  },
+  {
+   "id": "CFGV",
+   "name": "AXI settings transfer",
+   "category": "handshake",
+   "active": "u_cfg_send -> u_cfg_mailbox_axi",
+   "signals": "w_cfg_mbx_valid; back: w_cfg_mbx_ready. The data w_cfg_csr_bus comes directly from the register fields"
+  },
+  {
+   "id": "CFGX",
+   "name": "AXI settings",
+   "category": "custom",
+   "active": "u_cfg_mailbox_axi -> u_axi_xip",
+   "signals": "w_cfg_axi_bus"
+  },
+  {
+   "id": "CFGS",
+   "name": "Serial settings transfer",
+   "category": "handshake",
+   "active": "u_cfg_send -> u_ctrl_mailbox_serial",
+   "signals": "w_ctrl_mbx_valid; back: w_ctrl_mbx_ready. The data w_cfg_serial_bus comes directly from the register fields"
+  },
+  {
+   "id": "CEN",
+   "name": "Serial settings",
+   "category": "custom",
+   "active": "u_ctrl_mailbox_serial -> u_arb, u_controller_engine",
+   "signals": "w_cfg_serial_bus_sync as w_ctrl_en_serial, w_ctrl_role_serial and, for the engine, w_ctrl_cpol_serial"
+  },
+  {
+   "id": "CMD",
+   "name": "Indirect command",
+   "category": "custom",
+   "active": "u_csr_qspi -> u_indirect",
+   "signals": "w_qspi_cmd_start, w_qspi_cmd_rd, w_qspi_cmd_format, w_qspi_cmd_opcode, w_qspi_cmd_addr_bytes, w_qspi_cmd_dummy_cyc, w_qspi_cmd_no_opcode, w_qspi_cmd_duplex, w_qspi_addr_addr, w_qspi_len_byte_count, w_qspi_frame_word_len_m1, w_io_cfg_rx_delay, w_io_cfg_sclk_wait, w_qspi_clkdiv_divisor, w_cs_cfg_cs_setup, w_cs_cfg_cs_hold, w_cs_cfg_cs_high, w_cs_cfg_cs_sel, w_qspi_ctrl_en, w_qspi_ctrl_role, w_qspi_ctrl_cpol, w_qspi_ctrl_cpha, w_qspi_ctrl_lsb_first; back: w_ind_cmd_start_hw_we, w_ind_cmd_start_hw_data"
+  },
+  {
+   "id": "HOLD",
+   "name": "Command hold",
+   "category": "handshake",
+   "active": "u_indirect -> u_cfg_send",
+   "signals": "w_ind_cmd_valid_apb; back: w_ind_cmd_ready_apb"
+  },
+  {
+   "id": "INDQ",
+   "name": "Indirect command, APB side",
+   "category": "handshake",
+   "active": "u_indirect -> u_indirect_cmd_mailbox",
+   "signals": "w_ind_cmd_data_apb; w_ind_mbx_valid_apb and w_ind_mbx_ready_apb pass through u_cfg_send"
+  },
+  {
+   "id": "INDA",
+   "name": "Indirect command, serial side",
+   "category": "handshake",
+   "active": "u_indirect_cmd_mailbox -> u_arb",
+   "signals": "w_ind_cmd_valid_serial, w_ind_cmd_data_serial; back: w_ind_cmd_ready_serial"
+  },
+  {
+   "id": "INDD",
+   "name": "Indirect command end",
+   "category": "custom",
+   "active": "u_arb -> u_indirect",
+   "signals": "w_arb_done_ind, w_arb_err_ind, w_arb_flush_ind"
+  },
+  {
+   "id": "RSPQ",
+   "name": "Indirect result, serial side",
+   "category": "handshake",
+   "active": "u_indirect -> u_indirect_rsp_mailbox",
+   "signals": "w_ind_rsp_valid_serial, w_ind_rsp_data_serial; back: w_ind_rsp_ready_serial"
+  },
+  {
+   "id": "RSPA",
+   "name": "Indirect result, APB side",
+   "category": "handshake",
+   "active": "u_indirect_rsp_mailbox -> u_indirect",
+   "signals": "w_ind_rsp_valid_apb, w_ind_rsp_data_apb; back: w_ind_rsp_ready_apb"
+  },
+  {
+   "id": "INDS",
+   "name": "Indirect status and events",
+   "category": "IRQ",
+   "active": "u_indirect -> u_sts_irq",
+   "signals": "w_ind_busy_apb, w_ind_done_event_apb, w_ind_err_event_apb"
+  },
+  {
+   "id": "XIPQ",
+   "name": "XIP request, AXI side",
+   "category": "handshake",
+   "active": "u_axi_xip -> u_xip_req_mailbox",
+   "signals": "w_xip_req_valid_axi, w_xip_req_bundle_axi; back: w_xip_req_ready_axi"
+  },
+  {
+   "id": "XREQ",
+   "name": "XIP request, serial side",
+   "category": "handshake",
+   "active": "u_xip_req_mailbox -> u_xip_serial",
+   "signals": "w_xip_req_valid_serial, w_xip_req_bundle_serial; back: w_xip_req_ready_serial"
+  },
+  {
+   "id": "XIPR",
+   "name": "XIP response write",
+   "category": "FIFO",
+   "active": "u_xip_serial -> u_xip_rsp_fifo",
+   "signals": "w_xip_rsp_push_serial, w_xip_rsp_data_serial; back: w_xip_rsp_full_serial, w_xip_rsp_afull_serial, w_xip_rsp_low_serial"
+  },
+  {
+   "id": "XPOP",
+   "name": "XIP response read",
+   "category": "FIFO",
+   "active": "u_xip_rsp_pack -> u_xip_rsp_fifo",
+   "signals": "w_xip_rsp_fifo_pop_axi; back: w_xip_rsp_fifo_data_axi, w_xip_rsp_empty_axi"
+  },
+  {
+   "id": "XRSP",
+   "name": "XIP response beats",
+   "category": "handshake",
+   "active": "u_xip_rsp_pack -> u_axi_xip",
+   "signals": "w_xip_rsp_valid_axi, w_xip_rsp_data_axi, w_xip_rsp_resp_axi, w_xip_rsp_last_axi; back: w_xip_rsp_ready_axi, w_xip_rsp_active_axi, w_xip_rsp_lane_axi, w_xip_rsp_len_axi, w_xip_rsp_size_axi"
+  },
+  {
+   "id": "ARBR",
+   "name": "XIP command",
+   "category": "handshake",
+   "active": "u_xip_serial -> u_arb",
+   "signals": "w_arb_xip_valid, w_arb_xip_data; back: w_arb_xip_ready, w_arb_done_xip, w_arb_err_xip"
+  },
+  {
+   "id": "GRNT",
+   "name": "Granted command",
+   "category": "handshake",
+   "active": "u_arb -> u_controller_engine",
+   "signals": "w_arb_cmd_valid, w_arb_cmd_data; back: w_arb_cmd_ready, w_eng_done"
+  },
+  {
+   "id": "OWN",
+   "name": "Command owner",
+   "category": "custom",
+   "active": "u_arb -> u_eng_route",
+   "signals": "w_arb_owner_xip, w_arb_busy; back: w_eng_err"
+  },
+  {
+   "id": "ESTS",
+   "name": "Engine status and RX flow",
+   "category": "status",
+   "active": "u_controller_engine -> u_eng_route",
+   "signals": "w_eng_busy, w_eng_fl_err, w_eng_tx_err, w_eng_rx_err, w_eng_rx_push; back: w_eng_rx_full, w_eng_rx_low"
+  },
+  {
+   "id": "XRX",
+   "name": "XIP received word",
+   "category": "custom",
+   "active": "u_controller_engine -> u_xip_serial",
+   "signals": "w_eng_rx_push, w_eng_rx_data"
+  },
+  {
+   "id": "XLOW",
+   "name": "XIP stall request",
+   "category": "custom",
+   "active": "u_xip_serial -> u_eng_route",
+   "signals": "w_xip_engine_rx_low"
+  },
+  {
+   "id": "CTX",
+   "name": "Controller TX read",
+   "category": "FIFO",
+   "active": "u_controller_engine -> u_ctrl_tx_fifo",
+   "signals": "w_ctrl_tx_pop; back: w_ctrl_tx_data, w_ctrl_tx_empty"
+  },
+  {
+   "id": "CRX",
+   "name": "Controller RX data",
+   "category": "FIFO",
+   "active": "u_controller_engine -> u_ctrl_rx_fifo",
+   "signals": "w_eng_rx_data"
+  },
+  {
+   "id": "CPSH",
+   "name": "Controller RX write strobe",
+   "category": "FIFO",
+   "active": "u_eng_route -> u_ctrl_rx_fifo",
+   "signals": "w_ctrl_rx_push; back: w_ctrl_rx_full"
+  },
+  {
+   "id": "ROOM",
+   "name": "RX room for SCLK wait",
+   "category": "status",
+   "active": "u_ctrl_rx_fifo -> u_controller_engine",
+   "signals": "w_ctrl_rx_wr_low, w_ctrl_rx_wr_thr"
+  },
+  {
+   "id": "EVT",
+   "name": "Controller error events",
+   "category": "IRQ",
+   "active": "u_eng_route -> u_ctrl_event_sync",
+   "signals": "w_ctrl_event_src"
+  },
+  {
+   "id": "EVTA",
+   "name": "Controller error events, APB",
+   "category": "IRQ",
+   "active": "u_ctrl_event_sync -> u_sts_irq",
+   "signals": "w_ctrl_event_apb"
+  },
+  {
+   "id": "CPIN",
+   "name": "Controller IO drive",
+   "category": "SPI pin",
+   "active": "u_controller_engine -> u_pin_mux",
+   "signals": "w_ctrl_io_o, w_ctrl_io_oe"
+  },
+  {
+   "id": "TPIN",
+   "name": "Target IO drive",
+   "category": "SPI pin",
+   "active": "u_target_engine -> u_pin_mux",
+   "signals": "w_tgt_io_o, w_tgt_io_oe"
+  },
+  {
+   "id": "TEVT",
+   "name": "Target frame events",
+   "category": "IRQ",
+   "active": "u_target_engine -> u_sts_irq",
+   "signals": "w_tgt_frame_done, w_tgt_frame_cfg_err, w_tgt_rx_partial_err"
+  },
+  {
+   "id": "TERR",
+   "name": "Target error toggles",
+   "category": "IRQ",
+   "active": "u_target_engine -> u_tgt_err_sync_apb",
+   "signals": "w_tgt_tx_err_tgl, w_tgt_rx_err_tgl"
+  },
+  {
+   "id": "TERA",
+   "name": "Target error toggles, APB",
+   "category": "IRQ",
+   "active": "u_tgt_err_sync_apb -> u_sts_irq",
+   "signals": "w_tgt_err_tgl_apb"
+  },
+  {
+   "id": "ISTS",
+   "name": "Interrupt causes and status",
+   "category": "IRQ",
+   "active": "u_sts_irq -> u_csr_qspi",
+   "signals": "w_irq_set, w_irq_sts, w_irq_lvl_raw, w_irq_lvl_sts, w_qspi_sts_busy, w_qspi_sts_err_code; back: w_irq_raw_done, w_irq_raw_tx_err, w_irq_raw_rx_err, w_irq_raw_fl_err, w_irq_en_done, w_irq_en_tx_err, w_irq_en_rx_err, w_irq_en_fl_err, w_irq_en_tx_lvl, w_irq_en_rx_lvl, w_irq_inj_done, w_irq_inj_tx_err, w_irq_inj_rx_err, w_irq_inj_fl_err, w_irq_inj_tx_lvl, w_irq_inj_rx_lvl"
+  },
+  {
+   "id": "LVL",
+   "name": "FIFO thresholds and levels",
+   "category": "status",
+   "active": "u_csr_qspi -> u_fifo_level",
+   "signals": "w_fifo_thr_tx_thr, w_fifo_thr_rx_thr, w_qspi_ctrl_role; back: w_fifo_lvl_tx_lvl, w_fifo_lvl_rx_lvl"
+  },
+  {
+   "id": "COND",
+   "name": "FIFO level conditions",
+   "category": "IRQ, DMA",
+   "active": "u_fifo_level -> u_dma_tx_req, u_dma_rx_req, u_sts_irq",
+   "signals": "w_tx_lvl_cond (not to u_dma_rx_req), w_rx_lvl_cond (not to u_dma_tx_req)"
+  },
+  {
+   "id": "DMAE",
+   "name": "DMA enables",
+   "category": "custom",
+   "active": "u_csr_qspi -> u_dma_tx_req, u_dma_rx_req",
+   "signals": "w_dma_tx_en to u_dma_tx_req, w_dma_rx_en to u_dma_rx_req"
+  },
+  {
+   "id": "GCTX",
+   "name": "Gray pointers of u_ctrl_tx_fifo",
+   "category": "status",
+   "active": "u_ctrl_tx_fifo -> u_fifo_level",
+   "signals": "w_ctrl_tx_apb_own, w_ctrl_tx_apb_peer"
+  },
+  {
+   "id": "GCRX",
+   "name": "Gray pointers of u_ctrl_rx_fifo",
+   "category": "status",
+   "active": "u_ctrl_rx_fifo -> u_fifo_level",
+   "signals": "w_ctrl_rx_apb_own, w_ctrl_rx_apb_peer"
+  },
+  {
+   "id": "GTTX",
+   "name": "Gray pointers of u_tgt_tx_fifo",
+   "category": "status",
+   "active": "u_tgt_tx_fifo -> u_fifo_level",
+   "signals": "w_tgt_tx_apb_own, w_tgt_tx_apb_peer"
+  },
+  {
+   "id": "GTRX",
+   "name": "Gray pointers of u_tgt_rx_fifo",
+   "category": "status",
+   "active": "u_tgt_rx_fifo -> u_fifo_level",
+   "signals": "w_tgt_rx_apb_own, w_tgt_rx_apb_peer"
+  },
+  {
+   "id": "TCTL",
+   "name": "Target control fields",
+   "category": "custom",
+   "active": "u_csr_qspi -> u_tgt_cfg",
+   "signals": "w_qspi_ctrl_en, w_qspi_ctrl_role, w_qspi_ctrl_cpol, w_qspi_ctrl_cpha, w_qspi_ctrl_lsb_first, w_qspi_frame_word_len_m1"
+  },
+  {
+   "id": "TCFG",
+   "name": "Held target settings",
+   "category": "custom",
+   "active": "u_tgt_cfg -> u_target_engine, u_tgt_fifo_clk, u_pin_mux",
+   "signals": "to u_target_engine: w_tgt_en_cfg, w_tgt_cpha_cfg, w_tgt_lsb_first_cfg, w_tgt_word_bits_cfg, w_target_apb, w_tgt_word_len_ok_apb; to u_tgt_fifo_clk: w_tgt_shift_rise_cfg; to u_pin_mux: w_tgt_en_cfg"
+  },
+  {
+   "id": "TTX",
+   "name": "Target TX read",
+   "category": "FIFO",
+   "active": "u_target_engine -> u_tgt_tx_fifo",
+   "signals": "w_tgt_tx_pop; back: w_tgt_tx_data, w_tgt_tx_empty"
+  },
+  {
+   "id": "TRX",
+   "name": "Target RX write",
+   "category": "FIFO",
+   "active": "u_target_engine -> u_tgt_rx_fifo",
+   "signals": "w_tgt_rx_push, w_tgt_rx_push_data; back: w_tgt_rx_full"
+  },
+  {
+   "id": "HEAD",
+   "name": "Target TX head read",
+   "category": "FIFO",
+   "active": "u_target_engine -> u_target_tx_head",
+   "signals": "w_tgt_head_pop; back: w_tgt_head_data"
+  },
+  {
+   "id": "HSEL",
+   "name": "TX head state",
+   "category": "status",
+   "active": "u_target_tx_head -> u_tgt_fifo_clk",
+   "signals": "w_tgt_head_full, w_tgt_head_token"
+  },
+  {
+   "id": "TCLK",
+   "name": "Target clocks and head state",
+   "category": "clock",
+   "active": "u_tgt_fifo_clk -> u_target_engine",
+   "signals": "w_clk_tgt_sample, w_clk_tgt_shift, w_tgt_head_valid_cfg, w_tgt_head_token_cfg. w_clk_tgt_shift also clocks the read side of u_tgt_tx_fifo; w_clk_tgt_sample also clocks the write side of u_tgt_rx_fifo and the acknowledge flop of u_target_tx_head"
+  }
+ ],
+ "legend_note": "Dashed frame = blocks of one clock domain. A block outside a dashed frame shows its clocks above it. Connectors with the same name are one interface. Not drawn: the one-bit status synchronizers u_tgt_cs_sync_apb, u_tgt_cs_sync_axi, u_ctrl_sts_sync_apb and u_xip_sts_sync_apb, the ties u_tie_protect_en and u_tie_slverr_en, and the single signals w_role_veto_event, w_role_lock and, to their further loads, w_target_apb and w_qspi_ctrl_role."
 }

@@ -1,10 +1,11 @@
 `timescale 1ns/1ps
-// Requirement tests TEST-001..TEST-020 of the design specification, section 15.2.
-//   +TEST=<1..20> +SEED=<n> +CLK=<0..3>; +PART=<0..3> runs one SPI mode of the long matrices of
+// Requirement tests of the design specification, section 15.2: TEST-001..TEST-020 here, the safety tests in
+// tb_qspi_safety.svh (TEST-021, and with SAFE defined TEST-023..028, 031 and 032).
+//   +TEST=<n> +SEED=<n> +CLK=<0..3>; +PART=<0..3> runs one SPI mode of the long matrices of
 //   TEST-001, 005, 006, 018, 019 and 020, or one section of TEST-017 (four parallel runs make the whole test); +LIGHT=1 samples a quarter of them; elaboration parameters select the DUT configuration.
 // Expected values come from the specification and the register workbook, never from the RTL.
 module tb_qspi #(
-  parameter integer AW = 32, DW = 32, IDW = 1, MAXB = 16, NCS = 1, DEPTH = 16,
+  parameter integer AW = 32, DW = 32, IDW = 1, MAXB = 16, NCS = 1, DEPTH = 16, ASIL = 0,
   parameter [31:0] XBASE = 32'h6000_0000, XSIZE = 32'h0002_0000
 );
 `include "tb_qspi_env.svh"
@@ -309,7 +310,7 @@ module tb_qspi #(
           3: rd_chk(ra9(i), rm[i], "register");
           4: begin apb(1, ra9(i), v, rnd(0, 14)); `CHK(last_err, 1, "PSLVERR of a partial write"); hit(E_PSTRB); rd_chk(ra9(i), rm[i], "register after a partial write"); end
           5: begin apb(rnd(0, 1), ra9(i) + rnd(1, 3), v, 4'hF); `CHK(last_err, 1, "PSLVERR of a misaligned access"); hit(E_PMIS); rd_chk(ra9(i), rm[i], "register after a misaligned access"); end
-          6: begin a = 4 * rnd(15, 1023); if (a >= 32'h60 && a <= 32'h6C) a = a + 32'h10; wr(a, v); rd_chk(a, 0, "unmapped register"); hit(E_PUNM); end
+          6: begin a = 4 * rnd(15, 1023); if (a >= 32'h60 && a <= 32'h6C) a = a + 32'h10; if (ASIL != 0 && a >= 32'h44 && a <= 32'h5C) a = a + 32'h40; wr(a, v); rd_chk(a, 0, "unmapped register"); hit(E_PUNM); end
           default: begin a = (rnd(0, 1) ? 32'h100C : 32'h2000) + 4 * rnd(0, 60); apb(rnd(0, 1), a, v, 4'hF); `CHK(last_err, 1, "PSLVERR outside the windows"); hit(E_POUT); end
         endcase
       end
@@ -1051,11 +1052,18 @@ module tb_qspi #(
     end
   endtask
 
+  // ---------------------------------------------------------------- safety tests
+  integer n_pads = 0;                                // pads not released in fail-stop
+`include "tb_qspi_safety.svh"
+`ifdef SAFE
+  always @(n_late or n_rel) n_pads = n_late + n_rel;
+`endif
+
   // ---------------------------------------------------------------- control
   initial begin
     if (!$value$plusargs("TEST=%d", test_id)) test_id = 1; if (!$value$plusargs("SEED=%d", seed0)) seed0 = 1; if (!$value$plusargs("PART=%d", part)) part = -1; if (!$value$plusargs("LIGHT=%d", light)) light = 0;
     seed = seed0 * 7919 + test_id * 16 + part; sb_seed = seed + 1;
-    #1; $display("RUN TEST-%03d part %0d seed %0d clk %0d AW%0d DW%0d ID%0d MAXB%0d NCS%0d DEPTH%0d XSIZE%0h", test_id, part, seed0, clkset, AW, DW, IDW, MAXB, NCS, DEPTH, XSIZE);
+    #1; $display("RUN TEST-%03d part %0d seed %0d clk %0d AW%0d DW%0d ID%0d MAXB%0d NCS%0d DEPTH%0d XSIZE%0h ASIL%0d", test_id, part, seed0, clkset, AW, DW, IDW, MAXB, NCS, DEPTH, XSIZE, ASIL);
 `ifdef VERILATOR
     // Two-state simulation starts the reset synchronizers at 0, so the first reset of the target domain has no falling
     // edge, and SCLK does not run during reset: flops with a non-zero reset value would keep 0. A second reset has the edge.
@@ -1064,7 +1072,11 @@ module tb_qspi #(
     do_reset;
     case (test_id)
       1: test_001; 2: test_002; 3: test_003; 4: test_004; 5: test_005; 6: test_006; 7: test_007; 8: test_008; 9: test_009; 10: test_010;
-      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; 17: test_017; 18: test_018; 19: test_019; 20: test_020; default: errors = errors + 1;
+      11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; 17: test_017; 18: test_018; 19: test_019; 20: test_020; 21: test_021;
+`ifdef SAFE
+      23: test_023; 24: test_024; 25: test_025; 26: test_026; 27: test_027; 28: test_028; 31: test_031; 32: test_032;
+`endif
+      default: errors = errors + 1;
     endcase
     #(50.0 * (Tapb + Taxi + Tser)); report(0);
   end
@@ -1079,8 +1091,8 @@ module tb_qspi #(
     begin
       cov_print;
       $display("SVA sva001 %0d sva_apb %0d sva002_003 %0d r_beats %0d b %0d apb %0d commands %0d edges %0d sva004 %0d dma %0d", sva1.n_err, sva_apb.n_err, sva23.n_err, sva1.n_r, sva1.n_b, sva_apb.n_xfer, sva23.n_cmd, sva23.n_edge, sva4t.n_err + sva4r.n_err, sva4t.n_req + sva4r.n_req);
-      if (to || errors + sva1.n_err + sva_apb.n_err + sva23.n_err + sva4t.n_err + sva4r.n_err + n_lv != 0 || checks < 10)
-        $display("RESULT TEST-%03d FAIL errors %0d checks %0d%s", test_id, errors + sva1.n_err + sva_apb.n_err + sva23.n_err + sva4t.n_err + sva4r.n_err + n_lv, checks, to ? " timeout" : "");
+      if (to || errors + sva1.n_err + sva_apb.n_err + sva23.n_err + sva4t.n_err + sva4r.n_err + n_lv + n_alm + n_pads != 0 || checks < 10)
+        $display("RESULT TEST-%03d FAIL errors %0d checks %0d%s", test_id, errors + sva1.n_err + sva_apb.n_err + sva23.n_err + sva4t.n_err + sva4r.n_err + n_lv + n_alm + n_pads, checks, to ? " timeout" : "");
       else $display("RESULT TEST-%03d PASS checks %0d", test_id, checks);
       $finish;
     end

@@ -63,6 +63,9 @@ module tb_qspi_ctrl_engine_bugs;
     .i_cmd_sclk_wait(1'b0), .i_rx_wait_low(3'd0),
 `endif
     .i_cmd_byte_count(bcnt), .i_tx_data(tx_data), .i_tx_empty(tx_empty), .o_tx_pop(tx_pop),
+`ifndef NO_ASIL
+    .i_tx_bad(1'b0),
+`endif
     .o_rx_data(rx_data), .o_rx_push(rx_push),
 `ifdef NO_SER_CORE
     .i_spi_io_i(io_i),

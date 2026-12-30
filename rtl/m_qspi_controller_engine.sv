@@ -20,6 +20,8 @@
  *                sent or stored, in place of a TX or RX error (DEC-024).
  *                i_abort is a level that lasts until reset. It raises CS, stops SCLK, ends every
  *                wait and phase, and reports the running command with fl_err and without done.
+ *                i_tx_bad tells that the next TX word is there but wrong. The word counts as
+ *                missing and the command ends with tx_err, also with sclk_wait.
  */
 `timescale 1ns/1ps
 
@@ -95,6 +97,7 @@ module m_qspi_controller_engine #(
   // Controller TX/RX FIFO interfaces
   input  wire  [31:0]            i_tx_data,
   input  wire                    i_tx_empty,
+  input  wire                    i_tx_bad,
   output logic                   o_tx_pop,
   input  wire                    i_rx_full,
   input  wire  [2:0]             i_rx_low,
@@ -197,6 +200,7 @@ module m_qspi_controller_engine #(
   logic        reg_rx_word_start;
   logic        reg_rx_full;
   logic        reg_tx_empty;
+  logic        reg_tx_bad;
 
   // Phase, unit and word accounting.
   logic [2:0]  reg_lanes;
@@ -204,6 +208,7 @@ module m_qspi_controller_engine #(
   logic        reg_in_cmd;
   logic        reg_in_data;
   logic [7:0]  reg_delay_left;
+  logic        reg_delay_zero;
   logic [7:0]  reg_cs_high_left;
   logic [7:0]  reg_dummy_left;
   logic        reg_dummy_last;
@@ -265,6 +270,9 @@ module m_qspi_controller_engine #(
   logic        w_wait_shift;
   logic        w_tx_miss;
   logic        w_tx_late;
+  logic        w_tx_wait_en;
+  logic        w_tx_wait_nxt;
+  logic        reg_wait_bad;
   logic        w_half_tick;
   logic        w_phase_sample;
   logic        w_phase_shift;
@@ -438,6 +446,9 @@ module m_qspi_controller_engine #(
 
   // Edge and phase events come from registered look-ahead flags only.
   always_comb begin : p_com_serial_events
+    // A command waits for a missing TX word, but not for a word that is wrong. A word that turns
+    // out to be wrong during the wait ends the command one cycle later; SCLK stands still then.
+    w_tx_wait_en = reg_sclk_wait & ~reg_tx_bad;
     // XIP response backpressure holds SCLK idle before the first edge of a new RX word (BUG-020).
     w_stall = reg_rx_word_start & reg_edge_lead & reg_rx_stall;
     // SCLK wait of an indirect command (DEC-024). With CPHA = 1 the shift edge that starts a word
@@ -463,31 +474,32 @@ module m_qspi_controller_engine #(
     w_tx_word_end = w_shift_raw & reg_in_data & reg_tx_on & reg_tx_word_valid &
                     reg_tx_word_last & ~reg_phase_complete & ~reg_abort &
                     ~reg_wait_tx & ~w_wait_rx;
-    w_tx_underflow_word = w_tx_word_end & reg_tx_empty & ~reg_sclk_wait;
+    w_tx_underflow_word = w_tx_word_end & reg_tx_empty & ~w_tx_wait_en;
     // A write that finds no TX word at DATA entry ends there without clocking a bit.
     w_phase_exit = w_shift_raw & ~reg_in_data & reg_phase_complete & ~w_wait_first;
-    w_delay_done = (reg_delay_left == 8'd0);
+    w_delay_done = reg_delay_zero;
     // First cycle of an abort in a command that has not reported its end yet.
     w_halt = i_abort & ~reg_abort & (reg_serial_phase |
                                      (reg_fsm_ctrl_current_state == ENUM_ST_LOAD) |
                                      (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) |
                                      (reg_fsm_ctrl_current_state == ENUM_ST_HOLD));
     w_setup_exit = (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) & w_delay_done & ~reg_abort &
-                   ~i_abort;
+                   ~i_abort & ~reg_wait_bad;
     w_setup_abort = (reg_fsm_ctrl_current_state == ENUM_ST_SETUP) &
                     ((w_delay_done & reg_abort) | i_abort);
     w_to_hold = (w_phase_exit & reg_enter_hold) |
                 (w_shift_raw & reg_in_data & (reg_phase_complete | reg_abort)) |
-                w_tx_underflow_word | w_setup_abort | (i_abort & reg_serial_phase);
+                w_tx_underflow_word | w_setup_abort |
+                ((i_abort | reg_wait_bad) & reg_serial_phase);
     // HOLD also waits until the last delayed sample of a read is taken.
     w_hold_done = w_delay_done & ~(w_rx_in_data & reg_rx_on) & ~reg_rx_not_started;
     // A data-only command takes its first TX word in LOAD, so the first bit is out when CS falls.
     // Without a word it ends after the CS setup time and clocks no bit.
     w_plain_load = (reg_fsm_ctrl_current_state == ENUM_ST_LOAD) & reg_no_opcode;
-    w_plain_underflow = w_plain_load & reg_tx_on & reg_tx_empty & ~reg_sclk_wait;
+    w_plain_underflow = w_plain_load & reg_tx_on & reg_tx_empty & ~w_tx_wait_en;
     // A TX word is popped when DATA starts and when the previous word ends with units left. With
     // sclk_wait a missing word is popped as soon as it is there.
-    w_tx_miss = reg_sclk_wait & reg_tx_empty &
+    w_tx_miss = w_tx_wait_en & reg_tx_empty &
                 ((w_phase_exit & reg_enter_data & reg_tx_on) | w_tx_word_end |
                  (w_plain_load & reg_tx_on));
     w_tx_late = reg_tx_wait & ~reg_tx_empty;
@@ -504,6 +516,7 @@ module m_qspi_controller_engine #(
     w_seq_mode = reg_has_mode & ((reg_fsm_ctrl_current_state == ENUM_ST_OPCODE) |
                                  (reg_fsm_ctrl_current_state == ENUM_ST_ADDR));
     w_seq_dummy = reg_has_dummy & (reg_fsm_ctrl_current_state != ENUM_ST_DUMMY);
+    w_tx_wait_nxt = reg_sclk_wait & ~i_tx_bad;
     casez ({w_seq_addr, w_seq_mode, w_seq_dummy, reg_has_data})
       4'b1???: w_seq_nxt_state = ENUM_ST_ADDR;
       4'b01??: w_seq_nxt_state = ENUM_ST_MODE;
@@ -647,12 +660,12 @@ module m_qspi_controller_engine #(
     end else begin
       reg_seq_nxt_state <= w_seq_nxt_state;
       reg_enter_data <= (w_seq_nxt_state == ENUM_ST_DATA) &
-                        (~reg_tx_on | ~i_tx_empty | reg_sclk_wait);
+                        (~reg_tx_on | ~i_tx_empty | w_tx_wait_nxt);
       reg_enter_hold <= (w_seq_nxt_state == ENUM_ST_HOLD) |
                         ((w_seq_nxt_state == ENUM_ST_DATA) & reg_tx_on & i_tx_empty &
-                         ~reg_sclk_wait);
+                         ~w_tx_wait_nxt);
       reg_enter_underflow <= (w_seq_nxt_state == ENUM_ST_DATA) & reg_tx_on & i_tx_empty &
-                             ~reg_sclk_wait;
+                             ~w_tx_wait_nxt;
       // Payload of the next command phase: the address after OPCODE, the mode bits otherwise.
       if ((reg_fsm_ctrl_current_state == ENUM_ST_OPCODE) && reg_has_addr) begin
         if (reg_addr_bytes == 2'd1) begin
@@ -812,7 +825,7 @@ module m_qspi_controller_engine #(
       if (w_cmd_accept)
         reg_abort <= 1'b0;
       else if ((w_rx_unit_push && reg_rx_full) || w_tx_underflow_word || w_plain_underflow ||
-               (w_phase_exit && reg_enter_underflow) || w_halt)
+               (w_phase_exit && reg_enter_underflow) || w_halt || reg_wait_bad)
         reg_abort <= 1'b1;
 
       // Only an RX overflow drops the words after it: after a TX underflow in full duplex the words
@@ -840,6 +853,8 @@ module m_qspi_controller_engine #(
       reg_rx_stall <= 1'b0;
       reg_rx_full <= 1'b0;
       reg_tx_empty <= 1'b1;
+      reg_tx_bad <= 1'b0;
+      reg_wait_bad <= 1'b0;
       reg_wait_first <= 1'b0;
       reg_wait_rx <= 1'b0;
       reg_wait_tx <= 1'b0;
@@ -848,11 +863,13 @@ module m_qspi_controller_engine #(
       reg_rx_stall <= w_rx_room_low;
       reg_rx_full <= i_rx_full;
       reg_tx_empty <= i_tx_empty;
+      reg_tx_bad <= i_tx_bad;
+      reg_wait_bad <= reg_tx_wait & reg_tx_bad & ~reg_wait_bad;
       // The same two states for the shift edges of a CPHA = 1 command with sclk_wait.
       reg_wait_first <= reg_sclk_wait & reg_cpha &
-                        ((reg_tx_on & i_tx_empty) | (reg_rx_on & w_rx_room_low));
+                        ((reg_tx_on & i_tx_empty & ~i_tx_bad) | (reg_rx_on & w_rx_room_low));
       reg_wait_rx <= reg_sclk_wait & reg_cpha & w_rx_room_low;
-      reg_wait_tx <= reg_sclk_wait & reg_cpha & reg_tx_on & i_tx_empty;
+      reg_wait_tx <= w_tx_wait_nxt & reg_cpha & reg_tx_on & i_tx_empty;
       // Byte mode keeps the little-endian byte order; word mode sends one right-aligned word.
       if (reg_lsb_first)
         reg_tx_load <= i_tx_data;
@@ -878,7 +895,7 @@ module m_qspi_controller_engine #(
       // A word is due and missing: SCLK waits until it is there.
       if (w_tx_miss && !i_abort)
         reg_tx_wait <= 1'b1;
-      else if (w_cmd_accept || w_tx_late || i_abort)
+      else if (w_cmd_accept || w_tx_late || reg_wait_bad || i_abort)
         reg_tx_wait <= 1'b0;
       if (w_cmd_accept || w_tx_underflow_word)
         reg_tx_word_valid <= 1'b0;
@@ -1029,6 +1046,7 @@ module m_qspi_controller_engine #(
   always_ff @(posedge i_clk_serial, negedge i_rst_n_serial) begin : p_ff_ctrl_sts
     if (!i_rst_n_serial) begin
       reg_delay_left <= 8'd0;
+      reg_delay_zero <= 1'b1;
       reg_cs_high_left <= 8'd0;
       reg_busy <= 1'b0;
       reg_done_pulse <= 1'b0;
@@ -1043,6 +1061,13 @@ module m_qspi_controller_engine #(
         3'b000: reg_delay_left <= reg_delay_left - 8'd1;
         default: reg_delay_left <= reg_delay_left;
       endcase
+      // The zero flag is computed with the count, because many decisions wait for it.
+      casez ({(reg_fsm_ctrl_current_state == ENUM_ST_LOAD), w_to_hold, w_delay_done})
+        3'b1??: reg_delay_zero <= (reg_cs_setup == 8'd0);
+        3'b01?: reg_delay_zero <= (reg_cs_hold == 8'd0);
+        3'b000: reg_delay_zero <= (reg_delay_left == 8'd1);
+        default: reg_delay_zero <= reg_delay_zero;
+      endcase
       if (reg_fsm_ctrl_current_state == ENUM_ST_DONE)
         reg_cs_high_left <= reg_cs_high;
       else if (reg_cs_high_left != 8'd0)
@@ -1055,7 +1080,7 @@ module m_qspi_controller_engine #(
       reg_done_pulse <= (reg_fsm_ctrl_current_state == ENUM_ST_HOLD) & w_hold_done & ~reg_abort &
                         ~i_abort;
       reg_fl_err_pulse <= ((reg_fsm_ctrl_current_state == ENUM_ST_CHECK) & w_cmd_invalid) | w_halt;
-      reg_tx_err_pulse <= w_tx_underflow_word | w_plain_underflow |
+      reg_tx_err_pulse <= w_tx_underflow_word | w_plain_underflow | (reg_wait_bad & ~i_abort) |
                           (w_phase_exit & reg_enter_underflow);
       reg_rx_err_pulse <= w_rx_unit_push & reg_rx_full & ~reg_rx_lost;
     end

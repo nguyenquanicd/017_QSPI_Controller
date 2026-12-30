@@ -49,7 +49,12 @@
   always @(negedge arvalid) ar_sb = $random(sb_seed);
 
   reg dma_tx_ack = 0, dma_rx_ack = 0; wire dma_tx_req, dma_rx_req;
-  m_qspi #(.PARA_AXI_ADDR_W(AW), .PARA_AXI_DATA_W(DW), .PARA_AXI_ID_W(IDW), .PARA_AXI_MAX_BURST(MAXB),
+  wire alarm_p, alarm_n, mon_apb, mon_axi, mon_ser;
+  m_qspi #(
+`ifndef NO_ASIL
+    .PARA_ASIL_TARGET(ASIL),
+`endif
+    .PARA_AXI_ADDR_W(AW), .PARA_AXI_DATA_W(DW), .PARA_AXI_ID_W(IDW), .PARA_AXI_MAX_BURST(MAXB),
     .PARA_XIP_BASE_ADDR(XBASE), .PARA_XIP_SIZE_BYTES(XSIZE), .PARA_NUM_CS(NCS), .PARA_FIFO_DEPTH(DEPTH)) dut (
     .i_clk_apb(clk_apb), .i_rst_n_apb(rst_n), .i_clk_axi(clk_axi), .i_rst_n_axi(rst_n),
     .i_clk_serial(clk_ser), .i_rst_n_serial(rst_n), .i_scan_mode(1'b0), .i_clk_scan(1'b0), .i_rst_n_scan(1'b0),
@@ -65,7 +70,19 @@
     .o_axi_rresp(rresp), .o_axi_rlast(rlast), .o_axi_rvalid(rvalid), .i_axi_rready(rready),
     .o_clk_spi_ctrl(sclk), .i_clk_spi_tgt(h_sclk), .i_spi_cs_tgt_n(h_cs_n), .i_spi_io_i(io_i), .o_spi_io_o(io_o),
     .o_spi_io_oe(io_oe), .o_spi_cs_ctrl_n(cs_n),
-    .o_dma_tx_req(dma_tx_req), .i_dma_tx_ack(dma_tx_ack), .o_dma_rx_req(dma_rx_req), .i_dma_rx_ack(dma_rx_ack), .o_int_qspi(irq));
+    .o_dma_tx_req(dma_tx_req), .i_dma_tx_ack(dma_tx_ack), .o_dma_rx_req(dma_rx_req), .i_dma_rx_ack(dma_rx_ack),
+`ifndef NO_ASIL
+    .o_safety_alarm_p(alarm_p), .o_safety_alarm_n(alarm_n), .o_rst_n_apb_mon(mon_apb), .o_rst_n_axi_mon(mon_axi), .o_rst_n_serial_mon(mon_ser),
+    .i_axi_ar_code(8'd0), .o_axi_r_code(), .i_apb_a_code(8'd0), .i_apb_w_code(8'd0), .o_apb_r_code(),
+`endif
+    .o_int_qspi(irq));
+`ifdef NO_ASIL
+  assign {alarm_p, alarm_n} = 2'b01, {mon_apb, mon_axi, mon_ser} = 3'b000;
+`endif
+  // The alarm pins must stay 0/1 in every test (TEST-022 with ASIL = 1). Only the fault tests set alarm_ok.
+  integer n_alm = 0; reg alarm_ok = 0, rst_seen = 0; always @(negedge rst_n) rst_seen = 1;
+  always @(posedge clk_apb) if (rst_n && rst_seen && !alarm_ok && {alarm_p, alarm_n} !== 2'b01) begin
+    n_alm = n_alm + 1; if (n_alm < 4) $display("  ALARM FAIL %0t: pins %b%b", $time, alarm_p, alarm_n); end
 
   // ------------------------------------------------------------ peripherals on the shared pads
   integer peer = 0, cs_idx = 0;                      // peer 0: flash, 1: generic device, 2: full-duplex peripheral
@@ -94,8 +111,15 @@
     .ctrl_oe(dut.u_serial_core.u_controller_engine.o_spi_io_oe), .tgt_oe(dut.u_target_engine.o_spi_io_oe),
     .tgt_role_en(dut.u_pin_mux.i_role_target), .tgt_cs_n(h_cs_n), .cpol(m_cpol), .cpha(m_cpha), .lsb(m_lsb),
     .qpi(m_qpi), .peer_oe(p_oe), .data_only(m_do));
-  dma_checker sva4t (.clk(clk_apb), .rst_n(rst_n), .en(dut.w_dma_tx_en), .req(dma_tx_req), .ack(dma_tx_ack));
-  dma_checker sva4r (.clk(clk_apb), .rst_n(rst_n), .en(dut.w_dma_rx_en), .req(dma_rx_req), .ack(dma_rx_ack));
+  // Fail-stop ends a request like the clearing of its enable.
+  wire stop_f;
+`ifdef SAFE
+  assign stop_f = dut.w_fail_apb;
+`else
+  assign stop_f = 1'b0;
+`endif
+  dma_checker sva4t (.clk(clk_apb), .rst_n(rst_n), .en(dut.w_dma_tx_en & ~stop_f), .req(dma_tx_req), .ack(dma_tx_ack));
+  dma_checker sva4r (.clk(clk_apb), .rst_n(rst_n), .en(dut.w_dma_rx_en & ~stop_f), .req(dma_rx_req), .ack(dma_rx_ack));
 
   // ------------------------------------------------------------ word count of every FIFO, index 0 controller, 1 target
   // Words that went in and out are counted at the FIFO strobes. The levels of the IP may differ from the count only
@@ -428,4 +452,6 @@
 
   // Target CS starts low and rises before reset: always_ff needs one edge of the CS-derived reset.
   initial #0.2 h_cs_n = 1;
-  task do_reset; begin rst_n = 0; #(5.0 * (Tapb + Taxi + Tser)); rst_n = 1; #(8.0 * (Tapb + Taxi + Tser)); end endtask
+  task do_reset; begin rst_n = 0; #(5.0 * (Tapb + Taxi + Tser)); rst_n = 1; #(8.0 * (Tapb + Taxi + Tser));
+    // The longest commands at slow clocks need more than the reset value of the time limits.
+    if (ASIL != 0) begin wr(16'h58, 32'h00FF_FFFF); wr(16'h5C, 32'h00FF_FFFF); #(12.0 * (Tapb + Taxi)); end end endtask

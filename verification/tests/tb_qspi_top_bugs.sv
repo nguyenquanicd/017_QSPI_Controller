@@ -91,7 +91,13 @@ module tb_qspi_top_bugs;
   logic awvalid = 1'b0, wvalid = 1'b0;
   wire awready, wready, bid, bvalid; wire [1:0] bresp;
 
+`ifndef ASIL
+`define ASIL 0
+`endif
   m_qspi #(
+`ifndef NO_ASIL
+    .PARA_ASIL_TARGET   (`ASIL),
+`endif
     .PARA_XIP_BASE_ADDR (XIP_BASE),
     .PARA_XIP_SIZE_BYTES(32'h0100_0000),
     .PARA_FIFO_DEPTH    (FIFO_DEPTH)
@@ -119,6 +125,10 @@ module tb_qspi_top_bugs;
     .i_spi_io_i(io_i), .o_spi_io_o(io_o), .o_spi_io_oe(io_oe), .o_spi_cs_ctrl_n(cs_ctrl_n),
 `ifndef NO_DMA
     .o_dma_tx_req(), .i_dma_tx_ack(1'b0), .o_dma_rx_req(), .i_dma_rx_ack(1'b0),
+`endif
+`ifndef NO_ASIL
+    .o_safety_alarm_p(), .o_safety_alarm_n(), .o_rst_n_apb_mon(), .o_rst_n_axi_mon(), .o_rst_n_serial_mon(),
+    .i_axi_ar_code(8'd0), .o_axi_r_code(), .i_apb_a_code(8'd0), .i_apb_w_code(8'd0), .o_apb_r_code(),
 `endif
     .o_int_qspi(irq));
 
@@ -165,11 +175,12 @@ module tb_qspi_top_bugs;
 
   // ---------------------------------------------------------------- CTRL serial-domain copy
   // {cpol, en, role} as the serial domain sees it: 3'b010 (CTRL=0x1) or 3'b101 (CTRL=0x6).
+  // Bits [2:0] are {cpol, en, role}; a safety build has its code above them.
   logic ctrl_cdc_mon = 1'b0;
   integer ctrl_cdc_bad = 0, ctrl_cdc_a = 0, ctrl_cdc_b = 0;
   always @(posedge clk_ser) if (ctrl_cdc_mon) begin
-    if (dut.w_cfg_serial_bus_sync === 3'b010) ctrl_cdc_a++;
-    else if (dut.w_cfg_serial_bus_sync === 3'b101) ctrl_cdc_b++;
+    if (dut.w_cfg_serial_bus_sync[2:0] === 3'b010) ctrl_cdc_a++;
+    else if (dut.w_cfg_serial_bus_sync[2:0] === 3'b101) ctrl_cdc_b++;
     else ctrl_cdc_bad++;
   end
 

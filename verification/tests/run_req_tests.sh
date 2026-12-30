@@ -1,21 +1,30 @@
 #!/bin/sh
-# Run the specification tests TEST-001..TEST-020 (tb_qspi.sv) with Icarus Verilog (in PATH).
+# Run the specification tests TEST-001..TEST-032 (tb_qspi.sv) with Icarus Verilog (in PATH).
 # usage: sh run_req_tests.sh [-o <output dir>] [-j <parallel runs>] [-s <seed offset>] [-r <rtl dir>]
-#                            [-c "<configurations>"] [-t "<tests>"]
+#                            [-c "<configurations>"] [-t "<tests>"] [-a <PARA_ASIL_TARGET>]
 #   -s  added to the seed of every run, so another offset gives another random regression
 #   -r  take the m_qspi*.sv files from this folder (an RTL copy, for example a mutant)
-#   -c  subset of: def wide max min noxip big d2   -t  subset of: 1 2 ... 20
+#   -a  safety level of the build, default 0; 1 runs the same tests as TEST-022
+#   -c  subset of: def wide max min noxip big d2   -t  subset of: 1 2 ... 21, with -a 1 also 23 ... 28, 31, 32
 # Output: <out>/summary.log (date, tool, commit, seeds, one line per run, merged coverage) and one
 # log per run. Exit status 0 only when every run passed and no coverage bin is empty (the bin check
 # needs the full set, so it is skipped with -c or -t).
-HERE=$(cd "$(dirname "$0")" && pwd); RTL=$HERE/../../rtl; RTL_ARG=; OUT=$HERE/out/req; JOBS=8; OFS=0
-CFGS="def wide max min noxip big d2"; TESTS="20 19 17 18 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16"; FULL=1
+HERE=$(cd "$(dirname "$0")" && pwd); RTL=$HERE/../../rtl; RTL_ARG=; OUT=$HERE/out/req; JOBS=8; OFS=0; ASIL=0
+CFGS="def wide max min noxip big d2"; TESTS=; FULL=1
 while [ $# -gt 0 ]; do case "$1" in
   -o) OUT=$2 ;; -j) JOBS=$2 ;; -s) OFS=$2 ;; -r) RTL_ARG=$2 ;;
+  -a) ASIL=$2 ;;
   -c) CFGS=$2; FULL=0 ;; -t) TESTS=$2; FULL=0 ;; *) echo "unknown argument $1"; exit 2 ;; esac; shift 2; done
+# With a safety level the fault tests run too. TEST-022 is the set 1 to 20 with that level.
+BASE="20 19 17 18 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 21"; [ "$ASIL" = 0 ] || BASE="24 32 25 $BASE 23 26 27 28 31"
+[ -n "$TESTS" ] || TESTS=$BASE
 mkdir -p "$OUT" || exit 2; OUT=$(cd "$OUT" && pwd); rm -f "$OUT"/*.t*.log "$OUT"/*.vvp "$OUT"/jobs
 FILES=$(tr -d '\r' < "$RTL/filelist.f" | grep '\.sv' | while read -r f; do
   b=$(basename "$f"); if [ -n "$RTL_ARG" ] && [ -f "$RTL_ARG/$b" ]; then echo "$RTL_ARG/$b"; else echo "$RTL/$f"; fi; done)
+
+# An RTL copy without the safety parameter (specification 0.20 and older) is built with NO_ASIL.
+DEF=; grep -q PARA_ASIL_TARGET "${RTL_ARG:-$RTL}/m_qspi.sv" || DEF=-DNO_ASIL
+[ "$ASIL" = 0 ] || DEF="$DEF -DSAFE"
 
 # Configuration: elaboration parameters | clock set | seed | LIGHT (1 = random quarter of the matrices)
 config() { case $1 in
@@ -28,7 +37,7 @@ config() { case $1 in
   d2)    echo "-Ptb_qspi.DEPTH=2|1|7|1" ;; esac; }   # window 0 to 4 GiB - 4 KiB, TEST-017 only
 for c in $CFGS; do
   P=$(config $c | cut -d'|' -f1)
-  iverilog -g2012 -I "$HERE/../env" $P -s tb_qspi -o "$OUT/$c.vvp" "$HERE/tb_qspi.sv" "$HERE"/../env/*.sv $FILES \
+  iverilog -g2012 $DEF -I "$HERE/../env" -I "$HERE" $P -Ptb_qspi.ASIL=$ASIL -s tb_qspi -o "$OUT/$c.vvp" "$HERE/tb_qspi.sv" "$HERE"/../env/*.sv $FILES \
     > "$OUT/$c.compile.log" 2>&1 || { echo "COMPILE FAIL $c"; head -5 "$OUT/$c.compile.log"; exit 1; } &
 done; wait
 for c in $CFGS; do [ -f "$OUT/$c.vvp" ] || exit 1; done
@@ -38,9 +47,9 @@ for c in $CFGS; do [ -f "$OUT/$c.vvp" ] || exit 1; done
 for t in $TESTS; do for c in $CFGS; do
   [ $c = noxip ] && case $t in 1|3|4|11|15) continue ;; esac
   [ $c = big ] && [ $t != 17 ] && continue
-  [ $c = d2 ] && [ $t != 18 ] && [ $t != 19 ] && [ $t != 20 ] && continue   # shortest queue
+  [ $c = d2 ] && case $t in 18|19|20|23|26|32) ;; *) continue ;; esac   # shortest queue
   config $c | { IFS='|' read -r p k s l; s=$((s + OFS))
-    case $t.$l in 1.*|5.*|6.*|18.*|19.*|20.*|17.0) for q in 0 1 2 3; do echo "$c $t $k $s $l $q"; done; case $c.$t in wide.19|wide.20) ;; *) false ;; esac && echo "$c $t $k $s $l 4" ;; *) echo "$c $t $k $s $l -1" ;; esac; }
+    case $t.$l in 1.*|5.*|6.*|18.*|19.*|20.*|24.*|25.*|32.*|17.0) for q in 0 1 2 3; do echo "$c $t $k $s $l $q"; done; case $c.$t in wide.19|wide.20) ;; *) false ;; esac && echo "$c $t $k $s $l 4" ;; *) echo "$c $t $k $s $l -1" ;; esac; }
 done; done > "$OUT/jobs"
 export OUT
 xargs -P "$JOBS" -L 1 sh -c 'L="$OUT/$0.t$1.p$5.log"; timeout 7200 vvp -n "$OUT/$0.vvp" +TEST=$1 +CLK=$2 +SEED=$3 +LIGHT=$4 +PART=$5 > "$L" 2>&1 || echo "RUN ENDED WITH STATUS $?" >> "$L"' < "$OUT/jobs"
@@ -52,7 +61,8 @@ S=$OUT/summary.log; cd "$HERE"
   echo "commit    $(git rev-parse HEAD)"
   D=$(git status --porcelain -- ../../rtl | tr '\n' ' '); [ -n "$D" ] && D="MODIFIED: $D" || D="unchanged from the commit"
   echo "rtl       ${RTL_ARG:-rtl/, $D}"
-  echo "bench     sha256 $(cat tb_qspi.sv ../env/*.sv ../env/*.svh | tr -d '\r' | sha256sum | cut -c1-16) (tb_qspi.sv and verification/env)"
+  echo "bench     sha256 $(cat tb_qspi.sv tb_qspi_safety.svh ../env/*.sv ../env/*.svh | tr -d '\r' | sha256sum | cut -c1-16) (tb_qspi.sv, tb_qspi_safety.svh and verification/env)"
+  echo "safety    PARA_ASIL_TARGET = $ASIL"
   echo "seed      offset $OFS; the seed of every run is in its line"
   echo; echo "configuration test part seed clock-set result"
 } > "$S"

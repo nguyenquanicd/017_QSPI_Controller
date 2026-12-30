@@ -3,6 +3,7 @@
 # usage: sh run_bug_tests.sh [TC ...] [-o <output dir>] [-r <rtl dir> -old]
 #   default: all testcases on ../../rtl, output ./out
 #   -r <dir>  take the m_qspi*.sv files from <dir> (for example an unmodified copy)
+#   -a <n>    safety level PARA_ASIL_TARGET of the top bench, the scan check and the timing, default 0
 #   -old      build the unit benches with OLD_RTL (pre-BUG-007 port lists) for fail-before runs
 # Controller engine bench: TC_INVALID_CMD TC_CMD_ONLY TC_WRITE_MODES TC_TX_UNDERFLOW TC_PHASE_EDGE
 #   TC_WORD_LEN TC_RX_OVERFLOW TC_UNDERFLOW_EDGE TC_RX_STALL TC_IDLE_CPOL TC_ILLEGAL_ENC TC_CS_GLITCH
@@ -15,6 +16,8 @@
 #   TC_TOP_XIP_CDC TC_TOP_CTRL_CDC (built with cdc_jitter_cells.sv in place of VLSIT_CELL_SYNC_2FF_RN)
 # Structural checks: TC_CDC_SYNC_CELLS (no plain-flop synchroniser), TC_NO_LATCH (no latch),
 #   TC_TIMING_600 (syn/run_syn.sh: 600 MHz and 15 cells per path, needs yosys and Python),
+#   TC_DCLS_STRUCT (dcls_check.py, only with -a 1: each lockstep region has one clock, no
+#   synchroniser and no latch, and its inputs come from flops or ports of that clock),
 #   TC_SDC_PERIODS (constraints/m_qspi.sdc loaded by sdc_check.tcl with tclsh),
 #   TC_AFIFO_PIN (checked-out 001_AsyncGrayFIFO commit equals the pin in rtl/filelist.f)
 # FIFO contract bench: TC_AFIFO_CONTRACT (m_qspi_async_fifo semantics QSPI relies on)
@@ -23,12 +26,13 @@ RTL=$HERE/../../rtl
 WS=$HERE/../../..
 OUT=$HERE/out
 TCS=""
-DEF=""
+DEF=""; ASIL=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) OUT=$2; shift 2 ;;
     -r) RTL=$2; shift 2 ;;
     -sdc) SDC_ARG=$2; shift 2 ;;
+    -a) ASIL=$2; shift 2 ;;
     -old) DEF="-DOLD_RTL"; shift ;;
     *) TCS="$TCS $1"; shift ;;
   esac
@@ -45,6 +49,7 @@ STRUCT_TCS="TC_CDC_SYNC_CELLS TC_NO_LATCH TC_SDC_PERIODS TC_AFIFO_PIN TC_FILELIS
  TC_TIMING_600"
 FIFO_TCS="TC_AFIFO_CONTRACT"
 SDC=$HERE/../../constraints/m_qspi.sdc
+[ "$ASIL" = 0 ] || STRUCT_TCS="$STRUCT_TCS TC_DCLS_STRUCT"
 [ -z "$TCS" ] && TCS="$ENG_TCS $TGT_TCS $TOP_TCS $FIFO_TCS $STRUCT_TCS"
 [ -n "$SDC_ARG" ] && SDC=$SDC_ARG
 mkdir -p "$OUT"
@@ -64,6 +69,10 @@ grep -q i_cmd_no_opcode "$RTL/m_qspi_controller_engine.sv" || DEF="$DEF -DNO_PLA
 grep -q o_dma_tx_req "$RTL/m_qspi.sv" || DEF="$DEF -DNO_DMA"
 # One without the module m_qspi_serial_core (before 2026-12-29) is built with NO_SER_CORE.
 [ -f "$RTL/m_qspi_serial_core.sv" ] || DEF="$DEF -DNO_SER_CORE"
+# One without the safety parameter (specification 0.20 and older) is built with NO_ASIL.
+AG=""
+if grep -q PARA_ASIL_TARGET "$RTL/m_qspi.sv"; then DEF="$DEF -DASIL=$ASIL"; AG="-G PARA_ASIL_TARGET=$ASIL"
+else DEF="$DEF -DNO_ASIL"; fi
 CSR=$HERE/../../rtl/csr; [ -d "$RTL/csr" ] && CSR=$RTL/csr
 # Top-level file set: shared cells and libraries, the AFIFO, then every m_qspi*.sv and the CSR.
 TOP_FILES="$(ls "$WS"/000_Common/rtl_cells/*.sv "$WS"/000_Common/rtl_lib/*.sv) \
@@ -106,12 +115,28 @@ for TC in $TCS; do
   elif [ "$TC" = "TC_TIMING_600" ]; then
     # BUG-038..BUG-041: no path over 1667 ps or 15 cells in three configurations (syn/run_syn.sh).
     for C in def xip max; do
-      sh "$HERE/../../syn/run_syn.sh" $C "$OUT/$TC.$C" -r "$RTL" > "$OUT/$TC.$C.txt" 2>&1 &
+      sh "$HERE/../../syn/run_syn.sh" $C "$OUT/$TC.$C" -r "$RTL" ${AG:+-a $ASIL} > "$OUT/$TC.$C.txt" 2>&1 &
     done
     wait
     for C in def xip max; do echo "$C: $(tail -n 1 "$OUT/$TC.$C.txt")"; done > "$LOG"
     if [ "$(grep -c 'RESULT: PASS' "$LOG")" = 3 ]; then R="TEST $TC PASS"
     else R="TEST $TC FAIL ($(tr '\n' ' ' < "$LOG"))"; fi
+    echo "$R" >> "$LOG"
+  elif [ "$TC" = "TC_DCLS_STRUCT" ]; then
+    F=$TOP_FILES; command -v cygpath > /dev/null 2>&1 && F=$(cygpath -m $TOP_FILES)
+    J=$OUT/$TC; command -v cygpath > /dev/null 2>&1 && J=$(cygpath -m "$J")
+    cat > "$J.ys" <<Y
+plugin -i slang
+read_slang --top m_qspi $AG -G PARA_XIP_SIZE_BYTES=32'h01000000 -D VLSIT_SYNTHESIS --keep-hierarchy $(echo $F)
+hierarchy -check -top m_qspi
+proc
+memory_map
+simplemap
+flatten
+write_json $J.json
+Y
+    { yosys -Q -q "$J.ys" && "${PYTHON:-python}" "$HERE/dcls_check.py" "$J.json"; } > "$LOG" 2>&1
+    if grep -q '^DCLS_CHECK PASS' "$LOG"; then R="TEST $TC PASS"; else R="TEST $TC FAIL (see $LOG)"; fi
     echo "$R" >> "$LOG"
   elif [ "$TC" = "TC_FILELIST" ]; then
     # BUG-042: rtl/filelist.f alone elaborates m_qspi, with and without VLSIT_SYNTHESIS.
@@ -132,7 +157,7 @@ $(grep -c 'referenced .* times' "$LOG.one") modules missing)"
       set -- $M; J=$D/$TC.$1
       cat > "$J.ys" <<Y
 plugin -i slang
-read_slang --top m_qspi -G PARA_XIP_SIZE_BYTES=32'h01000000 -D VLSIT_SYNTHESIS $(echo $F)
+read_slang --top m_qspi $AG -G PARA_XIP_SIZE_BYTES=32'h01000000 -D VLSIT_SYNTHESIS $(echo $F)
 hierarchy -check -top m_qspi
 proc
 memory_map
@@ -162,6 +187,7 @@ Y
       "bad AXI_DATA_W=256" "bad AXI_ID_W=0" "bad AXI_ID_W=17" "bad AXI_MAX_BURST=0" "bad AXI_MAX_BURST=17" \
       "bad NUM_CS=0" "bad NUM_CS=17" "bad FIFO_DEPTH=1" "bad FIFO_DEPTH=3" "bad FIFO_DEPTH=24" \
       "bad XIP_SIZE_BYTES=32'h80000001 XIP_BASE_ADDR=32'h80000000" \
+      ${AG:+"bad ASIL_TARGET=2" "bad ASIL_TARGET=3" "ok ASIL_TARGET=1"} \
       "ok AXI_ADDR_W=32 AXI_DATA_W=32 AXI_ID_W=1 AXI_MAX_BURST=1 NUM_CS=1 FIFO_DEPTH=2" \
       "ok AXI_ADDR_W=64 AXI_DATA_W=128 AXI_ID_W=16 AXI_MAX_BURST=16 NUM_CS=16 FIFO_DEPTH=64" \
       "ok XIP_SIZE_BYTES=32'h80000000 XIP_BASE_ADDR=32'h80000000"; do

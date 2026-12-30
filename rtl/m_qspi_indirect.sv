@@ -18,6 +18,9 @@ module m_qspi_indirect #(
   input  wire                         i_clk_apb,
   input  wire                         i_rst_n_apb,
 
+  // Fail-stop level: ends the running command with an error
+  input  wire                         i_abort,
+
   // APB-visible command and configuration
   input  wire                         i_cmd_start,
   input  wire                         i_ctrl_en,
@@ -114,9 +117,9 @@ module m_qspi_indirect #(
         };
       if (w_start_accept)
         reg_cmd_pending <= 1'b1;
-      else if (reg_cmd_pending && i_cmd_src_ready)
+      else if (i_abort || (reg_cmd_pending && i_cmd_src_ready))
         reg_cmd_pending <= 1'b0;
-      if (i_rsp_dst_valid && o_rsp_dst_ready)
+      if (i_abort || (i_rsp_dst_valid && o_rsp_dst_ready))
         reg_busy_apb <= 1'b0;
       else if (w_start_accept)
         reg_busy_apb <= 1'b1;
@@ -128,10 +131,10 @@ module m_qspi_indirect #(
   // is raised only for a rejected start or a command flushed by a role/enable change (BUG-014).
   always_comb begin : p_com_indirect_sts
     o_busy = reg_busy_apb;
-    o_done_event = i_rsp_dst_valid & ~i_rsp_dst_data[1];
+    o_done_event = i_rsp_dst_valid & ~i_rsp_dst_data[1] & ~i_abort;
     o_err_event = (w_start_event & (reg_busy_apb | reg_cmd_pending | ~i_ctrl_en |
                   i_ctrl_role | i_tgt_cs_active)) |
-                  (i_rsp_dst_valid & i_rsp_dst_data[0]);
+                  (i_rsp_dst_valid & i_rsp_dst_data[0]) | (i_abort & reg_busy_apb);
     o_cmd_src_valid = reg_cmd_pending;
     o_cmd_src_data = reg_cmd_data_apb;
     o_rsp_dst_ready = 1'b1;

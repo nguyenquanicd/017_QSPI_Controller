@@ -1368,6 +1368,623 @@ Limits: constant; writes are ignored."
           ]
         },
         {
+        "Register Name": "qspi_safe_cap",
+        "Offset": "0x0044",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x00000000",
+        "Descriprtion": "QSPI safety capability register. Reports which safety mechanisms the build contains.",
+        "Bits": [
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[31:28]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "mechanisms",
+                "Bit Type": "ro",
+                "Bit Field": "[27:16]",
+                "Reset Value": "0x0",
+                "Description": "Implemented mechanisms. One bit for each safety mechanism.
+
+Usage: Read at start-up to select the self-test.
+
+Values:
+0x001 SM-04;
+0x002 SM-05;
+0x004 SM-06;
+0x008 SM-07;
+0x010 SM-08;
+0x020 SM-09;
+0x040 SM-10A;
+0x080 SM-10B;
+0x100 SM-11;
+0x200 SM-12;
+0x400 SM-13;
+0x800 SM-14.
+
+Unit: none.
+
+Limits: constant for one build; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[15:2]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "asil_target",
+                "Bit Type": "ro",
+                "Bit Field": "[1:0]",
+                "Reset Value": "0x0",
+                "Description": "ASIL target of the build. Reports PARA_ASIL_TARGET.
+
+Usage: Read at start-up.
+
+Values:
+0x1 ASIL B set;
+0x2 ASIL D set.
+
+Unit: none.
+
+Limits: constant for one build; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_alm",
+        "Offset": "0x0048",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x00000000",
+        "Descriprtion": "QSPI alarm status register. Holds the sticky result of every safety checker.",
+        "Bits": [
+            {
+                "Bit Name": "fail_stop",
+                "Bit Type": "ro",
+                "Bit Field": "[31]",
+                "Reset Value": "0x0",
+                "Description": "Fail-stop state. The IP released chip select, refuses flash accesses, raises no DMA request and waits for a reset.
+
+Usage: Read after an alarm.
+
+Values:
+0x0 normal;
+0x1 fail-stop.
+
+Unit: none.
+
+Limits: cleared only by a reset; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[30:18]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "pad",
+                "Bit Type": "w1c",
+                "Bit Field": "[17]",
+                "Reset Value": "0x0",
+                "Description": "Pad monitor error. The serial pads differed from the engine outputs. Causes fail-stop.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: present only for PARA_ASIL_TARGET 2; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "capture",
+                "Bit Type": "w1c",
+                "Bit Field": "[16]",
+                "Reset Value": "0x0",
+                "Description": "Read capture error. The two samples of the serial inputs differed.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "bus_apb",
+                "Bit Type": "w1c",
+                "Bit Field": "[15]",
+                "Reset Value": "0x0",
+                "Description": "APB bus error. An APB transfer had a wrong code and was refused, or the address held inside the IP differed from the bus address.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: an access with a wrong held address is reported but not corrected; present only for PARA_ASIL_TARGET 2; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "bus_axi",
+                "Bit Type": "w1c",
+                "Bit Field": "[14]",
+                "Reset Value": "0x0",
+                "Description": "AXI bus code error. An AXI read address had a wrong code and was refused.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: present only for PARA_ASIL_TARGET 2; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "csr",
+                "Bit Type": "w1c",
+                "Bit Field": "[13]",
+                "Reset Value": "0x0",
+                "Description": "Register protection error. A register differed from its parity or its inverted copy. Causes fail-stop.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "wdt_apb",
+                "Bit Type": "w1c",
+                "Bit Field": "[12]",
+                "Reset Value": "0x0",
+                "Description": "APB watchdog. An indirect command was longer than its limit, also while it waited for a FIFO with qspi_io_cfg.sclk_wait. Causes fail-stop.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "wdt_axi",
+                "Bit Type": "w1c",
+                "Bit Field": "[11]",
+                "Reset Value": "0x0",
+                "Description": "AXI watchdog. An XIP burst was longer than its limit. Causes fail-stop.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "dcls_apb",
+                "Bit Type": "w1c",
+                "Bit Field": "[10]",
+                "Reset Value": "0x0",
+                "Description": "APB lockstep error. The APB decode, indirect command, interrupt, FIFO level or DMA request logic and its copy differed. Causes fail-stop.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: present only for PARA_ASIL_TARGET 2; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "dcls_axi",
+                "Bit Type": "w1c",
+                "Bit Field": "[9]",
+                "Reset Value": "0x0",
+                "Description": "AXI lockstep error. The AXI domain logic and its copy differed. Causes fail-stop.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "dcls_ser",
+                "Bit Type": "w1c",
+                "Bit Field": "[8]",
+                "Reset Value": "0x0",
+                "Description": "Serial lockstep error. The serial domain logic and its copy differed. Causes fail-stop.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "crc_rsp",
+                "Bit Type": "w1c",
+                "Bit Field": "[7]",
+                "Reset Value": "0x0",
+                "Description": "Completion CRC error. The completion status of an indirect command was damaged in its crossing.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "crc_ctrl",
+                "Bit Type": "w1c",
+                "Bit Field": "[6]",
+                "Reset Value": "0x0",
+                "Description": "Control CRC error. The copy of enable, role and polarity in the serial domain was damaged.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "crc_cfg",
+                "Bit Type": "w1c",
+                "Bit Field": "[5]",
+                "Reset Value": "0x0",
+                "Description": "AXI configuration CRC error. The copy of the configuration in the AXI domain was damaged.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "crc_req",
+                "Bit Type": "w1c",
+                "Bit Field": "[4]",
+                "Reset Value": "0x0",
+                "Description": "XIP request CRC error. The address, length, size or ID of an XIP request was damaged in its crossing.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "crc_cmd",
+                "Bit Type": "w1c",
+                "Bit Field": "[3]",
+                "Reset Value": "0x0",
+                "Description": "Command CRC error. The command was refused before chip select.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "edc_xip",
+                "Bit Type": "w1c",
+                "Bit Field": "[2]",
+                "Reset Value": "0x0",
+                "Description": "XIP response FIFO code error. A response word had a wrong code or order.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "edc_rx",
+                "Bit Type": "w1c",
+                "Bit Field": "[1]",
+                "Reset Value": "0x0",
+                "Description": "Receive FIFO code error. A word read from the controller receive FIFO had a wrong code or order.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "edc_tx",
+                "Bit Type": "w1c",
+                "Bit Field": "[0]",
+                "Reset Value": "0x0",
+                "Description": "Transmit FIFO code error. A word read from the controller transmit FIFO had a wrong code or order.
+
+Usage: Read after an alarm; write one to clear.
+
+Values:
+0x0 no error;
+0x1 error seen.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_err_key",
+        "Offset": "0x004c",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x00000000",
+        "Descriprtion": "QSPI error injection key register. Unlocks one injection request.",
+        "Bits": [
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[31:16]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "key",
+                "Bit Type": "rwi",
+                "Bit Field": "[15:0]",
+                "Reset Value": "0x0",
+                "Description": "Injection key. Must hold 0xA55C when qspi_err_inj is written.
+
+Usage: Write 0xA55C, then write qspi_err_inj.
+
+Values:
+0xA55C unlocked;
+0x0000 locked, like every other value.
+
+Unit: none.
+
+Limits: cleared by hardware after every injection request; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_err_inj",
+        "Offset": "0x0050",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x00000000",
+        "Descriprtion": "QSPI error injection register. Requests one self-test error in one checker.",
+        "Bits": [
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[31:18]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "sel",
+                "Bit Type": "rwi",
+                "Bit Field": "[17:0]",
+                "Reset Value": "0x0",
+                "Description": "Checker select. The bit order is that of qspi_alm.
+
+Usage: Set exactly one bit while the IP is idle, run a transfer that uses the checker, then read qspi_alm.
+
+Values:
+0x00000 no request;
+0x00001 to 0x20000 one bit set selects a checker.
+
+Unit: none.
+
+Limits: cleared by hardware in the next cycle; the error changes only the check and never the data; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_err_inj_sts",
+        "Offset": "0x0054",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x00000000",
+        "Descriprtion": "QSPI error injection status register. Reports the state of the last injection request.",
+        "Bits": [
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[31:2]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "refused",
+                "Bit Type": "ro",
+                "Bit Field": "[1]",
+                "Reset Value": "0x0",
+                "Description": "Request refused. The last request had a wrong key, more than one bit, a busy IP or a pending injection.
+
+Usage: Read after a request.
+
+Values:
+0x0 accepted;
+0x1 refused.
+
+Unit: none.
+
+Limits: a request while an injection is pending cancels the pending one; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            },
+            {
+                "Bit Name": "armed",
+                "Bit Type": "ro",
+                "Bit Field": "[0]",
+                "Reset Value": "0x0",
+                "Description": "Injection pending. The checker has not seen the error yet.
+
+Usage: Read after a request.
+
+Values:
+0x0 none pending;
+0x1 pending.
+
+Unit: none.
+
+Limits: available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_wdt_axi",
+        "Offset": "0x0058",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x000F4240",
+        "Descriprtion": "QSPI AXI watchdog register. Limits the time of an XIP burst.",
+        "Bits": [
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[31:24]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "limit",
+                "Bit Type": "rw",
+                "Bit Field": "[23:0]",
+                "Reset Value": "0xF4240",
+                "Description": "Time limit of an XIP burst, counted in clock cycles. The count stops while the AXI manager holds RREADY low for a valid beat.
+
+Usage: Program for the real clock frequency before the first transfer.
+
+Values:
+0x000001 to 0xFFFFFF cycles; reset value 5 ms at 200 MHz and 1.67 ms at 600 MHz;
+0x0 acts as the reset value.
+
+Unit: i_clk_axi cycle.
+
+Limits: the safety concept allows 5 ms at most; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            }
+          ]
+        },
+        {
+        "Register Name": "qspi_wdt_apb",
+        "Offset": "0x005c",
+        "Repeat Mode": "NONE",
+        "Count or Default": "1",
+        "Offset Stride": "4",
+        "Maximum Count": "1",
+        "Reset Value": "0x0007A120",
+        "Descriprtion": "QSPI APB watchdog register. Limits the time of an indirect command.",
+        "Bits": [
+            {
+                "Bit Name": "reserved",
+                "Bit Type": "ro",
+                "Bit Field": "[31:24]",
+                "Reset Value": "0x0",
+                "Description": "This field is unused.
+Read-as-zero and write-ignored."
+            },
+            {
+                "Bit Name": "limit",
+                "Bit Type": "rw",
+                "Bit Field": "[23:0]",
+                "Reset Value": "0x7A120",
+                "Description": "Time limit of an indirect command, counted in clock cycles. The count runs from the start until the result is back, also while the command waits for an XIP burst or for a FIFO.
+
+Usage: Program for the real clock frequency before the first transfer.
+
+Values:
+0x000001 to 0xFFFFFF cycles; reset value 5 ms at 100 MHz and 0.83 ms at 600 MHz;
+0x0 acts as the reset value.
+
+Unit: i_clk_apb cycle.
+
+Limits: the safety concept allows 5 ms at most; available only when PARA_ASIL_TARGET is 1 or 2; otherwise the address is unmapped."
+            }
+          ]
+        },
+        {
         "Register Name": "qspi_io_cfg",
         "Offset": "0x0060",
         "Repeat Mode": "NONE",
@@ -1400,7 +2017,7 @@ Values:
 
 Unit: none.
 
-Limits: the wait has no time limit and ends only when the FIFO is served or the IP is reset; XIP reads always wait and ignore this bit."
+Limits: the wait has no time limit and ends only when the FIFO is served or the IP is reset; with PARA_ASIL_TARGET 1 or 2 the limit of qspi_wdt_apb also ends it, with fail-stop; XIP reads always wait and ignore this bit."
             },
             {
                 "Bit Name": "reserved",

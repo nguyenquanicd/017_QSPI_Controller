@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-11-02
+ * Date         : 2026-12-29
  * Description  : Routes APB4 accesses to generated CSRs or custom TX/RX FIFO data windows.
  *                FIFO pointers advance only after a successful APB ACCESS handshake.
  */
@@ -46,6 +46,7 @@ module m_qspi_apb_decode #(
   input  wire         i_tx_full,
   input  wire         i_rx_empty,
   input  wire  [31:0] i_rx_data,
+  input  wire         i_rx_bad,
   input  wire         i_role_target,
   input  wire         i_tgt_cs_active,
   input  wire         i_tgt_tx_head_full,
@@ -134,8 +135,10 @@ module m_qspi_apb_decode #(
             o_apb_prdata = i_rx_data;
             if (i_rx_empty) begin
               o_apb_pslverr = 1'b1;
-            end else if (w_access) begin
-              o_rx_pop = 1'b1;
+            end else begin
+              // A word with a wrong code is removed, but the read reports an error.
+              o_apb_pslverr = i_rx_bad;
+              o_rx_pop = w_access;
             end
           end else begin
             o_apb_pslverr = 1'b1;

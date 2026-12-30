@@ -35,6 +35,13 @@ module m_qspi_serial_core #(
   input  wire                             i_idle_cpol,
   input  wire                             i_abort,
 
+  // Command check: hold and result to the arbiter; the command, its owner and its start
+  input  wire                             i_cmd_hold,
+  input  wire                             i_cmd_bad,
+  output logic [LPARA_CMD_DATA_W-1:0]     o_cmd_data,
+  output logic                            o_cmd_owner_xip,
+  output logic                            o_cmd_start,
+
   // XIP request mailbox and response FIFO
   input  wire                             i_xip_req_valid,
   output logic                            o_xip_req_ready,
@@ -56,6 +63,7 @@ module m_qspi_serial_core #(
   // Controller TX and RX FIFOs; o_rx_data is also the data of an XIP word
   input  wire  [31:0]                     i_tx_data,
   input  wire                             i_tx_empty,
+  input  wire                             i_tx_bad,
   output logic                            o_tx_pop,
   input  wire                             i_rx_full,
   input  wire  [2:0]                      i_rx_wait_low,
@@ -159,6 +167,8 @@ module m_qspi_serial_core #(
     .i_ctrl_en         (i_ctrl_en),
     .i_target_role     (i_target_role),
     .i_abort           (i_abort),
+    .i_cmd_hold        (i_cmd_hold),
+    .i_cmd_bad         (i_cmd_bad),
     .i_xip_valid       (w_arb_xip_valid),
     .o_xip_ready       (w_arb_xip_ready),
     .i_xip_data        ({{LPARA_CMD_PLAIN_W{1'b0}}, w_arb_xip_data}),
@@ -178,6 +188,11 @@ module m_qspi_serial_core #(
     .o_err_indirect    (w_arb_err_ind),
     .o_flush_indirect  (w_arb_flush_ind)
   );
+
+  // The command check and the second sampler follow the running command.
+  assign o_cmd_data      = w_arb_cmd_data;
+  assign o_cmd_owner_xip = w_arb_owner_xip;
+  assign o_cmd_start     = w_arb_cmd_valid & w_arb_cmd_ready;
 
   // Return engine results to the owner of the command, XIP or indirect.
   m_qspi_eng_route u_eng_route (
@@ -260,6 +275,7 @@ module m_qspi_serial_core #(
     .i_cmd_byte_count   (w_cmd_byte_count),
     .i_tx_data          (i_tx_data),
     .i_tx_empty         (i_tx_empty),
+    .i_tx_bad           (i_tx_bad),
     .o_tx_pop           (o_tx_pop),
     .i_rx_full          (w_eng_rx_full),
     .i_rx_low           (w_eng_rx_low),

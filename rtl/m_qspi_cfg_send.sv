@@ -3,14 +3,17 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-28
+ * Date         : 2026-12-29
  * Description  : APB-side send control of the configuration mailboxes to AXI and serial, and the
  *                hold of an indirect command until the newest CTRL value has arrived.
  */
 `timescale 1ns/1ps
 
 module m_qspi_cfg_send #(
-  localparam logic [31:0] LPARA_CFG_AXI_W = 32'd88,
+  // Parameter Description: width of the configuration bundle for the AXI domain.
+  // Parameter values: 1 or greater; default is 88.
+  // Parameter unit: bit
+  parameter logic [31:0] PARA_CFG_AXI_W = 32'd88,
   localparam logic [31:0] LPARA_CTRL_CFG_W = 32'd3
 ) (
   // APB clock and reset
@@ -18,8 +21,12 @@ module m_qspi_cfg_send #(
   input  wire                         i_rst_n_apb,
 
   // Configuration values from the CSR
-  input  wire  [LPARA_CFG_AXI_W-1:0]  i_cfg_axi,
+  input  wire  [PARA_CFG_AXI_W-1:0]   i_cfg_axi,
   input  wire  [LPARA_CTRL_CFG_W-1:0] i_cfg_ctrl,
+
+  // Requests to send an unchanged value again
+  input  wire                         i_cfg_refresh,
+  input  wire                         i_ctrl_refresh,
 
   // Source handshake of the AXI configuration mailbox
   output logic                        o_cfg_mbx_valid,
@@ -36,7 +43,7 @@ module m_qspi_cfg_send #(
   input  wire                         i_cmd_mbx_ready
 );
 
-  logic [LPARA_CFG_AXI_W-1:0] reg_cfg_sent_apb;
+  logic [PARA_CFG_AXI_W-1:0] reg_cfg_sent_apb;
   logic reg_cfg_init_apb;
   logic [LPARA_CTRL_CFG_W-1:0] reg_ctrl_sent_apb;
   logic reg_ctrl_init_apb;
@@ -44,7 +51,7 @@ module m_qspi_cfg_send #(
 
   // The XIP profile crosses APB->AXI as one bundle and is re-sent whenever it changes, so an
   // AXI read never sees a mixture of old and new fields (BUG-015).
-  assign o_cfg_mbx_valid = reg_cfg_init_apb | (i_cfg_axi != reg_cfg_sent_apb);
+  assign o_cfg_mbx_valid = reg_cfg_init_apb | i_cfg_refresh | (i_cfg_axi != reg_cfg_sent_apb);
 
   // Remember the profile that was sent last.
   always_ff @(posedge i_clk_apb, negedge i_rst_n_apb) begin : p_ff_cfg_mbx_src
@@ -59,7 +66,7 @@ module m_qspi_cfg_send #(
 
   // CTRL {cpol, en, role} crosses APB->SERIAL as one bundle and is re-sent whenever it changes, so
   // the serial domain never sees a mixed value (BUG-034).
-  assign o_ctrl_mbx_valid = reg_ctrl_init_apb | (i_cfg_ctrl != reg_ctrl_sent_apb);
+  assign o_ctrl_mbx_valid = reg_ctrl_init_apb | i_ctrl_refresh | (i_cfg_ctrl != reg_ctrl_sent_apb);
 
   // Remember the CTRL value that was sent last.
   always_ff @(posedge i_clk_apb, negedge i_rst_n_apb) begin : p_ff_ctrl_mbx_src

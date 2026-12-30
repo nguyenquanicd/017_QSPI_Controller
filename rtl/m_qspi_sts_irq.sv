@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-28
+ * Date         : 2026-12-29
  * Description  : APB-side status and interrupt logic: busy, role lock, error code, sticky causes
  *                from controller, target and injection events, and the combined interrupt.
  */
@@ -24,9 +24,13 @@ module m_qspi_sts_irq #(
   input  wire        i_target_en,
   input  wire        i_tgt_cs_active,
   input  wire        i_xip_active,
+  input  wire        i_abort,
 
   // Synchronized controller events {fl_err, rx_err, tx_err}
   input  wire  [2:0] i_ctrl_event,
+
+  // Indirect read whose data were captured wrong, counts as rx_err
+  input  wire        i_capture_err,
 
   // Indirect command and APB events
   input  wire        i_ind_done,
@@ -74,8 +78,10 @@ module m_qspi_sts_irq #(
   logic w_tx_err_event;
   logic w_done_event;
 
-  // Busy comes from registered or synchronized sources (BUG-022).
-  assign o_busy = i_ind_busy | i_ctrl_busy | (i_target_en & i_tgt_cs_active) | i_xip_active;
+  // Busy comes from registered or synchronized sources (BUG-022). In fail-stop it reads 0: nothing
+  // runs at the pins, and a faulty source could hold it HIGH until the reset.
+  assign o_busy = ~i_abort & (i_ind_busy | i_ctrl_busy | (i_target_en & i_tgt_cs_active) |
+                              i_xip_active);
   // Role changes are vetoed while any work is in flight or target CS is active (BUG-008).
   assign o_role_lock = o_busy | i_tgt_cs_active;
 
@@ -120,7 +126,7 @@ module m_qspi_sts_irq #(
   // Combine controller and target events before setting sticky CSR causes.
   assign w_fl_err_event = i_ctrl_event[2] | i_ind_err | i_role_veto | w_tgt_frame_cfg_err;
   // RX errors: controller overflow, full target RX FIFO, partial target word.
-  assign w_rx_err_event = i_ctrl_event[1] | w_tgt_err[0] | w_tgt_rx_partial_err;
+  assign w_rx_err_event = (i_ctrl_event[1] | i_capture_err) | w_tgt_err[0] | w_tgt_rx_partial_err;
   assign w_tx_err_event = i_ctrl_event[0] | w_tgt_err[1];
   // Indirect done comes only from the response mailbox; XIP has no sticky cause (BUG-013, BUG-026).
   assign w_done_event = w_tgt_frame_done | i_ind_done;

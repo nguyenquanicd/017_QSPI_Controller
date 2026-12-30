@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-23
+ * Date         : 2026-12-29
  * Description  : Packs serial response bytes into AXI narrow/full-width beats while preserving
  *                R-channel backpressure and converting controller aborts to SLVERR responses.
  */
@@ -37,6 +37,10 @@ module m_qspi_xip_rsp_pack #(
   input  wire  [LPARA_FIFO_DATA_W-1:0]  i_fifo_data,
   input  wire                           i_fifo_empty,
   output logic                          o_fifo_pop,
+
+  // Result of the word check, and the fail-stop level that ends a burst with errors
+  input  wire                           i_word_bad,
+  input  wire                           i_abort,
 
   // AXI response stream toward the XIP subordinate
   output logic                          o_rsp_valid,
@@ -93,6 +97,16 @@ module m_qspi_xip_rsp_pack #(
     o_rsp_last = reg_rsp_last;
   end
 
+  // Events in the order of their priority, and a response word that cannot be used.
+  logic [4:0] w_events;
+  logic w_word_wrong;
+  // Highest priority first.
+  assign w_events = {w_rsp_handshake, w_fifo_pop, w_word_byte_consume, w_stream_err_rsp,
+                     w_burst_start};
+  // A failed check, the error flag of the word, or no valid byte.
+  assign w_word_wrong = i_word_bad | i_fifo_data[LPARA_FIFO_DATA_W-1] |
+                        (i_fifo_data[LPARA_FIFO_COUNT_LSB +: LPARA_COUNT_W] == 3'd0);
+
   // Snapshot one burst, assemble each response beat, and hold it until AXI accepts it.
   always_ff @(posedge i_clk_axi, negedge i_rst_n_axi) begin : p_ff_xip_rsp
     if (!i_rst_n_axi) begin
@@ -115,9 +129,15 @@ module m_qspi_xip_rsp_pack #(
     end else begin
       // The word is taken from the show-ahead FIFO first and popped one cycle later (BUG-039).
       reg_fifo_pop <= w_fifo_pop;
+      // A wrong word turns the rest of the burst into SLVERR. In fail-stop every beat that is not
+      // offered yet gets SLVERR, in later bursts too.
+      if (i_abort || ((w_events[4:3] == 2'b01) && w_word_wrong))
+        reg_stream_err <= 1'b1;
+      else if (w_events == 5'b00001)
+        reg_stream_err <= 1'b0;
       // One event per cycle: an open response (w_rsp_handshake) blocks the three word events, all
       // four need an active burst, and a burst starts only while none is active.
-      casez ({w_rsp_handshake, w_fifo_pop, w_word_byte_consume, w_stream_err_rsp, w_burst_start})
+      casez (w_events)
         5'b1????: begin
           reg_rsp_valid <= 1'b0;
           reg_active <= (reg_beats_left != 9'd1);
@@ -127,11 +147,9 @@ module m_qspi_xip_rsp_pack #(
         end
         5'b01???: begin
           reg_word_byte_idx <= 3'd0;
-          if (i_fifo_data[LPARA_FIFO_DATA_W-1] ||
-              (i_fifo_data[LPARA_FIFO_COUNT_LSB +: LPARA_COUNT_W] == 3'd0)) begin
+          if (w_word_wrong) begin
             reg_word_valid <= 1'b0;
             reg_word_bytes <= 3'd0;
-            reg_stream_err <= 1'b1;
           end else begin
             reg_word_valid <= 1'b1;
             reg_word_data <= i_fifo_data[31:0];
@@ -166,7 +184,6 @@ module m_qspi_xip_rsp_pack #(
         end
         5'b00001: begin
           reg_active <= 1'b1;
-          reg_stream_err <= 1'b0;
           reg_word_valid <= 1'b0;
           reg_word_bytes <= 3'd0;
           reg_word_byte_idx <= 3'd0;

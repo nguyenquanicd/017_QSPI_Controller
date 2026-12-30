@@ -3,7 +3,7 @@
  * Author       : Nguyen Quan (user)
  * AI Flow      : VLSIT RTL Generator AI Automation Flow
  * AI Flow Page : https://github.com/nguyenquanicd/VLSIT_RTL_Generator_AI_Model
- * Date         : 2026-12-26
+ * Date         : 2026-12-29
  * Description  : APB-side selection of the controller or target FIFOs by the CTRL role: status and
  *                read data to the APB, registered push and pop strobes to the FIFOs.
  */
@@ -30,6 +30,7 @@ module m_qspi_fifo_route (
   input  wire         i_ctrl_rx_empty,
   input  wire         i_ctrl_rx_full,
   input  wire  [31:0] i_ctrl_rx_data,
+  input  wire         i_ctrl_rx_bad,
 
   // Target FIFO status and data
   input  wire         i_tgt_tx_full,
@@ -44,6 +45,7 @@ module m_qspi_fifo_route (
   output logic        o_rx_empty,
   output logic        o_rx_full,
   output logic [31:0] o_rx_data,
+  output logic        o_rx_bad,
 
   // Registered strobes to the FIFOs and the interrupt logic
   output logic        o_ctrl_tx_push,
@@ -65,6 +67,8 @@ module m_qspi_fifo_route (
   assign o_tx_full  = i_role_target ? i_tgt_tx_full : i_ctrl_tx_full;
   assign o_rx_empty = i_role_target ? i_tgt_rx_empty : i_ctrl_rx_empty;
   assign o_rx_data  = i_role_target ? i_tgt_rx_data : i_ctrl_rx_data;
+  // Only the controller words have a code.
+  assign o_rx_bad   = i_ctrl_rx_bad & ~i_role_target;
   // The other flags come from the APB-side ports of each FIFO as well (BUG-022).
   assign o_tx_empty = i_role_target ? ~i_tgt_tx_nonempty : ~i_ctrl_tx_nonempty;
   assign o_rx_full  = i_role_target ? i_tgt_rx_full : i_ctrl_rx_full;

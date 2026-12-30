@@ -1,0 +1,40 @@
+Specification test regression of m_qspi
+date      2026-12-31 01:04:50 +0700
+tool      Icarus Verilog version 14.0 (devel) (s20260301-1684-g435daee2c-dirty)
+commit    357d922aa705ad9f2af3b78ad18a2feccd871cfa
+rtl       rtl/, MODIFIED:  M rtl/csr/m_vlsit_csr_qspi.sv  M rtl/csr/m_vlsit_csr_sync.sv  M rtl/filelist.f  M rtl/m_qspi.sv  M rtl/m_qspi_apb_decode.sv  M rtl/m_qspi_arbiter.sv  M rtl/m_qspi_cdc.sv  M rtl/m_qspi_cfg_send.sv  M rtl/m_qspi_controller_engine.sv  M rtl/m_qspi_dma_req.sv  M rtl/m_qspi_fifo_route.sv  M rtl/m_qspi_indirect.sv  M rtl/m_qspi_serial_core.sv  M rtl/m_qspi_sts_irq.sv  M rtl/m_qspi_xip_rsp_pack.sv ?? rtl/m_qspi_capture_dup.sv ?? rtl/m_qspi_code_apb.sv ?? rtl/m_qspi_code_axi.sv ?? rtl/m_qspi_code_serial.sv ?? rtl/m_qspi_crc.sv ?? rtl/m_qspi_csr_guard.sv ?? rtl/m_qspi_csr_map.sv ?? rtl/m_qspi_dcls_axi.sv ?? rtl/m_qspi_dcls_cmp.sv ?? rtl/m_qspi_dcls_serial.sv ?? rtl/m_qspi_edc_seq.sv ?? rtl/m_qspi_err_inj.sv ?? rtl/m_qspi_fault.sv ?? rtl/m_qspi_pad_if.sv ?? rtl/m_qspi_watchdog.sv ?? rtl/m_qspi_xip_guard.sv 
+bench     sha256 aef239ce76ffcdc0 (tb_qspi.sv, tb_qspi_safety.svh and verification/env)
+safety    PARA_ASIL_TARGET = 1
+seed      offset 0; the seed of every run is in its line
+
+configuration test part seed clock-set result
+def    TEST-024 0    seed 1   clk 0  PASS checks 11360
+def    TEST-024 1    seed 1   clk 0  PASS checks 11360
+def    TEST-024 2    seed 1   clk 0  PASS checks 11360
+def    TEST-024 3    seed 1   clk 0  PASS checks 11229
+wide   TEST-024 0    seed 2   clk 1  PASS checks 4172
+wide   TEST-024 1    seed 2   clk 1  PASS checks 4172
+wide   TEST-024 2    seed 2   clk 1  PASS checks 4172
+wide   TEST-024 3    seed 2   clk 1  PASS checks 4172
+max    TEST-024 0    seed 3   clk 2  PASS checks 3238
+max    TEST-024 1    seed 3   clk 2  PASS checks 3238
+max    TEST-024 2    seed 3   clk 2  PASS checks 3238
+max    TEST-024 3    seed 3   clk 2  PASS checks 3238
+min    TEST-024 0    seed 4   clk 3  PASS checks 3719
+min    TEST-024 1    seed 4   clk 3  PASS checks 3719
+min    TEST-024 2    seed 4   clk 3  PASS checks 3719
+min    TEST-024 3    seed 4   clk 3  PASS checks 3719
+noxip  TEST-024 0    seed 5   clk 0  PASS checks 1365
+noxip  TEST-024 1    seed 5   clk 0  PASS checks 1365
+noxip  TEST-024 2    seed 5   clk 0  PASS checks 1365
+noxip  TEST-024 3    seed 5   clk 0  PASS checks 1365
+def    TEST-023 all  seed 1   clk 0  PASS checks 5315
+wide   TEST-023 all  seed 2   clk 1  PASS checks 7072
+max    TEST-023 all  seed 3   clk 2  PASS checks 3354
+min    TEST-023 all  seed 4   clk 3  PASS checks 5043
+noxip  TEST-023 all  seed 5   clk 0  PASS checks 3937
+d2     TEST-023 all  seed 7   clk 1  PASS checks 6310
+
+checkers  SVA-001 0, APB protocol 0, SVA-002/003 0 violations over 11520 AXI read beats, 78041 APB transfers, 3609 SPI commands; SVA-004 0 violations over 0 DMA requests
+TOTAL PASS: 26 runs, 0 failed, 0 empty coverage bins
+Coverage bins are left out here: this is a run of two tests only, the bins belong to summary.txt.

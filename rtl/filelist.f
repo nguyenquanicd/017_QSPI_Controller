@@ -3,7 +3,7 @@
 // Paths are relative to this file; invoke the simulator from this directory.
 // Shared FIFO version QSPI is verified with (BUG-037): show-ahead read, o_rd_blk output.
 // Changing it needs TC_AFIFO_CONTRACT and the full bug regression to pass before the pin moves.
-// DEPENDENCY 001_AsyncGrayFIFO 68f6a485c0f8bce8aaf8951777a3af653c685568
+// DEPENDENCY 001_AsyncGrayFIFO 2bac4392cb94602ca4c3a3d1eb478b71a13cfb05
 // Synthesis must define VLSIT_SYNTHESIS: it replaces the simulation models of the shared
 // synchronizers (delays, random metastability) by library cells. Simulation leaves it undefined.
 ../../000_Common/rtl_cells/VLSIT_CELL_CKINV.sv
@@ -58,6 +58,22 @@ m_qspi_tgt_cfg.sv
 m_qspi_tgt_fifo_clock.sv
 m_qspi_xip_rsp_pack.sv
 m_qspi_xip_serial.sv
+m_qspi_crc.sv
+m_qspi_edc_seq.sv
+m_qspi_code_apb.sv
+m_qspi_code_axi.sv
+m_qspi_code_serial.sv
+m_qspi_xip_guard.sv
+m_qspi_capture_dup.sv
+m_qspi_watchdog.sv
+m_qspi_csr_guard.sv
+m_qspi_csr_map.sv
+m_qspi_pad_if.sv
+m_qspi_dcls_cmp.sv
+m_qspi_dcls_serial.sv
+m_qspi_dcls_axi.sv
+m_qspi_fault.sv
+m_qspi_err_inj.sv
 csr/m_vlsit_csr_sync.sv
 csr/m_vlsit_csr_qspi.sv
 m_qspi.sv

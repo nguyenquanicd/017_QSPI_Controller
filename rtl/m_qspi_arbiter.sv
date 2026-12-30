@@ -8,7 +8,8 @@
  *                A granted XIP request remains the owner until its full burst completes.
  *                A request that can no longer be served (target role or disabled) is flushed
  *                with an error to its owner instead of waiting forever (BUG-007). The same
- *                holds for every request while i_abort is HIGH.
+ *                holds for every request while i_abort is HIGH. With safety mechanisms a request
+ *                waits until its code is checked, and a wrong one is flushed.
  */
 `timescale 1ns/1ps
 
@@ -26,6 +27,10 @@ module m_qspi_arbiter #(
   input  wire                        i_ctrl_en,
   input  wire                        i_target_role,
   input  wire                        i_abort,
+
+  // Result of the command check: not ready yet, and wrong
+  input  wire                        i_cmd_hold,
+  input  wire                        i_cmd_bad,
 
   // Request sources
   input  wire                        i_xip_valid,
@@ -60,6 +65,7 @@ module m_qspi_arbiter #(
   logic w_accept_indirect;
   logic w_unservable;
   logic w_flush;
+  logic w_take;
   logic w_cmd_end;
 
   // Grant one source according to the round-robin preference while the engine is free.
@@ -69,8 +75,9 @@ module m_qspi_arbiter #(
     w_accept_indirect = 1'b0;
     o_xip_ready = 1'b0;
     o_indirect_ready = 1'b0;
-    w_unservable = ~i_ctrl_en | i_target_role | i_abort;
+    w_unservable = ~i_ctrl_en | i_target_role | i_abort | i_cmd_bad;
     w_flush = reg_cmd_valid & w_unservable;
+    w_take = reg_cmd_valid & i_cmd_ready & ~i_cmd_hold;
     w_cmd_end = reg_active & (i_cmd_done | i_cmd_err);
     if (!reg_cmd_valid && !reg_active && !reg_flush_pulse) begin
       if (reg_rr_xip_first) begin
@@ -112,13 +119,13 @@ module m_qspi_arbiter #(
         reg_cmd_data <= i_indirect_data;
         reg_owner_xip <= 1'b0;
       end
-      if (w_flush || (reg_cmd_valid && i_cmd_ready))
+      if (w_flush || w_take)
         reg_cmd_valid <= 1'b0;
       else if (w_accept_xip || w_accept_indirect)
         reg_cmd_valid <= 1'b1;
       if (w_cmd_end)
         reg_active <= 1'b0;
-      else if (reg_cmd_valid && i_cmd_ready && !w_flush)
+      else if (w_take && !w_flush)
         reg_active <= 1'b1;
       if (w_cmd_end || w_flush)
         reg_rr_xip_first <= ~reg_owner_xip;
@@ -127,7 +134,7 @@ module m_qspi_arbiter #(
 
   // Expose a stable command bundle and completion pulses for the selected owner.
   always_comb begin : p_com_arb_out
-    o_cmd_valid = reg_cmd_valid & ~w_unservable;
+    o_cmd_valid = reg_cmd_valid & ~w_unservable & ~i_cmd_hold;
     o_cmd_owner_xip = reg_owner_xip;
     o_cmd_data = reg_cmd_data;
     o_busy = reg_cmd_valid | reg_active;

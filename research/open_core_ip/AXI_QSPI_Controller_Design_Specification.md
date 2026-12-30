@@ -86,7 +86,7 @@ Excluded: SPI slave mode, multiple chip selects, configurable CPOL/CPHA, four-by
 
 The pinned RTL is authoritative for this as-is description. The source calls the second AXI interface M_AXI, but its request inputs and read-response outputs make the IP a host-facing read subordinate/target. Integrators shall bind it by signal direction. Exact AXI4 revision and flash datasheet are not selected; protocol statements below are source-observed, not compliance claims.
 
-**Naming rule:** VLSIT default naming rule, VLSIT_RTL_Design_Rule.md v2 section 2, at C:\Users\PC\.codex\skills\vlsit-asic-ip-microspec\reference\templates\VLSIT_RTL_Design_Rule.md. Canonical top: m_axi_qspi_controller. Interface names in this specification are normalized aliases.
+**Naming rule:** VLSIT default naming rule, VLSIT_RTL_Design_Rule.md v2 section 2, at tools/.codex/skills/vlsit-asic-ip-microspec/reference/templates/VLSIT_RTL_Design_Rule.md. Canonical top: m_axi_qspi_controller. Interface names in this specification are normalized aliases.
 
 ### 2.2 Compliance declaration
 

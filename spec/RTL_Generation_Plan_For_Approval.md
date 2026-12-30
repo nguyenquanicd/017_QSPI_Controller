@@ -6,7 +6,7 @@
 |---|---|
 | Specification | `VLSIT_QSPI_CONTROLLER_HDS.md` (current normative revision) |
 | CSR workbook | `qspi_CSR_Specification_RTL.xlsx`, sheet `CSR` |
-| RTL naming/rules | `C:\Users\PC\.codex\skills\vlsit-rtl-generator\rule.md`, VLSIT RTL Design Rules v2 |
+| RTL naming/rules | `tools/.codex/skills/vlsit-rtl-generator/rule.md`, VLSIT RTL Design Rules v2 |
 | Project / header owner | `QSPI_Controller` / `Nguyen Quan` |
 | Output | Package root; synthesizable RTL in `rtl/` and generated CSR in `rtl/csr/` |
 | Architecture approval | User approved Option B on 2026-11-02, including the hierarchy/ports in this plan and the external ports in Section 6.2 of the working spec |

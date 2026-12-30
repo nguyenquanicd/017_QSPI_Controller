@@ -49,8 +49,8 @@ Lane format is selected by transaction class. `qspi_cmd.format` configures each 
 Run these commands from the `rtl` directory:
 
 ```powershell
-python C:\Users\PC\.codex\skills\vlsit-rtl-generator\scripts\vlsit_rtl_check.py check .
-python C:\Users\PC\.codex\skills\vlsit-rtl-generator\scripts\vlsit_rtl_check.py coverage
-python C:\Users\PC\.codex\skills\vlsit-rtl-generator\scripts\vlsit_lint_rtl.py lint filelist.f --top m_qspi --log lint_verilator_event_sync_2.log
-python C:\Users\PC\.codex\skills\vlsit-rtl-generator\scripts\vlsit_csr_generate.py verify csr
+python tools/.codex/skills/vlsit-rtl-generator/scripts/vlsit_rtl_check.py check .
+python tools/.codex/skills/vlsit-rtl-generator/scripts/vlsit_rtl_check.py coverage
+python tools/.codex/skills/vlsit-rtl-generator/scripts/vlsit_lint_rtl.py lint filelist.f --top m_qspi --log lint_verilator_event_sync_2.log
+python tools/.codex/skills/vlsit-rtl-generator/scripts/vlsit_csr_generate.py verify csr
 ```

@@ -460,8 +460,8 @@
         "F-022",
         "Observation",
         "`review/rtl_ip_report.md` line 1",
-        "FACT: the review folder holds a report on another RTL (LEGACY `m_legacy_qspi_wrap`)",
-        "FACT: thư mục review chứa báo cáo của RTL khác (LEGACY `m_legacy_qspi_wrap`)",
+        "FACT: the review folder holds a report on another RTL (legacy `m_legacy_qspi_wrap`)",
+        "FACT: thư mục review chứa báo cáo của RTL khác (legacy `m_legacy_qspi_wrap`)",
         "Archive or delete"
       ],
       "engineer_confirmation": "Update specification",

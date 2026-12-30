@@ -365,7 +365,7 @@ dòng truy vết, một waveform và vài quy tắc không khớp với package 
 | F-016 | Minor | section 10.3 line 452 | FACT: WF-007 shows a complete word, target OE on MOSI and OE after CS rise, unlike its caption | FACT: WF-007 vẽ word đầy đủ, OE target trên MOSI và OE sau khi CS lên, trái với chú thích | Redraw from RTL ports |
 | F-018 | Observation | section 6.2 line 294 | FACT: a CSR reset value appears in the port table against rule 2.2 item 5 | FACT: giá trị reset CSR nằm trong bảng port, trái quy tắc 2.2 mục 5 | Refer to the workbook |
 | F-019 | Minor | section 14.1 line 570 | FACT: latch allowance covers only CPOL/CPHA and states the hold phase inverted; RTL latches five settings | FACT: cho phép latch chỉ cho CPOL/CPHA và ghi ngược pha giữ; RTL latch năm thiết lập | Extend and correct the allowance |
-| F-022 | Observation | `review/rtl_ip_report.md` line 1 | FACT: the review folder holds a report on another RTL (LEGACY `m_legacy_qspi_wrap`) | FACT: thư mục review chứa báo cáo của RTL khác (LEGACY `m_legacy_qspi_wrap`) | Archive or delete |
+| F-022 | Observation | `review/rtl_ip_report.md` line 1 | FACT: the review folder holds a report on another RTL (legacy `m_legacy_qspi_wrap`) | FACT: thư mục review chứa báo cáo của RTL khác (legacy `m_legacy_qspi_wrap`) | Archive or delete |
 
 ## 18. Integration effort and bring-up / Công sức tích hợp và bring-up
 
@@ -430,6 +430,6 @@ trước vì mọi kết quả khác phụ thuộc vào chúng.
 - RTL: 21 files in `rtl/` and `rtl/csr/`; generated CSR hash matches its manifest after line-ending normalisation.
 - Verification: `verification/docs` holds 7 README files; `env`, `tests`, `sim` are empty.
 - Lint, CDC, RDC, SDC, synthesis folders: absent.
-- Tools run by the reviewer: Verilator 5.055 (0 errors, 53 warnings), slang 12.1.0 (elaboration pass), Yosys-slang (stopped, F-028), Icarus Verilog standalone engine bench (reproduced PB-01..PB-04, PB-08, PB-10, PB-11, PB-20). Logs are in `C:\AIUsage\sessions\2026-12-22_qspi-spec-rtl-review\logs`.
+- Tools run by the reviewer: Verilator 5.055 (0 errors, 53 warnings), slang 12.1.0 (elaboration pass), Yosys-slang (stopped, F-028), Icarus Verilog standalone engine bench (reproduced PB-01..PB-04, PB-08, PB-10, PB-11, PB-20). Logs are in `work/logs`.
 - Not assessed: CDC/RDC tool sign-off, STA, mapped area and power, system simulation of the AXI, APB and target paths, CSR workbook field-by-field check.
 - The repository RTL and specification were not modified by this review.

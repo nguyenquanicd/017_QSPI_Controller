@@ -1,15 +1,15 @@
-# RTL IP Report — LEGACY QSPI RTL — Programmable XIP timeout and TX DMA overrun correction — plan version 1
+# RTL IP Report — legacy QSPI RTL — Programmable XIP timeout and TX DMA overrun correction — plan version 1
 
 Status: Awaiting user sign-off
 
 ## 1. Inputs and scope
 | Item | Value |
 |---|---|
-| RTL directories | `C:\HQuan\102_MyGithub\VLSIT_OPEN_IP_CORE\017_QSPI_Controller\legacy_rtl_v21`; 20 active source files, 24 declared modules |
+| RTL directories | `legacy_rtl_v21`; 20 active source files, 24 declared modules |
 | Top module | `m_legacy_qspi_wrap` (Makefile selects this; duplicate emacs template excluded) |
 | Specification | Not supplied for this RTL revision; behavior derived from source RTL and prior analysis |
 | Requirement source | User request in this chat: make XIP AHB read timeout software configurable without changing existing CSR addresses; fix a potential bug |
-| Task-start snapshot | `C:\HQuan\102_MyGithub\VLSIT_OPEN_IP_CORE\017_QSPI_Controller\rtl_ip_change_qspi_timeout_20261121\baseline_snapshot`; captured before RTL changes |
+| Task-start snapshot | `rtl_ip_change_qspi_timeout_20261121/baseline_snapshot`; captured before RTL changes |
 | Tools available | Python 3.12, VLSIT RTL scan/report tools and CSR inventory tool; no RTL edits or tests run |
 | Analysis limits | Static source inspection; scan does not elaborate compiler directives or generate loops. External synchronizer implementation is absent from this checkout. No simulation, lint, CDC/STA, synthesis or PPA performed. |
 | Pre-existing working-tree changes | The parent `017_QSPI_Controller` directory is untracked in its repository at task start; the target RTL snapshot is preserved. No RTL files have been modified for this task. |
@@ -317,7 +317,7 @@ flowchart LR
 ```
 
 ### 3.4 draw.io diagram
-[C:\HQuan\102_MyGithub\VLSIT_OPEN_IP_CORE\017_QSPI_Controller\legacy_rtl_v21\vlsit_rtl_hierarchy.drawio](C:\HQuan\102_MyGithub\VLSIT_OPEN_IP_CORE\017_QSPI_Controller\legacy_rtl_v21\vlsit_rtl_hierarchy.drawio) — existing two-tab hierarchy/interface diagram; this change plan does not edit it.
+[legacy_rtl_v21/vlsit_rtl_hierarchy.drawio](legacy_rtl_v21/vlsit_rtl_hierarchy.drawio) — existing two-tab hierarchy/interface diagram; this change plan does not edit it.
 
 ## 4. Functional analysis by instance
 This table describes connected roles in the selected design. Child blocks exchange signals through their parent; cross-clock transfers are listed where applicable.
@@ -1016,7 +1016,7 @@ Parameters: none..
 | `o_sync` | output | 1 | destination clock | control/handshake | level synchronizer | Synchronized level output. | `m_qspi_pulse_sync.sv:77-84` |
 
 ## 6. CSR map
-Source: derived from RTL `C:\HQuan\102_MyGithub\VLSIT_OPEN_IP_CORE\017_QSPI_Controller\legacy_rtl_v21\m_qspi_reg_cfg.sv` lines 154-175 and readback/write logic lines 471-568, 598-670. Existing workbook `C:\HQuan\102_MyGithub\VLSIT_OPEN_IP_CORE\017_QSPI_Controller\spec\qspi_CSR_Specification_RTL.xlsx` describes a different register map and is not used. A source-derived `baseline_regs.json` is saved in the task folder. The CSR generator cannot validate or fill an accurate baseline workbook: its mandatory R-067 rule requires a read-only version register at offset 0x0, while this RTL decodes `CR` at 0x00 and `VERSION` at 0x48. The validator rejected the accurate map for that mismatch; no misleading workbook is produced.
+Source: derived from RTL `legacy_rtl_v21/m_qspi_reg_cfg.sv` lines 154-175 and readback/write logic lines 471-568, 598-670. Existing workbook `spec/qspi_CSR_Specification_RTL.xlsx` describes a different register map and is not used. A source-derived `baseline_regs.json` is saved in the task folder. The CSR generator cannot validate or fill an accurate baseline workbook: its mandatory R-067 rule requires a read-only version register at offset 0x0, while this RTL decodes `CR` at 0x00 and `VERSION` at 0x48. The validator rejected the accurate map for that mismatch; no misleading workbook is produced.
 
 | Offset | Register | Field summary | Access summary | Reset summary | Function | Evidence |
 |---:|---|---|---|---|---|---|

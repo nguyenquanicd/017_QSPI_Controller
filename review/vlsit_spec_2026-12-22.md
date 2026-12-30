@@ -38,7 +38,7 @@ own severity: 5 Critical, 13 High, 10 Medium, 2 Low.
 
 Verdict: **Not ready** (weighted score 1.78 / 5; the scorecard script prints "Conditional" because its Blocker rule overrides the < 2.5 threshold, see `REVIEW_QSPI_SPEC_RTL.md` section 2).
 
-Evidence produced by this review (session folder `C:\AIUsage\sessions\2026-12-22_qspi-spec-rtl-review`):
+Evidence produced by this review (session folder `work/`):
 
 | Evidence | Tool and version | Result |
 |---|---|---|
@@ -1031,7 +1031,7 @@ and writes `Pending` in `Engineer Confirmation`; the engineer replaces it with o
 ### F-022 Review folder holds a report on other RTL
 
 - Severity: Low
-- Evidence: `review/rtl_ip_report.md` line 1 (LEGACY QSPI, top `m_legacy_qspi_wrap`, `legacy_rtl_v21`).
+- Evidence: `review/rtl_ip_report.md` line 1 (legacy QSPI, top `m_legacy_qspi_wrap`, `legacy_rtl_v21`).
 - Assessment: FACT. The file describes an RTL that is not in this package and can mislead a reader.
 - Verdict: fix
 - Fix: Move it to `archive/` with a note, or delete it.

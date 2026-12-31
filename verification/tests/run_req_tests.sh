@@ -4,8 +4,8 @@
 #                            [-c "<configurations>"] [-t "<tests>"] [-a <PARA_ASIL_TARGET>]
 #   -s  added to the seed of every run, so another offset gives another random regression
 #   -r  take the m_qspi*.sv files from this folder (an RTL copy, for example a mutant)
-#   -a  safety level of the build, default 0; 1 runs the same tests as TEST-022
-#   -c  subset of: def wide max min noxip big d2   -t  subset of: 1 2 ... 21, with -a 1 also 23 ... 28, 31, 32
+#   -a  safety level of the build, default 0; 1 and 2 run the same tests as TEST-022
+#   -c  subset of: def wide max min noxip big d2   -t  subset of: 1 2 ... 21, with -a 1 also 23 ... 28, 31, 32, with -a 2 also 29, 30
 # Output: <out>/summary.log (date, tool, commit, seeds, one line per run, merged coverage) and one
 # log per run. Exit status 0 only when every run passed and no coverage bin is empty (the bin check
 # needs the full set, so it is skipped with -c or -t).
@@ -17,6 +17,7 @@ while [ $# -gt 0 ]; do case "$1" in
   -c) CFGS=$2; FULL=0 ;; -t) TESTS=$2; FULL=0 ;; *) echo "unknown argument $1"; exit 2 ;; esac; shift 2; done
 # With a safety level the fault tests run too. TEST-022 is the set 1 to 20 with that level.
 BASE="20 19 17 18 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 21"; [ "$ASIL" = 0 ] || BASE="24 32 25 $BASE 23 26 27 28 31"
+[ "$ASIL" != 2 ] || BASE="$BASE 29 30"
 [ -n "$TESTS" ] || TESTS=$BASE
 mkdir -p "$OUT" || exit 2; OUT=$(cd "$OUT" && pwd); rm -f "$OUT"/*.t*.log "$OUT"/*.vvp "$OUT"/jobs
 FILES=$(tr -d '\r' < "$RTL/filelist.f" | grep '\.sv' | while read -r f; do
@@ -25,6 +26,7 @@ FILES=$(tr -d '\r' < "$RTL/filelist.f" | grep '\.sv' | while read -r f; do
 # An RTL copy without the safety parameter (specification 0.20 and older) is built with NO_ASIL.
 DEF=; grep -q PARA_ASIL_TARGET "${RTL_ARG:-$RTL}/m_qspi.sv" || DEF=-DNO_ASIL
 [ "$ASIL" = 0 ] || DEF="$DEF -DSAFE"
+[ "$ASIL" != 2 ] || DEF="$DEF -DSAFE2"
 
 # Configuration: elaboration parameters | clock set | seed | LIGHT (1 = random quarter of the matrices)
 config() { case $1 in

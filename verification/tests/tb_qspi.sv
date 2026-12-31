@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 // Requirement tests of the design specification, section 15.2: TEST-001..TEST-020 here, the safety tests in
-// tb_qspi_safety.svh (TEST-021, and with SAFE defined TEST-023..028, 031 and 032).
+// tb_qspi_safety.svh (TEST-021, and with SAFE defined TEST-023..028, 031 and 032, with SAFE2 also TEST-029 and 030).
 //   +TEST=<n> +SEED=<n> +CLK=<0..3>; +PART=<0..3> runs one SPI mode of the long matrices of
 //   TEST-001, 005, 006, 018, 019 and 020, or one section of TEST-017 (four parallel runs make the whole test); +LIGHT=1 samples a quarter of them; elaboration parameters select the DUT configuration.
 // Expected values come from the specification and the register workbook, never from the RTL.
@@ -1075,6 +1075,9 @@ module tb_qspi #(
       11: test_011; 12: test_012; 13: test_013; 14: test_014; 15: test_015; 16: test_016; 17: test_017; 18: test_018; 19: test_019; 20: test_020; 21: test_021;
 `ifdef SAFE
       23: test_023; 24: test_024; 25: test_025; 26: test_026; 27: test_027; 28: test_028; 31: test_031; 32: test_032;
+`ifdef SAFE2
+      29: test_029; 30: test_030;
+`endif
 `endif
       default: errors = errors + 1;
     endcase

@@ -5,19 +5,19 @@ Two suites: the specification tests below and the bug testcases after them.
 ## Specification tests
 
 `tb_qspi.sv` holds TEST-001..TEST-020 of specification section 15.2 and `tb_qspi_safety.svh` the safety tests TEST-021 and
-TEST-023..TEST-028, TEST-031 and TEST-032. TEST-022 is TEST-001..TEST-020 with the mechanisms built in. `run_req_tests.sh` runs them:
+TEST-023..TEST-032; TEST-029 and TEST-030 need `PARA_ASIL_TARGET` 2. TEST-022 is TEST-001..TEST-020 with the mechanisms built in. `run_req_tests.sh` runs them:
 
 ```sh
 sh verification/tests/run_req_tests.sh                     # all tests, all configurations
 sh verification/tests/run_req_tests.sh -s 100              # the same with other random seeds
 sh verification/tests/run_req_tests.sh -c def -t "1 9"     # some tests in one configuration
 sh verification/tests/run_req_tests.sh -r /path/to/rtl     # an RTL copy
-sh verification/tests/run_req_tests.sh -a 1                # PARA_ASIL_TARGET 1, with the fault injection tests
+sh verification/tests/run_req_tests.sh -a 1                # PARA_ASIL_TARGET 1 (or 2), with the fault injection tests
 ```
 
 The full set took 26 minutes with 6 parallel runs (`-j 6`) on a loaded 12-core machine. `summary.log` in the output folder names
-the date, tool, commit and seeds, and lists every run and the merged coverage. The stored runs are `../sim/req_2026-12-30_a0/summary.txt` (value 0)
-and `../sim/req_2026-12-30_a1/summary.txt` (value 1), with the rerun of two tests in `../sim/req_2026-12-30_a1/rerun_t23_t24.txt`.
+the date, tool, commit and seeds, and lists every run and the merged coverage. The stored runs are `../sim/req_2026-12-31_a0/summary.txt` (value 0),
+`../sim/req_2026-12-31_a1/summary.txt` (value 1) and `../sim/req_2026-12-31_a2/summary.txt` (value 2), with the rerun of two tests in `../sim/req_2026-12-31_a2/rerun_t25_t30.txt`.
 
 | Configuration | Parameters | Clocks APB / AXI / serial (ns) | Matrices |
 |---|---|---|---|
@@ -68,6 +68,9 @@ that the design overwrites before it has an effect must leave the result correct
 Detection check, 2026-12-30: 35 RTL copies with a deliberate fault in the safety mechanisms (one of them with two). All but one
 were reported as FAIL. The remaining one (`reg_chk_valid` without the pointer step) cannot change the result: the word it
 would check too early is checked again with the same outcome before it is used.
+
+Detection check, 2026-12-31: 26 RTL copies with one deliberate fault each, in the mechanisms that only value 2 has and in the
+logic changed for timing, were all reported as FAIL.
 
 Detection check, 2026-12-23: 17 RTL copies with one deliberate fault each (chip-select hold, output enables,
 address bytes, target word commit, partial word, head acknowledge, FIFO full, role lock, arbiter flush and priority, AXI
@@ -149,7 +152,7 @@ the target pins. Together they are the regression of the fixed bugs.
 | TC_TOP_APB_RST | `tb_qspi_top_bugs.sv` | BUG-054 | register write and read, TX FIFO write and unmapped read started 0 to 7 clock edges after the reset pins rise all complete and take effect; no added wait state later |
 | TC_TOP_TGT_FAULT | `tb_qspi_top_bugs.sv` | BUG-055 | frame done, configuration error and partial-word pulses forced in the disabled target engine during a controller command set no raw cause; the command then sets `done` only |
 | TC_TOP_TGT_EN_EDGE | `tb_qspi_top_bugs.sv` | BUG-055 | target disabled or role changed close to the end of a frame, CS rise swept in 90 steps of 1 ns for four cases: each event of the target engine still sets its cause |
-| TC_DCLS_STRUCT | run script (yosys, slang) + `dcls_check.py` | - | only with `-a 1`: each lockstep region has one clock, no latch and no synchronizer, and all its inputs come from flops or pins of the same clock |
+| TC_DCLS_STRUCT | run script (yosys, slang) + `dcls_check.py` | - | only with `-a 1` or `-a 2`: each lockstep region has one clock, no latch and no synchronizer, and all its inputs come from flops or pins of the same clock |
 | TC_TIMING_600 | `syn/run_syn.sh`, `syn/sta.py` | BUG-038..BUG-041 | no path over 1667 ps or 15 cells in three configurations |
 
 Run from any folder with Icarus Verilog in `PATH`; TC_TOP_PARAM, TC_SCAN_CONTROL, TC_DCLS_STRUCT and TC_TIMING_600 also need Yosys with the
@@ -157,7 +160,7 @@ slang plugin, and the last three Python 3 (`PYTHON=<path>` when it is not `pytho
 
 ```sh
 sh verification/tests/run_bug_tests.sh                     # all testcases, output in verification/tests/out
-sh verification/tests/run_bug_tests.sh -a 1                # the same with PARA_ASIL_TARGET 1
+sh verification/tests/run_bug_tests.sh -a 1                # the same with PARA_ASIL_TARGET 1 (or 2)
 sh verification/tests/run_bug_tests.sh TC_CMD_ONLY -o /path/to/out
 sh verification/tests/run_bug_tests.sh -r /path/to/old/rtl -old   # fail-before run on an older RTL copy
 sh verification/tests/run_bug_tests.sh TC_SDC_PERIODS -sdc /path/to/other.sdc

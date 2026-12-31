@@ -72,6 +72,10 @@ m_qspi_pad_if.sv
 m_qspi_dcls_cmp.sv
 m_qspi_dcls_serial.sv
 m_qspi_dcls_axi.sv
+m_qspi_dcls_apb.sv
+m_qspi_bus_code_apb.sv
+m_qspi_bus_code_axi.sv
+m_qspi_pad_mon.sv
 m_qspi_fault.sv
 m_qspi_err_inj.sv
 csr/m_vlsit_csr_sync.sv

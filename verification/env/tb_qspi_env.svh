@@ -50,6 +50,13 @@
 
   reg dma_tx_ack = 0, dma_rx_ack = 0; wire dma_tx_req, dma_rx_req;
   wire alarm_p, alarm_n, mon_apb, mon_axi, mon_ser;
+  // Bus codes. A test sets the *_flip masks to send a word that differs from the one its code was made for. Builds without
+  // the codes get wrong ones all the time and must ignore them.
+  `include "bus_code_model.svh"
+  reg [19:0] a_flip = 0; reg [35:0] w_flip = 0; reg [AW+IDW+13:0] ar_flip = 0; wire [7:0] apb_r_code; wire [DW/4-1:0] axi_r_code;
+  wire [7:0] a_code  = crc8({pprot, pwrite, paddr} ^ a_flip, 20) ^ ((ASIL == 2) ? 8'h00 : 8'hA5);
+  wire [7:0] w_code  = crc8({pstrb, pwdata} ^ w_flip, 36) ^ ((ASIL == 2) ? 8'h00 : 8'h5A);
+  wire [7:0] ar_code = crc8({araddr, arid, arlen, arsize, arburst, arlock} ^ ar_flip, AW + IDW + 14) ^ ((ASIL == 2) ? 8'h00 : 8'h3C);
   m_qspi #(
 `ifndef NO_ASIL
     .PARA_ASIL_TARGET(ASIL),
@@ -73,7 +80,7 @@
     .o_dma_tx_req(dma_tx_req), .i_dma_tx_ack(dma_tx_ack), .o_dma_rx_req(dma_rx_req), .i_dma_rx_ack(dma_rx_ack),
 `ifndef NO_ASIL
     .o_safety_alarm_p(alarm_p), .o_safety_alarm_n(alarm_n), .o_rst_n_apb_mon(mon_apb), .o_rst_n_axi_mon(mon_axi), .o_rst_n_serial_mon(mon_ser),
-    .i_axi_ar_code(8'd0), .o_axi_r_code(), .i_apb_a_code(8'd0), .i_apb_w_code(8'd0), .o_apb_r_code(),
+    .i_axi_ar_code(ar_code), .o_axi_r_code(axi_r_code), .i_apb_a_code(a_code), .i_apb_w_code(w_code), .o_apb_r_code(apb_r_code),
 `endif
     .o_int_qspi(irq));
 `ifdef NO_ASIL
@@ -178,6 +185,16 @@
 
   // ------------------------------------------------------------ scoreboard helpers
   integer errors = 0, checks = 0;
+  integer n_code = 0, n_code_bad = 0, k_code; reg [7:0] e_code;
+  // Every read code in every run. An empty FIFO has no defined word in simulation.
+  always @(posedge clk_apb) if (rst_n && psel && penable && pready === 1'b1 && (^prdata) !== 1'bx) begin
+    e_code = (ASIL == 2) ? crc8({pslverr, prdata}, 33) : 8'd0; n_code = n_code + 1;
+    if (apb_r_code !== e_code) begin errors = errors + 1; n_code_bad = n_code_bad + 1; if (n_code_bad < 5) $display("  CHECK FAIL %0t: APB read code %h, expected %h", $time, apb_r_code, e_code); end
+  end
+  always @(posedge clk_axi) if (rst_n && rvalid === 1'b1) for (k_code = 0; k_code < DW / 32; k_code = k_code + 1) begin
+    e_code = (ASIL == 2) ? crc8({rid, rlast, rresp, rdata[32 * k_code +: 32]}, IDW + 35) : 8'd0; n_code = n_code + 1;
+    if (axi_r_code[8 * k_code +: 8] !== e_code) begin errors = errors + 1; n_code_bad = n_code_bad + 1; if (n_code_bad < 5) $display("  CHECK FAIL %0t: AXI read code %h, expected %h", $time, axi_r_code[8 * k_code +: 8], e_code); end
+  end
   // The macro formats the message only on a mismatch; it keeps long comparisons fast.
   `define CHK(g, e, s) if ((g) !== (e)) chk(g, e, s); else checks = checks + 1
   task chk(input [31:0] got, input [31:0] exp_v, input string what);

@@ -1,0 +1,48 @@
+Specification test regression of m_qspi
+date      2027-01-01 00:42:51 +0700
+tool      Icarus Verilog version 14.0 (devel) (s20260301-1684-g435daee2c-dirty)
+commit    93a5ff7ebfd0f6a5874f0fa002569861477e06d6
+rtl       rtl/, MODIFIED:  M rtl/filelist.f  M rtl/m_qspi.sv  M rtl/m_qspi_axi_xip.sv  M rtl/m_qspi_controller_engine.sv ?? rtl/m_qspi_bus_code_apb.sv ?? rtl/m_qspi_bus_code_axi.sv ?? rtl/m_qspi_dcls_apb.sv ?? rtl/m_qspi_pad_mon.sv 
+bench     sha256 bd8e06914979f16f (tb_qspi.sv, tb_qspi_safety.svh and verification/env)
+safety    PARA_ASIL_TARGET = 2
+seed      offset 0; the seed of every run is in its line
+
+configuration test part seed clock-set result
+def    TEST-025 0    seed 1   clk 0  PASS checks 1374
+def    TEST-025 1    seed 1   clk 0  PASS checks 1619
+def    TEST-025 2    seed 1   clk 0  PASS checks 1517
+def    TEST-025 3    seed 1   clk 0  PASS checks 1726
+wide   TEST-025 0    seed 2   clk 1  PASS checks 1641
+wide   TEST-025 1    seed 2   clk 1  PASS checks 1993
+wide   TEST-025 2    seed 2   clk 1  PASS checks 1853
+wide   TEST-025 3    seed 2   clk 1  PASS checks 2014
+max    TEST-025 0    seed 3   clk 2  PASS checks 1091
+max    TEST-025 1    seed 3   clk 2  PASS checks 1537
+max    TEST-025 2    seed 3   clk 2  PASS checks 1167
+max    TEST-025 3    seed 3   clk 2  PASS checks 1402
+min    TEST-025 0    seed 4   clk 3  PASS checks 1564
+min    TEST-025 1    seed 4   clk 3  PASS checks 1824
+min    TEST-025 2    seed 4   clk 3  PASS checks 1717
+min    TEST-025 3    seed 4   clk 3  PASS checks 1912
+noxip  TEST-025 0    seed 5   clk 0  PASS checks 1069
+noxip  TEST-025 1    seed 5   clk 0  PASS checks 1270
+noxip  TEST-025 2    seed 5   clk 0  PASS checks 1171
+noxip  TEST-025 3    seed 5   clk 0  PASS checks 1338
+def    TEST-030 all  seed 1   clk 0  PASS checks 5242
+wide   TEST-030 all  seed 2   clk 1  PASS checks 7789
+max    TEST-030 all  seed 3   clk 2  PASS checks 8076
+min    TEST-030 all  seed 4   clk 3  PASS checks 6117
+noxip  TEST-030 all  seed 5   clk 0  PASS checks 4541
+
+coverage ctrl_multi 0 of 80 bins hit
+coverage ctrl_std   0 of 464 bins hit
+coverage dma        16 of 32 bins hit
+coverage event      1 of 74 bins hit
+coverage plain_spi  0 of 696 bins hit
+coverage rx_delay   0 of 96 bins hit
+coverage sclk_wait  0 of 48 bins hit
+coverage tgt        0 of 232 bins hit
+coverage xip        0 of 48 bins hit
+coverage of a run of two tests is not evaluated; the lines of the bins without a hit are left out
+checkers  SVA-001 0, APB protocol 0, SVA-002/003 0 violations over 4076 AXI read beats, 41353 APB transfers, 1430 SPI commands; SVA-004 0 violations over 119 DMA requests
+TOTAL PASS: 25 runs, 0 failed, 0 empty coverage bins

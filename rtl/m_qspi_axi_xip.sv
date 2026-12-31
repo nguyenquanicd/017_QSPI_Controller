@@ -40,7 +40,10 @@ module m_qspi_axi_xip #(
   localparam logic [31:0] LPARA_AXI_SIZE_HALF = 32'd1,
   localparam logic [31:0] LPARA_AXI_SIZE_WORD = 32'd2,
   localparam logic [31:0] LPARA_PAGE_LSB = 32'd12,
-  localparam logic [31:0] LPARA_SPAN_W = 32'd17,
+  localparam logic [31:0] LPARA_SPAN_W = 32'd16,
+  localparam logic [31:0] LPARA_SPAN_LOW_W = 32'd3,
+  localparam logic [31:0] LPARA_SPAN_MID_W = 32'd3,
+  localparam logic [31:0] LPARA_SPAN_HIGH_W = 32'd7,
   localparam logic [31:0] LPARA_CMD_ADDR_LSB = 32'd40,
   localparam logic [31:0] LPARA_AXI_ADDR_W_MINUS_ONE = 32'd31,
   localparam logic [31:0] LPARA_CMD_DATA_W = 32'd140,
@@ -172,7 +175,13 @@ module m_qspi_axi_xip #(
   logic reg_ar_profile_ok;
   logic reg_ar_base_ok;
   logic [LPARA_SPAN_W-1:0] reg_ar_last_byte;
-  logic [LPARA_SPAN_W-1:0] reg_ar_end_low;
+  logic [LPARA_PAGE_LSB:0] reg_ar_end_low;
+  logic [LPARA_SPAN_LOW_W:0] w_ar_sum_low;
+  logic [LPARA_SPAN_MID_W:0] w_ar_sum_mid0;
+  logic [LPARA_SPAN_MID_W:0] w_ar_sum_mid1;
+  logic [LPARA_SPAN_MID_W:0] w_ar_sum_mid;
+  logic [LPARA_SPAN_HIGH_W-1:0] w_ar_high;
+  logic [LPARA_SPAN_HIGH_W-1:0] w_ar_high_inc;
   logic [1:0] w_cmd_addr_bytes;
   logic w_ar_accept;
   logic w_ar_aligned;
@@ -216,9 +225,20 @@ module m_qspi_axi_xip #(
     w_ar_end_addr = {1'b0, reg_rsp_addr[PARA_AXI_ADDR_W-1:LPARA_PAGE_LSB],
                      reg_ar_end_low[LPARA_PAGE_LSB-1:0]};
     w_ar_bad = ~reg_ar_profile_ok | ~reg_ar_base_ok | (PARA_XIP_SIZE_BYTES == 32'd0) |
-               (reg_ar_end_low[LPARA_SPAN_W-1:LPARA_PAGE_LSB] != '0) |
+               reg_ar_end_low[LPARA_PAGE_LSB] |
                (w_ar_end_addr >= w_xip_limit);
   end
+
+  // Offset of the last byte in the page, with the carry out of the page. A burst that passes the
+  // profile check has at most 16 beats of 4 bytes, so only the six low bits of its length count; a
+  // longer burst is refused by that check. The middle and the upper part are ready for both values
+  // of their carry, and the carry only selects.
+  assign w_ar_sum_low  = {1'b0, reg_rsp_addr[2:0]} + {1'b0, reg_ar_last_byte[2:0]};
+  assign w_ar_sum_mid0 = {1'b0, reg_rsp_addr[5:3]} + {1'b0, reg_ar_last_byte[5:3]};
+  assign w_ar_sum_mid1 = {1'b0, reg_rsp_addr[5:3]} + {1'b0, reg_ar_last_byte[5:3]} + 4'd1;
+  assign w_ar_sum_mid  = w_ar_sum_low[LPARA_SPAN_LOW_W] ? w_ar_sum_mid1 : w_ar_sum_mid0;
+  assign w_ar_high     = {1'b0, reg_rsp_addr[LPARA_PAGE_LSB-1:6]};
+  assign w_ar_high_inc = w_ar_high + 7'd1;
 
   // Every accepted read address passes the three check steps; the configuration that applies to it
   // is captured with the address.
@@ -251,11 +271,12 @@ module m_qspi_axi_xip #(
       reg_ar_base_ok <= ({1'b0, reg_rsp_addr} >= w_xip_base);
       // Offset of the last byte: beats times beat bytes, minus one.
       case (reg_req_size)
-        LPARA_AXI_SIZE_BYTE[2:0]: reg_ar_last_byte <= {9'd0, reg_req_len};
-        LPARA_AXI_SIZE_HALF[2:0]: reg_ar_last_byte <= {8'd0, reg_req_len, 1'b1};
-        default:                  reg_ar_last_byte <= {7'd0, reg_req_len, 2'b11};
+        LPARA_AXI_SIZE_BYTE[2:0]: reg_ar_last_byte <= {8'd0, reg_req_len};
+        LPARA_AXI_SIZE_HALF[2:0]: reg_ar_last_byte <= {7'd0, reg_req_len, 1'b1};
+        default:                  reg_ar_last_byte <= {6'd0, reg_req_len, 2'b11};
       endcase
-      reg_ar_end_low <= {5'd0, reg_rsp_addr[LPARA_PAGE_LSB-1:0]} + reg_ar_last_byte;
+      reg_ar_end_low <= {(w_ar_sum_mid[LPARA_SPAN_MID_W] ? w_ar_high_inc : w_ar_high),
+                         w_ar_sum_mid[LPARA_SPAN_MID_W-1:0], w_ar_sum_low[LPARA_SPAN_LOW_W-1:0]};
     end
   end
 
@@ -368,7 +389,7 @@ module m_qspi_axi_xip #(
         };
         3'b01?: reg_req_cmd_data[LPARA_CMD_ADDR_LSB +: LPARA_FLASH_ADDR_W] <=
                   reg_rsp_addr[31:0] - PARA_XIP_BASE_ADDR;
-        3'b001: reg_req_cmd_data[15:0] <= reg_ar_last_byte[15:0] + 16'd1;
+        3'b001: reg_req_cmd_data[15:0] <= reg_ar_last_byte + 16'd1;
         default: reg_req_cmd_data <= reg_req_cmd_data;
       endcase
       if (reg_req_pending && i_xip_req_ready)

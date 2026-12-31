@@ -94,6 +94,11 @@ module tb_qspi_top_bugs;
 `ifndef ASIL
 `define ASIL 0
 `endif
+  `include "bus_code_model.svh"
+  // Codes of the ASIL D build; the other builds ignore them.
+  wire [7:0] a_code  = crc8({3'b000, pwrite, paddr}, 20);
+  wire [7:0] w_code  = crc8({4'hF, pwdata}, 36);
+  wire [7:0] ar_code = crc8({araddr, 1'b0, arlen, arsize, 2'b01, 1'b0}, 47);
   m_qspi #(
 `ifndef NO_ASIL
     .PARA_ASIL_TARGET   (`ASIL),
@@ -128,7 +133,7 @@ module tb_qspi_top_bugs;
 `endif
 `ifndef NO_ASIL
     .o_safety_alarm_p(), .o_safety_alarm_n(), .o_rst_n_apb_mon(), .o_rst_n_axi_mon(), .o_rst_n_serial_mon(),
-    .i_axi_ar_code(8'd0), .o_axi_r_code(), .i_apb_a_code(8'd0), .i_apb_w_code(8'd0), .o_apb_r_code(),
+    .i_axi_ar_code(ar_code), .o_axi_r_code(), .i_apb_a_code(a_code), .i_apb_w_code(w_code), .o_apb_r_code(),
 `endif
     .o_int_qspi(irq));
 
@@ -768,7 +773,7 @@ module tb_qspi_top_bugs;
         #1; psel = 1'b0; penable = 1'b0; pwrite = 1'b0;
         $display("  [apb reset] case %0d after edge %0d: %s, %0d ACCESS cycles", i, k, seen_bad ? "no PREADY" : "done", used);
         expect_eq(seen_bad, 0, "missing PREADY after reset");
-        if (k == 7) expect_eq(used, (i < 2) ? 2 : 1, "ACCESS cycles of a transfer long after the reset");
+        if (k == 7) expect_eq(used, ((i < 2) ? 2 : 1) + (`ASIL == 2), "ACCESS cycles of a transfer long after the reset");
         if (!seen_bad) begin
           expect_eq(v2, (i == 3) ? 1 : 0, "PSLVERR after reset");
           if (i == 1) expect_eq(v, QSPI_ID, "identification register after reset");

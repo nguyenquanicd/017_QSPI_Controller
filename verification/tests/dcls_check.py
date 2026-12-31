@@ -1,5 +1,5 @@
-"""Check the structure of the lockstep regions of m_qspi (PARA_ASIL_TARGET 1).
-usage: dcls_check.py <flattened yosys JSON, not optimised across the regions>
+"""Check the structure of the lockstep regions of m_qspi (PARA_ASIL_TARGET 1 and 2).
+usage: dcls_check.py <flattened yosys JSON, not optimised across the regions> [<PARA_ASIL_TARGET>]
 Rules: every region has one clock; no synchroniser cell and no latch is inside; every region input
 starts, through logic only, at flops of the same clock or at top-level ports of the same clock domain."""
 import sys, json, collections
@@ -10,6 +10,7 @@ m['cells'] = {n.replace('$flatten', '').replace('\\', ''): c for n, c in m['cell
 # The two scan pins are constant outside scan test. They reach the regions through the reset multiplexers.
 SCAN = ('i_scan_mode', 'i_rst_n_scan')
 REG = {'gen_safe.u_dcls_serial.': ('i_clk_serial', SCAN), 'gen_safe.u_dcls_axi.': ('i_clk_axi', ('i_axi_',) + SCAN)}
+if sys.argv[2:] == ['2']: REG['gen_safe.gen_asil_d.u_dcls_apb.'] = ('i_clk_apb', ('i_apb_', 'i_dma_') + SCAN)
 port = {b: p for p, v in m['ports'].items() if v['direction'] == 'input' for b in v['bits']}
 drv = {b: (n, c) for n, c in m['cells'].items() for p, bits in c['connections'].items()
        if c['port_directions'][p] == 'output' for b in bits}

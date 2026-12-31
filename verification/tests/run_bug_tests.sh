@@ -16,7 +16,7 @@
 #   TC_TOP_XIP_CDC TC_TOP_CTRL_CDC (built with cdc_jitter_cells.sv in place of VLSIT_CELL_SYNC_2FF_RN)
 # Structural checks: TC_CDC_SYNC_CELLS (no plain-flop synchroniser), TC_NO_LATCH (no latch),
 #   TC_TIMING_600 (syn/run_syn.sh: 600 MHz and 15 cells per path, needs yosys and Python),
-#   TC_DCLS_STRUCT (dcls_check.py, only with -a 1: each lockstep region has one clock, no
+#   TC_DCLS_STRUCT (dcls_check.py, only with -a 1 and 2: each lockstep region has one clock, no
 #   synchroniser and no latch, and its inputs come from flops or ports of that clock),
 #   TC_SDC_PERIODS (constraints/m_qspi.sdc loaded by sdc_check.tcl with tclsh),
 #   TC_AFIFO_PIN (checked-out 001_AsyncGrayFIFO commit equals the pin in rtl/filelist.f)
@@ -135,7 +135,7 @@ simplemap
 flatten
 write_json $J.json
 Y
-    { yosys -Q -q "$J.ys" && "${PYTHON:-python}" "$HERE/dcls_check.py" "$J.json"; } > "$LOG" 2>&1
+    { yosys -Q -q "$J.ys" && "${PYTHON:-python}" "$HERE/dcls_check.py" "$J.json" $ASIL; } > "$LOG" 2>&1
     if grep -q '^DCLS_CHECK PASS' "$LOG"; then R="TEST $TC PASS"; else R="TEST $TC FAIL (see $LOG)"; fi
     echo "$R" >> "$LOG"
   elif [ "$TC" = "TC_FILELIST" ]; then
@@ -187,7 +187,7 @@ Y
       "bad AXI_DATA_W=256" "bad AXI_ID_W=0" "bad AXI_ID_W=17" "bad AXI_MAX_BURST=0" "bad AXI_MAX_BURST=17" \
       "bad NUM_CS=0" "bad NUM_CS=17" "bad FIFO_DEPTH=1" "bad FIFO_DEPTH=3" "bad FIFO_DEPTH=24" \
       "bad XIP_SIZE_BYTES=32'h80000001 XIP_BASE_ADDR=32'h80000000" \
-      ${AG:+"bad ASIL_TARGET=2" "bad ASIL_TARGET=3" "ok ASIL_TARGET=1"} \
+      ${AG:+"bad ASIL_TARGET=3" "ok ASIL_TARGET=1" "ok ASIL_TARGET=2"} \
       "ok AXI_ADDR_W=32 AXI_DATA_W=32 AXI_ID_W=1 AXI_MAX_BURST=1 NUM_CS=1 FIFO_DEPTH=2" \
       "ok AXI_ADDR_W=64 AXI_DATA_W=128 AXI_ID_W=16 AXI_MAX_BURST=16 NUM_CS=16 FIFO_DEPTH=64" \
       "ok XIP_SIZE_BYTES=32'h80000000 XIP_BASE_ADDR=32'h80000000"; do
@@ -219,7 +219,7 @@ Y
              $AFIFO $WS/000_Common/rtl_cells/VLSIT_CELL_SYNC_2FF_SN.sv \
              $WS/000_Common/rtl_cells/VLSIT_CELL_MUX2.sv $(ls "$RTL"/m_qspi_async_fifo.sv "$RTL"/m_qspi_fifo_mem.sv 2>/dev/null) "$RTL/m_qspi_target_engine.sv" > "$LOG" 2>&1 ;;
       top) F="$TOP_FILES"; case "$TC" in TC_TOP_XIP_CDC|TC_TOP_CTRL_CDC) F="$JIT_FILES" ;; esac
-           iverilog -g2012 $DEF -s tb_qspi_top_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_top_bugs.sv" \
+           iverilog -g2012 $DEF -I "$HERE/../env" -s tb_qspi_top_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_top_bugs.sv" \
              $F > "$LOG" 2>&1 ;;
       *)   iverilog -g2012 $DEF -s tb_qspi_ctrl_engine_bugs -o "$OUT/$TC.vvp" "$HERE/tb_qspi_ctrl_engine_bugs.sv" \
              $(ls "$RTL"/m_qspi_controller_engine.sv "$RTL"/m_qspi_rx_sampler.sv 2>/dev/null) > "$LOG" 2>&1 ;;

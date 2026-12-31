@@ -44,8 +44,7 @@ module m_qspi #(
   // Parameter unit: count
   parameter logic [31:0] PARA_FIFO_DEPTH = 32'd16,
   // Parameter Description: set of safety mechanisms in the build.
-  // Parameter values: 0 none, 1 ASIL B set; default is 0. Value 2, the ASIL D set, is not
-  // available yet and stops the elaboration.
+  // Parameter values: 0 none, 1 ASIL B set, 2 ASIL D set; default is 0.
   // Parameter unit: none
   parameter logic [31:0] PARA_ASIL_TARGET = 32'd0,
   localparam logic [31:0] LPARA_XIP_LEN_W = 32'd8,
@@ -77,7 +76,8 @@ module m_qspi #(
   // Safety builds add codes at the upper end of each bundle and FIFO word that crosses between the
   // clock domains, and send the AXI watchdog limit with the XIP profile.
   localparam logic [31:0] LPARA_ASIL_NONE = 32'd0,
-  localparam logic [31:0] LPARA_ASIL_MAX = 32'd1,
+  localparam logic [31:0] LPARA_ASIL_D = 32'd2,
+  localparam logic [31:0] LPARA_ASIL_MAX = 32'd2,
   localparam logic [31:0] LPARA_SAFE = (PARA_ASIL_TARGET != LPARA_ASIL_NONE) ? 32'd1 : 32'd0,
   localparam logic [31:0] LPARA_CRC16_W = LPARA_SAFE * 32'd16,
   localparam logic [31:0] LPARA_CRC8_W = LPARA_SAFE * 32'd8,
@@ -89,25 +89,27 @@ module m_qspi #(
   localparam logic [31:0] LPARA_XIP_REQ_BUS_W = LPARA_XIP_REQ_DATA_W + 32'd2 * LPARA_CRC16_W,
   localparam logic [31:0] LPARA_XIP_RSP_BUS_W = LPARA_XIP_RSP_DATA_W + LPARA_CRC8_W,
   localparam logic [31:0] LPARA_FIFO_BUS_W = LPARA_FIFO_DATA_W + LPARA_CRC8_W,
-  // Detectors of each clock domain, and those that exist in the ASIL B set, in the order
-  // {APB, AXI, serial} of the safety section.
+  // Detectors of each clock domain, and those that exist in the build, in the order {APB, AXI,
+  // serial} of the safety section. The ASIL D set has all of them.
   localparam logic [31:0] LPARA_CHK_SER_W = 32'd7,
   localparam logic [31:0] LPARA_CHK_AXI_W = 32'd5,
   localparam logic [31:0] LPARA_CHK_APB_W = 32'd6,
-  localparam logic [31:0] LPARA_PRESENT = 32'h0001_B7BF,
-  // Mechanism bits of the register qspi_safe_cap in the ASIL B set.
-  localparam logic [31:0] LPARA_MECHANISMS = 32'h0000_065F,
+  localparam logic [31:0] LPARA_PRESENT = (PARA_ASIL_TARGET == LPARA_ASIL_D) ? 32'h0003_FFFF :
+                                                                               32'h0001_B7BF,
+  // Mechanism bits of the register qspi_safe_cap in the ASIL D and in the ASIL B set.
+  localparam logic [31:0] LPARA_MECHANISMS = (PARA_ASIL_TARGET == LPARA_ASIL_D) ? 32'h0000_0FEF :
+                                                                                  32'h0000_065F,
   // Widths of a CRC-8, a CRC-16, the two CRC-16 of an XIP request and a time limit, and of the
   // nets that end in the safety section when it is not built.
   localparam logic [31:0] LPARA_CODE_W = 32'd8,
   localparam logic [31:0] LPARA_CODE2_W = 32'd16,
   localparam logic [31:0] LPARA_CODES_W = 32'd32,
   localparam logic [31:0] LPARA_WDT_W = 32'd24,
-  localparam logic [31:0] LPARA_UNUSED_SAFE_W = LPARA_CMD_DATA_W + 32'd104,
+  localparam logic [31:0] LPARA_UNUSED_SAFE_W = LPARA_CMD_DATA_W + 32'd128,
   // Watchdog limits after reset, 5 ms at 200 MHz AXI and 100 MHz APB.
   localparam logic [31:0] LPARA_WDT_AXI_DEF = 32'd1000000,
   localparam logic [31:0] LPARA_WDT_APB_DEF = 32'd500000,
-  // Input and output bundles of the two lockstep regions.
+  // Input and output bundles of the lockstep regions.
   localparam logic [31:0] LPARA_SER_IN_W = 32'd83 + LPARA_CMD_DATA_W + LPARA_XIP_REQ_DATA_W,
   localparam logic [31:0] LPARA_SER_OUT_W = 32'd97 + PARA_NUM_CS,
   localparam logic [31:0] LPARA_AXI_IN_W = 32'd157 + 32'd2 * PARA_AXI_ID_W + PARA_AXI_ADDR_W,
@@ -118,6 +120,8 @@ module m_qspi #(
   localparam logic [31:0] LPARA_VER_MINOR = 32'd1,
   // FIFO pointer width, and the RX fill flag at which one entry is free.
   localparam logic [31:0] LPARA_PTR_W = $clog2(PARA_FIFO_DEPTH) + 32'd1,
+  localparam logic [31:0] LPARA_APB_IN_W = 32'd332 + 32'd8 * LPARA_PTR_W,
+  localparam logic [31:0] LPARA_APB_OUT_W = 32'd332,
   localparam logic [31:0] LPARA_RX_WR_THR = PARA_FIFO_DEPTH - 32'd1
 ) (
   // APB, AXI, controller, and target clocks/resets
@@ -472,6 +476,7 @@ module m_qspi #(
   logic w_arb_owner_xip;
   logic w_arb_cmd_start;
   logic [LPARA_CMD_DATA_W-1:0] w_arb_cmd_data;
+  logic w_eng_sclk;
   logic [PARA_NUM_CS-1:0] w_ctrl_cs_n;
   logic [3:0] w_mux_io_oe;
   logic w_smp_clr;
@@ -529,6 +534,11 @@ module m_qspi #(
   logic w_safe_rx_err_apb;
   logic w_cfg_refresh;
   logic w_ctrl_refresh;
+
+  // Interconnect declarations: select and address of the APB decode. With the bus codes they come
+  // one cycle after the bus, from flops and after the check.
+  logic w_dec_psel;
+  logic [15:0] w_dec_paddr;
 
   // Interconnect declarations: safety registers.
   logic [15:0] w_csr_paddr_map;
@@ -594,6 +604,9 @@ module m_qspi #(
   assign w_xip_rsp_wr_bus[LPARA_XIP_RSP_DATA_W-1:0] = w_xip_rsp_data_chk;
   assign w_xip_rsp_fifo_data_axi = w_xip_rsp_rd_bus[LPARA_XIP_RSP_DATA_W-1:0];
 
+  // The serial clock goes from its flop to the pad without logic.
+  assign o_clk_spi_ctrl = w_eng_sclk;
+
   // Elaboration-time checks of every section 8 parameter range (BUG-029).
   // An illegal value selects a module that does not exist on purpose, so the tool stops with an
   // unknown-module error that names the parameter. Do not add these modules to a filelist.
@@ -630,7 +643,7 @@ module m_qspi #(
       m_qspi_illegal_para_xip_size_bytes u_illegal_para_xip_size_bytes ();
     end
     if (PARA_ASIL_TARGET > LPARA_ASIL_MAX) begin : gen_err_asil_target
-      // PARA_ASIL_TARGET must be 0 or 1 until the ASIL D set is available.
+      // PARA_ASIL_TARGET must be 0, 1 or 2.
       m_qspi_illegal_para_asil_target u_illegal_para_asil_target ();
     end
   endgenerate
@@ -770,10 +783,10 @@ module m_qspi #(
   m_qspi_apb_decode u_apb_decode (
     .i_clk_apb           (i_clk_apb),
     .i_rst_n_apb         (w_rst_n_apb),
-    .i_apb_psel          (i_apb_psel),
+    .i_apb_psel          (w_dec_psel),
     .i_apb_penable       (i_apb_penable),
     .i_apb_pwrite        (i_apb_pwrite),
-    .i_apb_paddr         (i_apb_paddr),
+    .i_apb_paddr         (w_dec_paddr),
     .i_apb_pwdata        (i_apb_pwdata),
     .i_apb_pstrb         (i_apb_pstrb),
     .i_apb_pprot         (i_apb_pprot),
@@ -1551,7 +1564,7 @@ module m_qspi #(
     .o_smp_lanes     (w_smp_lanes),
     .o_smp_lsb_first (w_smp_lsb_first),
     .i_rx_acc        (w_rx_acc),
-    .o_clk_spi_ctrl  (o_clk_spi_ctrl),
+    .o_clk_spi_ctrl  (w_eng_sclk),
     .o_spi_cs_ctrl_n (w_ctrl_cs_n),
     .o_spi_io_o      (w_ctrl_io_o),
     .o_spi_io_oe     (w_ctrl_io_oe),
@@ -1571,8 +1584,9 @@ module m_qspi #(
     .o_rx_acc       (w_rx_acc)
   );
 
-  // Safety mechanisms of the ASIL B set. The checks stand beside the functional blocks; the outputs
-  // of those blocks do not pass through them. Vectors of detectors are ordered as follows:
+  // Safety mechanisms of the ASIL B and the ASIL D set. The checks stand beside the functional
+  // blocks; the outputs of those blocks do not pass through them. Vectors of detectors are ordered
+  // as follows:
   //   serial {pad, capture, dcls_ser, crc_ctrl, crc_req, crc_cmd, edc_tx}
   //   AXI    {bus_axi, wdt_axi, dcls_axi, crc_cfg, edc_xip}
   //   APB    {bus_apb, csr, wdt_apb, dcls_apb, crc_rsp, edc_rx}
@@ -1593,6 +1607,9 @@ module m_qspi #(
       logic w_fatal_wdt_axi;
       logic w_fatal_wdt_apb;
       logic w_fatal_csr;
+      logic w_fatal_pad;
+      logic w_fatal_dcls_apb;
+      logic w_ar_code_bad;
 
       // Register value of the mechanisms and the resets for the monitor of the SoC.
       assign w_safe_mechanisms = LPARA_MECHANISMS[11:0];
@@ -1818,7 +1835,7 @@ module m_qspi #(
         .o_cmd_code    (w_xip_cmd_code),
         .o_req_code    (w_xip_req_code),
         .i_xip_en      (w_cfg_axi_bus[34]),
-        .i_ar_code_bad (1'b0),
+        .i_ar_code_bad (w_ar_code_bad),
         .i_fail        (w_fail_axi),
         .o_xip_en      (w_xip_en_axi),
         .i_inject      (w_inj_axi[1]),
@@ -1875,7 +1892,7 @@ module m_qspi #(
       assign w_ser_out = {
         w_xip_req_ready_serial, w_xip_rsp_push_serial, w_xip_rsp_data_serial, w_ind_cmd_ready_serial,
         w_ind_rsp_valid_serial, w_ind_rsp_data_serial, w_ctrl_tx_pop, w_ctrl_rx_push, w_eng_rx_data,
-        w_smp_clr, w_smp_en, w_smp_lanes, w_smp_lsb_first, o_clk_spi_ctrl, w_ctrl_cs_n, w_ctrl_io_o,
+        w_smp_clr, w_smp_en, w_smp_lanes, w_smp_lsb_first, w_eng_sclk, w_ctrl_cs_n, w_ctrl_io_o,
         w_ctrl_io_oe, w_ctrl_event_src, w_ctrl_busy_serial, w_arb_owner_xip, w_arb_cmd_start
       };
 
@@ -1958,7 +1975,7 @@ module m_qspi #(
         .o_fatal  (w_fatal_wdt_apb)
       );
 
-      // ---------------------------------------------------------------- SM-08: registers
+      // ---------------------------------------------------------------- SM-08, SM-09: registers
       logic [511:0] w_guard_regs;
 
       // Register fields at their register positions, first register at the right.
@@ -1987,7 +2004,7 @@ module m_qspi #(
       };
 
       m_qspi_csr_guard #(
-        .PARA_COPY (32'd0)
+        .PARA_COPY ((PARA_ASIL_TARGET == LPARA_ASIL_D) ? 32'd1 : 32'd0)
       ) u_csr_guard (
         .i_clk_apb   (i_clk_apb),
         .i_rst_n_apb (w_rst_n_apb),
@@ -2034,16 +2051,151 @@ module m_qspi #(
         .o_event_dst (w_safe_rx_err_apb)
       );
 
-      // The ASIL B set has no pad monitor, no APB lockstep and no bus codes.
-      assign w_alarm_serial[6] = 1'b0;
-      assign w_alarm_axi[4] = 1'b0;
-      assign w_alarm_apb[2] = 1'b0;
-      assign w_alarm_apb[5] = 1'b0;
+      if (PARA_ASIL_TARGET == LPARA_ASIL_D) begin : gen_asil_d
 
-      // Injection requests of the checkers that this set does not have.
-      logic [3:0] w_unused_inj;
-      // Kept visible for the ASIL D set.
-      assign w_unused_inj = {w_inj_serial[6], w_inj_axi[4], w_inj_apb[5], w_inj_apb[2]};
+        // -------------------------------------------------------------- SM-10B: APB lockstep
+        logic [LPARA_APB_IN_W-1:0] w_apb_in;
+        logic [LPARA_APB_OUT_W-1:0] w_apb_out;
+
+        // Inputs and outputs of the region, in the order of the lists in m_qspi_dcls_apb.
+        assign w_apb_in = {
+          w_dec_psel, i_apb_penable, i_apb_pwrite, w_dec_paddr, i_apb_pwdata, i_apb_pstrb,
+          i_apb_pprot, w_csr_pready, w_csr_prdata, w_csr_pslverr, w_apb_tx_full, w_apb_rx_empty,
+          w_apb_rx_data, w_apb_rx_bad, w_qspi_ctrl_role, w_tgt_cs_active_apb, w_tgt_head_full,
+          w_qspi_cmd_start, w_ind_ctrl_en, w_qspi_ctrl_cpol, w_qspi_ctrl_cpha,
+          w_qspi_ctrl_lsb_first, w_qspi_clkdiv_divisor, w_cs_cfg_cs_setup, w_cs_cfg_cs_hold,
+          w_cs_cfg_cs_high, w_cs_cfg_cs_sel, w_qspi_frame_word_len_m1, w_io_cfg_rx_delay,
+          w_qspi_cmd_format, w_qspi_cmd_opcode, w_qspi_addr_addr, w_qspi_cmd_addr_bytes,
+          w_qspi_cmd_dummy_cyc, w_qspi_cmd_rd, w_qspi_cmd_no_opcode, w_qspi_cmd_duplex,
+          w_io_cfg_sclk_wait, w_qspi_len_byte_count, w_ind_cmd_ready_apb, w_ind_rsp_valid_apb,
+          w_ind_rsp_chk_apb, w_fail_apb, w_ctrl_busy_apb, w_target_apb, w_xip_active_apb,
+          w_ctrl_event_apb, w_safe_rx_err_apb, w_role_veto_event, w_tgt_frame_done,
+          w_tgt_frame_cfg_err, w_tgt_rx_partial_err, w_tgt_err_tgl_apb,
+          {w_irq_raw_fl_err, w_irq_raw_rx_err, w_irq_raw_tx_err, w_irq_raw_done},
+          {w_irq_en_fl_err, w_irq_en_rx_err, w_irq_en_tx_err, w_irq_en_done},
+          {w_irq_inj_fl_err, w_irq_inj_rx_err, w_irq_inj_tx_err, w_irq_inj_done},
+          {w_irq_en_rx_lvl, w_irq_en_tx_lvl}, {w_irq_inj_rx_lvl, w_irq_inj_tx_lvl},
+          w_ctrl_tx_apb_own, w_ctrl_tx_apb_peer, w_ctrl_rx_apb_peer, w_ctrl_rx_apb_own,
+          w_tgt_tx_apb_own, w_tgt_tx_apb_peer, w_tgt_rx_apb_peer, w_tgt_rx_apb_own,
+          w_fifo_thr_tx_thr, w_fifo_thr_rx_thr, w_dma_tx_en, w_dma_rx_en, i_dma_tx_ack,
+          i_dma_rx_ack
+        };
+        // Outputs of the main logic, in the order of the region.
+        assign w_apb_out = {
+          w_csr_psel, w_csr_penable, w_csr_pwrite, w_csr_paddr, w_csr_pwdata, w_csr_pstrb,
+          w_csr_pprot, w_apb_tx_push, w_apb_tx_data, w_apb_rx_pop, w_apb_tgt_head_push,
+          w_apb_tgt_head_data, w_role_veto, o_apb_pready, o_apb_pslverr,
+          w_ind_cmd_start_hw_we, w_ind_cmd_start_hw_data, w_ind_busy_apb, w_ind_done_event_apb,
+          w_ind_err_event_apb, w_ind_cmd_valid_apb, w_ind_cmd_data_apb, w_ind_rsp_ready_apb,
+          w_irq_set, w_irq_sts, w_irq_lvl_raw, w_irq_lvl_sts, w_qspi_sts_busy, w_role_lock,
+          w_qspi_sts_err_code, o_int_qspi, w_fifo_lvl_tx_lvl, w_fifo_lvl_rx_lvl, w_tx_lvl_cond,
+          w_rx_lvl_cond, o_dma_tx_req, o_dma_rx_req
+        };
+
+        m_qspi_dcls_apb #(
+          .PARA_PTR_W (LPARA_PTR_W)
+        ) u_dcls_apb (
+          .i_clk_apb       (i_clk_apb),
+          .i_rst_n_apb     (w_rst_n_apb),
+          .i_scan_mode     (i_scan_mode),
+          .i_rst_n_scan    (i_rst_n_scan),
+          .i_in            (w_apb_in),
+          .i_main_out      (w_apb_out),
+          .i_main_prdata   (o_apb_prdata),
+          .i_main_window   ({w_dec_paddr[12], w_dec_paddr[3]}),
+          .i_main_rx_empty (w_apb_rx_empty),
+          .i_inject        (w_inj_apb[2]),
+          .o_alarm         (w_alarm_apb[2]),
+          .o_fatal         (w_fatal_dcls_apb)
+        );
+
+        // -------------------------------------------------------------- SM-11: bus codes
+        m_qspi_bus_code_apb u_bus_code_apb (
+          .i_clk_apb       (i_clk_apb),
+          .i_rst_n_apb     (w_rst_n_apb),
+          .i_apb_psel      (i_apb_psel),
+          .i_apb_penable   (i_apb_penable),
+          .i_apb_pwrite    (i_apb_pwrite),
+          .i_apb_paddr     (i_apb_paddr),
+          .i_apb_pwdata    (i_apb_pwdata),
+          .i_apb_pstrb     (i_apb_pstrb),
+          .i_apb_pprot     (i_apb_pprot),
+          .i_apb_a_code    (i_apb_a_code),
+          .i_apb_w_code    (i_apb_w_code),
+          .i_apb_pready    (o_apb_pready),
+          .i_apb_pslverr   (o_apb_pslverr),
+          .o_apb_r_code    (o_apb_r_code),
+          .o_psel          (w_dec_psel),
+          .o_paddr         (w_dec_paddr),
+          .i_csr_psel      (w_csr_psel),
+          .i_csr_prdata    (w_csr_prdata),
+          .i_rx_data       (w_apb_rx_data),
+          .i_tgt_head_full (w_tgt_head_full),
+          .i_inject        (w_inj_apb[5]),
+          .o_alarm         (w_alarm_apb[5])
+        );
+
+        m_qspi_bus_code_axi #(
+          .PARA_AXI_ADDR_W (PARA_AXI_ADDR_W),
+          .PARA_AXI_DATA_W (PARA_AXI_DATA_W),
+          .PARA_AXI_ID_W   (PARA_AXI_ID_W)
+        ) u_bus_code_axi (
+          .i_clk_axi     (i_clk_axi),
+          .i_rst_n_axi   (w_rst_n_axi),
+          .i_axi_araddr  (i_axi_araddr),
+          .i_axi_arid    (i_axi_arid),
+          .i_axi_arlen   (i_axi_arlen),
+          .i_axi_arsize  (i_axi_arsize),
+          .i_axi_arburst (i_axi_arburst),
+          .i_axi_arlock  (i_axi_arlock),
+          .i_axi_arvalid (i_axi_arvalid),
+          .i_axi_arready (o_axi_arready),
+          .i_axi_ar_code (i_axi_ar_code),
+          .i_axi_rid     (o_axi_rid),
+          .i_axi_rdata   (o_axi_rdata),
+          .i_axi_rresp   (o_axi_rresp),
+          .i_axi_rlast   (o_axi_rlast),
+          .o_axi_r_code  (o_axi_r_code),
+          .i_inject      (w_inj_axi[4]),
+          .o_ar_code_bad (w_ar_code_bad),
+          .o_alarm       (w_alarm_axi[4])
+        );
+
+        // -------------------------------------------------------------- SM-14: pad monitor
+        m_qspi_pad_mon #(
+          .PARA_NUM_CS (PARA_NUM_CS)
+        ) u_pad_mon (
+          .i_clk_serial   (i_clk_serial),
+          .i_rst_n_serial (w_rst_n_serial),
+          .i_engine       ({w_eng_sclk, w_ctrl_cs_n, w_ctrl_io_o, w_ctrl_io_oe}),
+          .i_pads         ({o_clk_spi_ctrl, o_spi_cs_ctrl_n, o_spi_io_o, o_spi_io_oe}),
+          .i_busy         (w_ctrl_busy_serial),
+          .i_fail         (w_fail_serial),
+          .i_inject       (w_inj_serial[6]),
+          .o_alarm        (w_alarm_serial[6]),
+          .o_fatal        (w_fatal_pad)
+        );
+
+      end else begin : gen_asil_b
+        // The ASIL B set has no pad monitor, no APB lockstep and no bus codes.
+        assign w_alarm_serial[6] = 1'b0;
+        assign w_alarm_axi[4] = 1'b0;
+        assign w_alarm_apb[2] = 1'b0;
+        assign w_alarm_apb[5] = 1'b0;
+        assign w_fatal_pad = 1'b0;
+        assign w_fatal_dcls_apb = 1'b0;
+        assign w_ar_code_bad = 1'b0;
+        assign w_dec_psel = i_apb_psel;
+        assign w_dec_paddr = i_apb_paddr;
+        assign o_axi_r_code = '0;
+        assign o_apb_r_code = 8'd0;
+
+        // Inputs that only the ASIL D set uses.
+        logic [27:0] w_unused_asil_d;
+        // No function, only the end of these nets.
+        assign w_unused_asil_d = {w_inj_serial[6], w_inj_axi[4], w_inj_apb[5], w_inj_apb[2],
+                                  i_axi_ar_code, i_apb_a_code, i_apb_w_code};
+      end
 
       // -------------------------------------------------------------- SM-12: alarms and self-test
       m_qspi_fault #(
@@ -2058,11 +2210,11 @@ module m_qspi #(
         .i_clk_serial     (i_clk_serial),
         .i_rst_n_serial   (w_rst_n_serial),
         .i_alarm_serial   (w_alarm_serial),
-        .i_fatal_serial   ({w_fatal_dcls_ser, 1'b0}),
+        .i_fatal_serial   ({w_fatal_dcls_ser, w_fatal_pad}),
         .i_alarm_axi      (w_alarm_axi),
         .i_fatal_axi      ({w_fatal_dcls_axi, w_fatal_wdt_axi}),
         .i_alarm_apb      (w_alarm_apb),
-        .i_fatal_apb      ({1'b0, w_fatal_wdt_apb, w_fatal_csr}),
+        .i_fatal_apb      ({w_fatal_dcls_apb, w_fatal_wdt_apb, w_fatal_csr}),
         .o_fail_serial    (w_fail_serial),
         .o_fail_axi       (w_fail_axi),
         .o_fail_apb       (w_fail_apb),
@@ -2141,6 +2293,10 @@ module m_qspi #(
       assign w_err_inj_armed = 1'b0;
       assign w_err_inj_refused = 1'b0;
       assign w_safe_mechanisms = 12'd0;
+      assign w_dec_psel = i_apb_psel;
+      assign w_dec_paddr = i_apb_paddr;
+      assign o_axi_r_code = '0;
+      assign o_apb_r_code = 8'd0;
       assign o_safety_alarm_p = 1'b0;
       assign o_safety_alarm_n = 1'b1;
       assign o_rst_n_apb_mon = 1'b0;
@@ -2152,16 +2308,9 @@ module m_qspi #(
       // No function, only the end of these nets.
       assign w_unused_safe = {w_arb_owner_xip, w_arb_cmd_start, w_arb_cmd_data, w_cfg_dst_valid,
                                w_ctrl_dst_valid, w_wdt_axi_limit, w_wdt_apb_limit, w_alm_sts,
-                               w_err_inj_key, w_err_inj_sel};
+                               w_err_inj_key, w_err_inj_sel, i_axi_ar_code, i_apb_a_code,
+                               i_apb_w_code};
     end
   endgenerate
-
-  // The bus codes belong to the ASIL D set.
-  assign o_axi_r_code = '0;
-  assign o_apb_r_code = 8'd0;
-
-  logic [23:0] w_unused_bus_code;
-  // No function, only the end of these inputs.
-  assign w_unused_bus_code = {i_axi_ar_code, i_apb_a_code, i_apb_w_code};
 
 endmodule

@@ -60,7 +60,7 @@ reset, which section 18.2 of the specification requires.
 
 ## Proof that value 0 is unchanged
 
-Equivalence check with Yosys of the complete `m_qspi` with `PARA_ASIL_TARGET` 0 against commit `357d922`. Modules whose files are
+Equivalence check with Yosys of the complete `m_qspi` with `PARA_ASIL_TARGET` 0 against commit `c187146` (`357d922` before the history of `main` was rewritten; same content). Modules whose files are
 unchanged are black boxes: every connection to them is compared, their content is not.
 
 | Configuration | Compared points | Not proven |

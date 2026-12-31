@@ -1,12 +1,17 @@
-// Safety tests TEST-021, TEST-023 to TEST-028, TEST-031 and TEST-032 of the design specification, section 15.2.
-// TEST-022 is TEST-001 to TEST-020 with PARA_ASIL_TARGET 1, where any alarm is a failure.
+// Safety tests TEST-021 and TEST-023 to TEST-032 of the design specification, section 15.2.
+// TEST-022 is TEST-001 to TEST-020 with PARA_ASIL_TARGET 1 or 2, where any alarm is a failure.
 // Faults are put into flops and nets of the DUT with force; no other test does this.
-// SAFE is defined by run_req_tests.sh when PARA_ASIL_TARGET is not 0.
+// SAFE is defined by run_req_tests.sh when PARA_ASIL_TARGET is not 0, SAFE2 when it is 2.
   localparam [15:0] A_SCAP = 16'h44, A_ALM = 16'h48, A_KEY = 16'h4C, A_SEL = 16'h50, A_INJS = 16'h54, A_WAXI = 16'h58, A_WAPB = 16'h5C;
   localparam integer B_TX = 0, B_RX = 1, B_XIP = 2, B_CMD = 3, B_REQ = 4, B_CFG = 5, B_CTL = 6, B_RSP = 7, B_DSER = 8, B_DAXI = 9, B_DAPB = 10,
     B_WAXI = 11, B_WAPB = 12, B_CSR = 13, B_BAXI = 14, B_BAPB = 15, B_CAP = 16, B_PAD = 17;
+`ifdef SAFE2
+  localparam [17:0] PRESENT = 18'h3FFFF;              // value 2: every checker
+  localparam [31:0] SAFE_CAP = 32'h0FEF_0002;         // section 11.3, value 2
+`else
   localparam [17:0] PRESENT = 18'h13BFF;              // value 1: no APB lockstep, bus codes and pad monitor
   localparam [31:0] SAFE_CAP = 32'h065F_0001;         // section 11.3, value 1
+`endif
 
   // ---------------------------------------------------------------- TEST-021 safety parameter and registers
   task test_021;
@@ -41,6 +46,12 @@
 
 `ifdef SAFE
   `define G dut.gen_safe
+`ifdef SAFE2
+  `define D `G.gen_asil_d
+  wire dif_apb = (|`D.u_dcls_apb.u_dcls_cmp.w_diff) & `D.u_dcls_apb.u_dcls_cmp.reg_run[1] & ~`G.w_inj_apb[2];
+`else
+  wire dif_apb = 1'b0;
+`endif
   `define TXM dut.u_ctrl_tx_fifo.u_mem
   `define RXM dut.u_ctrl_rx_fifo.u_mem
   `define XPM dut.u_cdc.u_xip_rsp_fifo.u_mem
@@ -55,6 +66,7 @@
   wire pad_off = (&cs_n) & (io_oe == 4'd0);
   always @(posedge clk_ser) if (rst_n && dif_ser && !dif_on) begin dif_on = 1; t_dif = $realtime - 3.0 * Tser; end   // seen at the end of the 2-cycle delay
   always @(posedge clk_axi) if (rst_n && dif_axi && !dif_on) begin dif_on = 1; t_dif = $realtime - 3.0 * Taxi; end
+  always @(posedge clk_apb) if (rst_n && dif_apb && !dif_on) begin dif_on = 1; t_dif = $realtime - 3.0 * Tapb; end
   always @(negedge rst_n) begin dif_on = 0; t_lvl = 0; end
   always @(posedge clk_ser) if (rst_n) begin
     if (dut.w_fail_serial === 1'b1 && t_lvl == 0) begin t_lvl = $realtime; if (dif_on && $realtime - t_dif > lat_max) lat_max = $realtime - t_dif; end
@@ -221,7 +233,38 @@
   `define STUCK(sig, val, what) begin fresh; push(rnd32(0)); push(rnd32(0)); cmd(8'h02, 0, 0, 3, 32'h100, 0, 8); if (cs_any) @(negedge cs_any); #(rnd(4, 150) * Tser + 0.3); force sig = val; \
     n_bit = 0; while (dut.w_fail_serial !== 1'b1 && n_bit < 6000) begin @(posedge clk_ser); n_bit = n_bit + 1; end repeat (40) @(posedge clk_ser); \
     `CHK(dut.w_fail_serial, 1, {what, ": fail-stop reached"}); `CHK(&cs_n, 1, {what, ": chip select"}); `CHK(io_oe, 0, {what, ": drivers"}); alarm_is(1 << B_DSER, 18'h1000F, 1, what); release sig; repeat (4) @(posedge clk_ser); stopped(what, 1 << B_DSER); end
+`ifdef SAFE2
+  integer n_lv0, n_dm0, n_dm1; reg thr_full = 0;
+  // One flop fault of the APB logic while a command runs, a DMA request waits and an interrupt is injected.
+  `define DFLOP(sig, msk, what) begin flop_n = flop_n + 1; if (part < 0 || flop_n % 4 == part) begin if (dbg) $display("DFLOP %0d %0s %0t", flop_n, what, $time); fresh; n_lv0 = n_lv; n_dm0 = sva4t.n_err; n_dm1 = sva4r.n_err; wr(A_THR, 32'h0001_0000 | (thr_full ? DEPTH : DEPTH - 1)); wr(A_INJ, 15); wr(A_IOC, 32'h100); push(rnd32(0)); \
+    cmd(8'h02, 0, 0, 3, 32'h100, 0, 8); if (cs_any) @(negedge cs_any); wr(A_DMA, 1); while (dma_tx_req !== 1'b1) @(posedge clk_apb); ack_with = 1; push(rnd32(0)); while (dma_tx_req === 1'b1) @(posedge clk_apb); repeat (rnd(1, 3)) @(posedge clk_apb); #0.1; `SEU(sig, msk) \
+    n_bit = 0; while (dut.w_fail_apb !== 1'b1 && n_bit < 3000) begin @(posedge clk_apb); n_bit = n_bit + 1; end repeat (40) @(posedge clk_ser); `CHK(dut.w_fail_apb, 1, {what, ": fail-stop"}); `CHK(dut.w_fail_serial, 1, {what, ": fail-stop of the serial side"}); `CHK(pad_off, 1, {what, ": pads"}); \
+    alarm_is(1 << B_DAPB, 0, 1, what); `CHK({dma_tx_req, dma_rx_req}, 0, {what, ": DMA requests"}); n_lv = n_lv0; sva4t.n_err = n_dm0; sva4r.n_err = n_dm1; stopped(what, 1 << B_DAPB); n_lv = n_lv0; sva4t.n_err = n_dm0; sva4r.n_err = n_dm1; end end
+`endif
   task test_025; begin
+`ifdef SAFE2
+    if (part < 0 || part == 3) begin
+      fresh; #(40.0 * Tapb); `SWEEP(`D.u_dcls_apb.u_dcls_cmp.i_main_out, $bits(`D.u_dcls_apb.u_dcls_cmp.i_main_out), clk_apb, `D.u_dcls_apb.o_alarm, "APB region")
+      `CHK(dut.w_fail_apb, 1, "fail-stop from the APB region"); alarm_is(1 << B_DAPB, 0, 1, "APB region outputs"); stopped("APB region outputs");
+    end
+    `DFLOP(dut.u_indirect.reg_busy_apb, 1, "busy flag of the command")
+    `DFLOP(`D.u_dcls_apb.u_indirect.reg_busy_apb, 1, "busy flag of the command, copy")
+    `DFLOP(dut.u_indirect.reg_cmd_pending, 1, "pending flag of the command")
+    `DFLOP(dut.u_sts_irq.reg_irq_inj_d, 4, "injection edge flop")
+    `DFLOP(`D.u_dcls_apb.u_sts_irq.reg_irq_inj_d, 1, "injection edge flop of the copy")
+    `DFLOP(dut.u_sts_irq.reg_tgt_err_tgl_apb_d, 1, "target error toggle")
+    `DFLOP(dut.u_fifo_level.reg_tx_wr_bin, 1, "FIFO write count")
+    `DFLOP(`D.u_dcls_apb.u_fifo_level.reg_tx_lvl, 1, "TX level of the copy")
+    `DFLOP(dut.u_fifo_level.reg_rx_cond, 1, "RX condition")
+    `DFLOP(dut.u_dma_tx_req.reg_req, 1, "DMA TX request")
+    // The count matters only while the level asks for a request. With this threshold it always does;
+    // else a FIFO of two words is full after the second word and hides the fault.
+    thr_full = 1;
+    `DFLOP(dut.u_dma_tx_req.reg_settle_left, 1, "settling count of the DMA TX request")
+    thr_full = 0;
+    `DFLOP(dut.u_dma_rx_req.reg_req, 1, "DMA RX request")
+    `DFLOP(`D.u_dcls_apb.u_dma_tx_req.reg_req, 1, "DMA TX request of the copy")
+`endif
     if (part < 0 || part == 2) begin
       `STUCK(`ENG.reg_cs_n, ~(1 << cs_idx), "chip-select flop stuck")
       `STUCK(`ENG.reg_oe, 4'hF, "output-enable flops stuck")
@@ -314,7 +357,7 @@
   `define FLIP(f) for (n_rb = 0; n_rb < $bits(`R(f)); n_rb = n_rb + 1) begin @(posedge clk_apb); #0.1; `SEU(`R(f), bitm(n_rb)) seen = 0; repeat (3) begin @(posedge clk_apb); #0.1; if (`G.u_csr_guard.o_alarm) seen = 1; end \
     `CHK(seen, 1, "flip of a register bit"); `SEU(`R(f), bitm(n_rb)) repeat (3) @(posedge clk_apb); #0.1; `CHK(`G.u_csr_guard.o_alarm, 0, "guard after the repair"); end
   task test_028;
-    integer it; begin
+    integer it; reg [7:0] seu2; begin
       for (it = 0; it < 2; it = it + 1) begin
         fresh; alarm_ok = 0; #1; wr(A_CTRL, rnd32(0) & ~32'h3); wr(A_CLKDIV, rnd32(0)); wr(A_FRAME, rnd32(0)); wr(A_XIP_CFG, rnd32(0) & ~32'h1); wr(A_XIP_MODE, rnd32(0)); wr(A_CMD, rnd32(0) & 32'hFF_FFFF); wr(A_ADDR, rnd32(0)); wr(A_LEN, rnd32(0)); wr(A_IEN, rnd32(0));
         wr(A_CS, rnd32(0)); wr(A_IOC, rnd32(0)); wr(A_THR, rnd32(0)); wr(A_WAXI, rnd32(0)); wr(A_WAPB, rnd32(0)); wr(A_INJ, rnd32(0)); wr(A_RAW, 15); #(40.0 * Tapb); rd_chk(A_ALM, 0, "status after legal writes"); alarm_ok = 1;
@@ -324,15 +367,102 @@
         `FLIP(cs_cfg_cs_high) `FLIP(cs_cfg_cs_hold) `FLIP(cs_cfg_cs_setup) `FLIP(cs_cfg_cs_sel) `FLIP(io_cfg_sclk_wait) `FLIP(io_cfg_rx_delay) `FLIP(fifo_thr_rx_thr) `FLIP(fifo_thr_tx_thr) `FLIP(dma_rx_en) `FLIP(dma_tx_en) `FLIP(wdt_axi_limit) `FLIP(wdt_apb_limit)
         alarm_is(1 << B_CSR, 0, 1, "register faults");
       end
+`ifdef SAFE2
+      // Two flips in one byte: the parity of value 1 does not see them, the inverted copy of value 2 does.
+      for (it = 0; it < 12; it = it + 1) begin fresh; @(posedge clk_apb); #0.1; seu2 = (1 << rnd(0, 3)) | (1 << rnd(4, 7)); `SEU(`R(clkdiv_divisor), seu2) repeat (3) @(posedge clk_apb); #0.1; `SEU(`R(clkdiv_divisor), seu2) alarm_is(1 << B_CSR, 0, 1, "two flips in one byte"); end
+`endif
       fresh; @(posedge clk_apb); #0.1; `SEU(`R(clkdiv_divisor), 4) alarm_is(1 << B_CSR, 0, 1, "register fault"); @(posedge clk_apb); #0.1; `SEU(`R(clkdiv_divisor), 4) stopped("register fault");
     end
   endtask
 
+`ifdef SAFE2
+  // ---------------------------------------------------------------- TEST-029 bus codes
+  localparam integer AR_W = AW + IDW + 14;
+  reg [31:0] snap [0:27]; integer n_cyc = 0, n_end = 0;
+  integer n_late_csr = 0, n_late_bus = 0;
+  // After a late change the access may have hit another register: then the register guard sees it as well and the IP is in fail-stop.
+  task late_is(input string what); reg [31:0] x; begin #(16.0 * (Tapb + Taxi + Tser)); apb(0, A_ALM, 0, 0); x = last_rd; `CHK(x[B_BAPB], 1, {what, ": alarm bus_apb"}); `CHK(x[17:0] & ~((1 << B_BAPB) | (1 << B_CSR)), 0, {what, ": other alarm bits"}); `CHK(x[31], x[B_CSR], {what, ": fail_stop"});
+    `CHK({alarm_p, alarm_n}, 2'b10, {what, ": alarm pins"}); n_late_csr = n_late_csr + x[B_CSR]; n_late_bus = n_late_bus + 1; end endtask
+  task regs_save; integer q; for (q = 0; q < 28; q = q + 1) begin apb(0, q * 4, 0, 0); snap[q] = last_rd; end endtask
+  // No register, level or status may have changed; the alarm register and the counters of the test are left out.
+  task regs_same(input string what); integer q; for (q = 0; q < 28; q = q + 1) if (q * 4 != A_ALM) begin apb(0, q * 4, 0, 0); `CHK(last_rd, snap[q], what); end endtask
+  // Two transfers without an idle cycle; the flips belong to the first one. bend: the bus differs from its code only from this ACCESS cycle on.
+  task apb_two(input wr1, input [15:0] a1, input [31:0] d1, input wr2, input [15:0] a2, input [31:0] d2, input [19:0] fa, input [35:0] fw, input integer bend, output e1, output e2, output [31:0] r2); begin
+    @(posedge clk_apb); #0.1; psel = 1; penable = 0; pwrite = wr1; paddr = a1; pwdata = d1; pstrb = wr1 ? 4'hF : 4'h0; pprot = rnd(0, 7); if (bend == 0) begin a_flip = fa; w_flip = fw; end
+    @(posedge clk_apb); #0.1; penable = 1; n_cyc = 1; if (bend == 1) begin a_flip = fa; w_flip = fw; end
+    @(posedge clk_apb); while (pready !== 1'b1 && n_cyc < 50) begin #0.1; n_cyc = n_cyc + 1; if (bend == n_cyc) begin a_flip = fa; w_flip = fw; end @(posedge clk_apb); end e1 = pslverr; n_end = n_cyc;
+    #0.1; penable = 0; pwrite = wr2; paddr = a2; pwdata = d2; pstrb = wr2 ? 4'hF : 4'h0; pprot = rnd(0, 7); a_flip = 0; w_flip = 0;
+    @(posedge clk_apb); #0.1; penable = 1; n_cyc = 1; @(posedge clk_apb); while (pready !== 1'b1 && n_cyc < 50) begin n_cyc = n_cyc + 1; @(posedge clk_apb); end e2 = pslverr; r2 = prdata;
+    `CHK(n_end < 50 && n_cyc < 50, 1, "both transfers end"); #0.1; psel = 0; penable = 0; pwrite = 0;
+  end endtask
+  task test_029;
+    integer it, k, q, c0; reg e1, e2; reg [31:0] v, d; reg [19:0] fa; reg [35:0] fw; reg [15:0] a; begin
+      // Wrong code on every kind of access: PSLVERR, no effect, one alarm; the next transfer follows at once and is right.
+      fresh; push(32'h1111_1111); cmd(8'h0B, 0, 1, 3, 32'h100, 8, 4); finish_op(R_DONE, "read before the test"); wr(A_THR, 32'h0001_0001); #(20.0 * Tapb); regs_save;
+      for (it = 0; it < 20 + 36 + 120; it = it + 1) begin
+        fa = (it < 20) ? 20'd1 << it : (it < 56) ? 0 : $random(seed); fw = (it < 20) ? 0 : (it < 56) ? 36'd1 << (it - 20) : {$random(seed), $random(seed)}; if (it >= 56 && it % 3 == 0) fa = 0; if (it >= 56 && it % 3 == 1) fw = 0;
+        case (it % 7) 0: a = A_TXF; 1: a = A_CMD; 2: a = A_CTRL; 3: a = A_CLKDIV; 4: a = A_DMA; 5: a = A_RAW; default: a = A_INJ; endcase
+        d = (a == A_CMD) ? 32'h0190_000B | 32'h8000_0000 | rnd32(0) : rnd32(0); k = (it < 20 && rnd(0, 1));
+        if (it % 5 == 4 && fw == 0) apb_two(0, A_RXF, 0, 0, A_CLKDIV, 0, fa, 0, 0, e1, e2, v);     // a read of the RX window: the word stays
+        else apb_two(1, a, d, 0, A_CLKDIV, 0, fa, fw, 0, e1, e2, v);
+        if (crc8(fa, 20) != 8'hFF || (fw != 0 && crc8(fw, 36) != 8'hFF)) begin
+          `CHK(e1, 1, "PSLVERR with a wrong code"); `CHK(e2, 0, "PSLVERR of the next transfer"); `CHK(v, snap[1], "read data of the next transfer");
+          alarm_is(1 << B_BAPB, 0, 0, "wrong APB code"); alarm_clear(0, "wrong APB code"); regs_same("register after a wrong code"); `CHK(cs_any, 1, "chip select after a wrong code");
+        end else begin fresh; push(32'h1111_1111); cmd(8'h0B, 0, 1, 3, 32'h100, 8, 4); finish_op(R_DONE, "read"); wr(A_THR, 32'h0001_0001); #(20.0 * Tapb); regs_save; end   // a mask that is a code word is not visible
+      end
+      pop_chk(word_at(256), "RX word after all wrong codes");
+      // The write code does not matter for a read, and every transfer has exactly one wait state more than the FIFO window alone.
+      w_flip = 36'h1; rd_chk(A_CLKDIV, snap[1], "read with a wrong write code"); w_flip = 0; rd_chk(A_ALM, 0, "status after it"); apb_two(1, A_TXF, 1, 0, A_CLKDIV, 0, 0, 0, 99, e1, e2, v); `CHK(n_end, 2, "ACCESS cycles of a FIFO write"); `CHK(e1, 0, "FIFO write");
+      // The bus changes in an ACCESS cycle: alarm, both transfers end, and the bus works afterwards.
+      for (it = 0; it < 60; it = it + 1) begin
+        fresh; fa = 20'd1 << rnd(0, 19); fw = 36'd1 << rnd(0, 35); if (it % 2) fa = 0; else fw = 0; apb_two(1, (it % 4 < 2) ? A_ADDR : A_TXF, rnd32(0), 0, A_FRAME, 0, fa, fw, 1, e1, e2, v);
+        late_is("change of the bus"); if (n_late_csr == 0 || last_rd[B_CSR] == 0) begin `CHK(e2, 0, "PSLVERR after a change of the bus"); `CHK(v, 7, "read after a change of the bus"); alarm_clear(0, "change of the bus"); end
+        else stopped("change of the bus", 1 << B_CSR); d = rnd32(0); wr(A_ADDR, d); rd_chk(A_ADDR, d, "write after a change of the bus"); ind_read(R_DONE, "command after a change of the bus");
+      end
+      // An upset of the held address in each ACCESS cycle: alarm, the transfer ends, the next ones are right.
+      for (it = 0; it < 96; it = it + 1) begin
+        fresh; k = it % 3; a = (it % 4 == 0) ? A_TXF : (it % 4 == 1) ? A_ADDR : A_CLKDIV;
+        fork apb_two(it % 2, a, rnd32(0), 0, A_FRAME, 0, 0, 0, 99, e1, e2, v);
+          begin @(posedge penable); repeat (k) @(posedge clk_apb); #0.2; seen = penable; `SEU(`D.u_bus_code_apb.reg_apb_paddr, 16'd1 << (it / 6)) end join
+        if (seen) begin `CHK(e2, 0, "PSLVERR after a held address fault"); late_is("held address fault"); end
+        alarm_ok = 1; wr(A_ALM, 32'h3FFFF); fresh; ind_read(R_DONE, "command after a reset");
+      end
+      // A bit of the held address that stays wrong: every transfer still ends and the alarm stays.
+      for (it = 0; it < 16; it = it + 1) begin
+        fresh; force `D.u_bus_code_apb.reg_apb_paddr = 16'd1 << it; for (q = 0; q < 6; q = q + 1) begin apb_two(q % 2, 16'h4 * q, rnd32(0) & ~32'h3, 0, A_TXF - 4 * q, 0, 0, 0, 99, e1, e2, v); end
+        release `D.u_bus_code_apb.reg_apb_paddr; repeat (3) @(posedge clk_apb); rd(A_ALM, v); `CHK(v[B_BAPB], 1, "stuck address: alarm"); fresh;
+      end
+      // Read address: every bit, then random masks. SLVERR on every beat, no flash command, and the next burst is right.
+      if (XSIZE != 0) for (it = 0; it < AR_W + 40; it = it + 1) begin
+        if (it % 16 == 0) fresh; c0 = n_cs; ar_flip = (it < AR_W) ? {{(AR_W-1){1'b0}}, 1'b1} << it : {$random(seed), $random(seed), $random(seed)}; k = (crc8(ar_flip, AR_W) != 8'hFF);
+        axi_rd(XBASE + 64, imin(4, MAXB) - 1, 2, 1, 0, 100, 0); ar_flip = 0;
+        if (k) begin for (q = 0; q < rn; q = q + 1) `CHK(rs[q], 2, "RRESP with a wrong address code"); `CHK(rn, imin(4, MAXB), "beats with a wrong address code"); `CHK(n_cs - c0, 0, "chip selects with a wrong address code"); end
+        xip_all(0, "burst after a wrong address code"); if (k) begin alarm_is(1 << B_BAXI, 0, 0, "wrong AXI code"); alarm_clear(0, "wrong AXI code"); end
+      end
+      `CHK(n_code > 200, 1, "read codes compared"); $display("  late changes %0d, of them with fail-stop %0d", n_late_bus, n_late_csr);
+    end
+  endtask
+
+  // ---------------------------------------------------------------- TEST-030 pad monitor
+  // One pad signal inverted for one cycle while a command runs. $deposit changes the output net itself and not its driver, so the engine and
+  // its lockstep copy do not see the fault; a force would also change the driver, because Icarus joins the nets of a port. After the cycle the
+  // net gets the value of its driver again, which may have changed in the meantime.
+  `define PADF(net, w, pin, drv, what) begin for (it = 0; it < 3 * (w); it = it + 1) begin fresh; kind = rnd(0, 2); if (kind == 2 && XSIZE == 0) kind = 0; what_s = what; \
+    fork begin case (kind) 0: begin push(rnd32(0)); push(rnd32(0)); cmd(8'h02, 0, 0, 3, 32'h100, 0, 8); wait_idle; end 1: begin cmd(8'h0B, 0, 1, 3, 32'h100, 8, 4 * imin(DEPTH, 8)); wait_idle; end default: axi_rd(XBASE + 256, MAXB - 1, 2, 1, 0, 100, 0); endcase end \
+      begin if (cs_any) @(negedge cs_any); #(rnd(4, 150) * Tser); @(posedge clk_ser); #0.1; pin_b = pin; seu_v = net; seu_v = seu_v ^ bitm(it % (w)); $deposit(net, seu_v[(w)-1:0]); #0.1; `CHK((pin) !== pin_b, 1, {what_s, ": the pad changes"}); t0 = $realtime; @(posedge clk_ser); #0.1; if ((net) !== (drv)) begin $deposit(net, drv); end wait (dut.w_fail_serial === 1'b1 || $realtime - t0 > 40.0 * Tser); #0.1; lat = $realtime - t0; end join \
+    `CHK(lat < 12.0 * Tser, 1, {what_s, ": pads released in time"}); alarm_is(1 << B_PAD, 0, 1, what_s); stopped(what_s); end end
+  task test_030; integer it, kind; string what_s; realtime t0; real lat; reg [15:0] pin_b; begin
+    `PADF(dut.o_clk_spi_ctrl, 1, sclk, dut.w_eng_sclk, "SCLK pad") `PADF(dut.o_spi_cs_ctrl_n, NCS, cs_n, dut.w_ctrl_cs_n, "chip-select pad") `PADF(dut.o_spi_io_o, 4, io_o, dut.w_ctrl_io_o, "data pad") `PADF(dut.o_spi_io_oe, 4, io_oe, dut.w_ctrl_io_oe, "output-enable pad")
+    // The same at the output of the multiplexer, in front of the pad gate.
+    `PADF(dut.w_mux_io_oe, 4, dut.w_mux_io_oe, dut.w_ctrl_io_oe, "output enable at the multiplexer")
+  end endtask
+`endif
+
   // ---------------------------------------------------------------- TEST-031 software injection
   task inject(input integer d); begin wr(A_KEY, 32'hA55C); wr(A_SEL, 1 << d); #(6.0 * (Tapb + Taxi + Tser)); end endtask   // the request takes some cycles of the clock of the checker to arrive
   task test_031;
-    integer d, k; reg [31:0] v; begin
-      for (d = 0; d < 18; d = d + 1) if (XSIZE != 0 || !(d == B_XIP || d == B_REQ || d == B_WAXI)) begin
+    integer d, k; reg [31:0] v; reg e1, e2; begin
+      for (d = 0; d < 18; d = d + 1) if (XSIZE != 0 || !(d == B_XIP || d == B_BAXI || d == B_REQ || d == B_WAXI)) begin
         fresh; #(40.0 * (Tapb + Tser)); alarm_ok = 0; #1;
         // Refused: no key, wrong key, two checkers, and a checker that the build does not have.
         wr(A_SEL, 1 << d); rd_chk(A_INJS, 2, "injection without the key"); wr(A_KEY, 32'hA55D); wr(A_SEL, 1 << d); rd_chk(A_INJS, 2, "injection with a wrong key"); wr(A_KEY, 32'hA55C); wr(A_SEL, (1 << d) | (1 << ((d + 1) % 18))); rd_chk(A_INJS, 2, "injection into two checkers");
@@ -341,7 +471,7 @@
         else begin
           // Refused while a command runs.
           set_div(20); cmd(8'h0B, 0, 1, 3, 32'h100, 8, 4 * imin(DEPTH, 8)); inject(d); rd_chk(A_INJS, 2, "injection while busy"); wait_idle; set_div(1); wr(A_RAW, 15); for (k = 0; k < imin(DEPTH, 8); k = k + 1) apb(0, A_RXF, 0, 0); rd_chk(A_ALM, 0, "status after refused requests");
-          alarm_ok = 1; inject(d); if (d != B_CFG && d != B_CTL && d != B_DSER && d != B_DAXI && d != B_CSR) rd_chk(A_INJS, 1, "armed");
+          alarm_ok = 1; inject(d); if (d != B_CFG && d != B_CTL && d != B_DSER && d != B_DAXI && d != B_CSR && d != B_DAPB && d != B_BAPB) rd_chk(A_INJS, 1, "armed");
           case (d)
             B_TX:   begin push(32'h0403_0201); cmd(8'h02, 0, 0, 3, 32'h40, 0, 4); wait_idle; rd(A_RAW, v); `CHK(v == 1 || v == 2, 1, "write with an injected FIFO error"); sva23.n_err = n_pad; wr(A_RAW, 15); end
             B_RX:   begin cmd(8'h0B, 0, 1, 3, 32'h100, 8, 4); finish_op(R_DONE, "read"); pop_chk(word_at(256), "the word is right after the alarm"); end
@@ -350,7 +480,11 @@
             B_REQ:  begin axi_rd(XBASE, 0, 2, 1, 0, 100, 0); `CHK(rs[0], 2, "injected request error"); end
             B_RSP:  begin cmd(8'h0B, 0, 1, 3, 32'h100, 8, 4); wait_idle; rd(A_RAW, v); `CHK(v[0], 0, "done with an injected completion error"); wr(A_RAW, 15); apb(0, A_RXF, 0, 0); end
             B_WAXI: xip_all(0, "data are right with an injected timeout");
-            B_WAPB, B_CAP: ind_read(R_DONE, "data are right with an injected error");
+            B_BAXI: begin axi_rd(XBASE, 0, 2, 1, 0, 100, 0); `CHK(rs[0], 2, "injected read address error"); end
+`ifdef SAFE2
+            B_BAPB: begin apb_two(1, A_ADDR, 32'h5A5A_5A5A, 0, A_FRAME, 0, 0, 0, 99, e1, e2, v); `CHK(e1, 1, "transfer with an injected code error"); `CHK(e2, 0, "the injection acts on one transfer only"); `CHK(v, 7, "read data of the next transfer"); end
+`endif
+            B_WAPB, B_CAP, B_PAD: ind_read(R_DONE, "data are right with an injected error");
             default: ;
           endcase
           alarm_is(1 << d, 0, 0, "injected error"); rd_chk(A_INJS, 0, "one shot"); alarm_clear(0, "injected error"); alarm_ok = 0; #1;
